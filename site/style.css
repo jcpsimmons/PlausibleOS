@@ -37,7 +37,7 @@ p{margin:12px 0 18px}
 .button{font:16px Arial,sans-serif;min-width:108px;text-align:center;border-radius:3px;padding:10px 16px}
 .primary{outline:2px solid;font-weight:bold}
 .command{background:black;color:#fff;padding:12px;font:16px monospace;justify-content:space-between;margin:24px 0}
-.pair a{flex:1}
+.pair>div{flex:1;min-width:0}
 .pair img{image-rendering:pixelated}
 footer{gap:4px;margin-top:4px;font-size:14px}
 footer span{padding:5px 12px;box-shadow:var(--down)}
