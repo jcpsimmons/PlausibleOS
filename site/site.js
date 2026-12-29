@@ -1,9 +1,19 @@
 const $ = selector => document.querySelector(selector);
 const main = $('main');
+// The sections share a document. Report only known routes, never raw fragments.
+window.va = window.va || function (...args) {
+  (window.vaq = window.vaq || []).push(args);
+};
+let previousRoute;
 function navigate() {
   const id = location.hash.slice(1);
   const sections = [...document.querySelectorAll('section')];
   const current = sections.find(s => s.id === id) || sections[0];
+  const path = current.id === 'main' ? '/' : '/' + current.id;
+  if (path !== previousRoute) {
+    window.va('pageview', { route: path, path });
+    previousRoute = path;
+  }
   sections.forEach(s => s.hidden = s !== current);
   $('#caption').textContent = current.id === 'main' ? 'PlausibleOS' : current.querySelector('h2').textContent;
   for (const a of document.querySelectorAll('aside a')) {
