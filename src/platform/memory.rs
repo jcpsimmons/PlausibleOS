@@ -67,7 +67,7 @@ fn error(kind: ErrorKind, text: &str) -> io::Error {
 fn missing() -> io::Error {
     error(ErrorKind::NotFound, "File or directory not found.")
 }
-fn exists() -> io::Error {
+fn taken() -> io::Error {
     error(ErrorKind::AlreadyExists, "This name already exists.")
 }
 
@@ -108,7 +108,7 @@ impl Disk {
     /// The parent must be a directory that already exists.
     fn slot(&self, path: &Path) -> io::Result<PathBuf> {
         let path = clean(path)?;
-        let parent = path.parent().ok_or_else(exists)?;
+        let parent = path.parent().ok_or_else(taken)?;
         match self.nodes.get(parent) {
             Some(Node { data: None, .. }) => Ok(path),
             Some(_) => Err(error(ErrorKind::NotADirectory, "Select a directory.")),
@@ -173,6 +173,7 @@ impl Metadata {
     pub fn is_file(&self) -> bool {
         self.kind.is_file()
     }
+    #[allow(clippy::len_without_is_empty)] // the shape of std::fs::Metadata
     pub fn len(&self) -> u64 {
         self.len
     }
@@ -242,6 +243,9 @@ impl DirEntry {
 pub fn symlink_metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
     with(|disk| disk.node(path.as_ref()).map(|(_, node)| node.into()))
 }
+pub fn exists(path: impl AsRef<Path>) -> io::Result<bool> {
+    Ok(symlink_metadata(path).is_ok())
+}
 pub fn is_dir(path: &Path) -> bool {
     symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
@@ -281,7 +285,7 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     with(|disk| {
         let path = disk.slot(path.as_ref())?;
         if disk.nodes.get(&path).is_some_and(|n| n.data.is_none()) {
-            return Err(exists());
+            return Err(taken());
         }
         disk.tell(Change::Write(&path, data.as_ref()))?;
         disk.insert(path, Some(Rc::new(data.as_ref().to_vec())));
@@ -306,7 +310,7 @@ pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
     with(|disk| {
         let path = disk.slot(path.as_ref())?;
         if disk.nodes.contains_key(&path) {
-            return Err(exists());
+            return Err(taken());
         }
         disk.insert(path, None);
         Ok(())
@@ -340,7 +344,7 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         let node = node.clone();
         let to = disk.slot(to)?;
         if disk.nodes.contains_key(&to) {
-            return Err(exists());
+            return Err(taken());
         }
         let Some(data) = node.data.clone() else {
             return Err(error(ErrorKind::IsADirectory, "Select a file."));

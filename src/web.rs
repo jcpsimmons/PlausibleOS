@@ -186,10 +186,10 @@ pub(crate) fn audio_close(id: u32) {
 // --- Files --------------------------------------------------------------
 
 fn kept(path: &Path) -> bool {
-    path.starts_with(fs::SETTINGS) || path.starts_with(fs::DOCUMENTS)
+    !path.starts_with(fs::UPLOADS) && !path.starts_with(fs::DOWNLOADS)
 }
 
-/// Settings and Documents go to localStorage. A file that lands in
+/// Saved files go to localStorage. Uploads last until the tab closes. A file that lands in
 /// Downloads becomes a real browser download.
 fn changed(change: Change) -> io::Result<()> {
     match change {

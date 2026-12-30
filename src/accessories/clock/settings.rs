@@ -30,7 +30,7 @@ fn parse_window(value: &str) -> Option<Rect> {
 impl Clock {
     /// A native profile is opt-in. Default and headless instances do no I/O.
     pub fn with_settings(path: PathBuf) -> Self {
-        let loaded = match path.try_exists() {
+        let loaded = match crate::platform::fs::exists(&path) {
             Ok(false) => None,
             Ok(true) => match read_file(&path, LIMIT)
                 .ok()
@@ -170,7 +170,7 @@ impl Clock {
                     inserted = true;
                 }
             }
-        } else if profile.path.try_exists().unwrap_or(true) {
+        } else if crate::platform::fs::exists(&profile.path).unwrap_or(true) {
             return Err("Clock settings already exist.".into());
         }
         if !inserted {

@@ -36,7 +36,7 @@ pub fn load_settings(path: PathBuf) {
     SETTINGS.set(Settings::DEFAULT);
     desktop::PROFILE.replace(desktop::Profile::default());
     color::PROFILE.replace(Presets::default());
-    let loaded = match path.try_exists() {
+    let loaded = match crate::platform::fs::exists(&path) {
         Ok(false) => {
             super::use_brand();
             None
@@ -85,7 +85,7 @@ impl File {
             return Ok(());
         }
         match &self.loaded {
-            None if self.path.try_exists().unwrap_or(true) => {
+            None if crate::platform::fs::exists(&self.path).unwrap_or(true) => {
                 return Err("Settings already exist.".into());
             }
             Some(last) if read_file(&self.path, LIMIT)? != last.as_bytes() => {

@@ -11,7 +11,7 @@ flate2 = "1"
 encoding_rs = "0.8"
 ab_glyph = "0.2"
 libc = "0.2"
-image = { version = "0.25", default-features = false, features = ["bmp", "png", "ico", "gif", "jpeg", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "png", "ico", "gif", "jpeg"] }
 time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 unicode-segmentation = "1.12"
 scraper = { version = "0.25", default-features = false }
@@ -19,6 +19,8 @@ url = "2"
 dpi = "0.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The Mac pasteboard also exchanges TIFF.
+image = { version = "0.25", default-features = false, features = ["tiff"] }
 security-framework = "3.7"
 winit = "0.30"
 metal = "0.33"

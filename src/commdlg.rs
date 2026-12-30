@@ -160,7 +160,10 @@ impl FileDialog {
             };
             drives.push((title.into(), home.join(n)));
         }
-        drives.push(("c: Macintosh HD".into(), PathBuf::from("/")));
+        drives.push((
+            format!("c: {}", crate::platform::words::VOLUME),
+            PathBuf::from("/"),
+        ));
         let mut d = Self {
             save,
             dir: home.clone(),

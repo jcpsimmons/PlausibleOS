@@ -262,11 +262,11 @@ impl Modal for Dialog {
                 Applet::Mouse => [
                     "Move the slider to set the time between clicks.",
                     "Double-click TEST to try the new speed.",
-                    "macOS controls pointer speed and trails.",
+                    crate::platform::words::POINTER_HELP,
                 ],
                 _ => [
                     "Toggle sound alerts for PlausibleOS.",
-                    "The Mac's sound settings stay unchanged.",
+                    crate::platform::words::SOUND_HELP,
                     "",
                 ],
             };

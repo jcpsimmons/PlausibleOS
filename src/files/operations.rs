@@ -581,6 +581,7 @@ impl<'a> Staged<'a> {
         let mut info = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: the directory and name are valid. Read the returned
         // metadata only when fstatat succeeded, without following a link.
+        #[allow(clippy::unnecessary_cast)] // dev_t is signed on macOS only
         unsafe {
             libc::fstatat(
                 self.dir.as_raw_fd(),

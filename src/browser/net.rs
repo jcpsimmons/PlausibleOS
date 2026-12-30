@@ -157,7 +157,9 @@ pub(super) fn start(
             }),
             Err(Failure::TimedOut) => Err("The server timed out.".into()),
             Err(Failure::TooLarge) => Err(TOO_BIG.into()),
-            Err(Failure::Blocked) => Err("This site blocks other web pages. Try New Tab.".into()),
+            Err(Failure::Blocked) => {
+                Err("This site does not answer web pages. Try New Tab.".into())
+            }
         })
     }))
 }

@@ -270,7 +270,7 @@ fn write_document(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
     // The browser disk replaces a file in one step and needs no staging name.
     #[cfg(target_family = "wasm")]
     {
-        drop(prior);
+        let _ = prior;
         fs::write(path, bytes)
     }
     #[cfg(not(target_family = "wasm"))]

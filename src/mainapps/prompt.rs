@@ -331,7 +331,8 @@ impl Prompt {
             "dir" => self.directory(arg)?,
             "help" | "/?" => {
                 self.line(COMMANDS);
-                self.line("A: Documents    C: Macintosh HD    Z: Downloads");
+                let volume = crate::platform::words::VOLUME;
+                self.line(format!("A: Documents    C: {volume}    Z: Downloads"));
                 self.line("DIR [path] [/B] lists files. Try DIR *.TXT or CD ..");
                 self.line("TYPE displays UTF-8 or DOS text. Use quotes around paths.");
                 self.line("Up/Down: history    PgUp/PgDn: scroll    ESC: clear input");

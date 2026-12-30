@@ -28,6 +28,11 @@ pub mod words {
         pub const COPY_CLIPBOARD: &str = "&Copy to Mac\tCtrl+C";
         pub const NATIVE_PICKER: &str = "&Mac...";
         pub const OPEN_EXTERNAL: &str = "Open in &Mac Browser";
+        pub const VOLUME: &str = "Macintosh HD";
+        pub const VOLUME_MENU: &str = "&C  Macintosh HD";
+        pub const POINTER_HELP: &str = "macOS controls pointer speed and trails.";
+        pub const SOUND_HELP: &str = "The Mac's sound settings stay unchanged.";
+        pub const PI_KEYS: &str = "Pi saves API keys in macOS Keychain.";
         pub const DISPLAY: &str = "Metal";
         pub const DISPLAY_DRIVER: &str = "Metal / VGA pixel buffer";
         pub const SYSTEM: &str = "macOS";
@@ -43,6 +48,11 @@ pub mod words {
         pub const NATIVE_PICKER: &str = "&Upload...";
         pub const NATIVE_SAVE: &str = "Do&wnload";
         pub const OPEN_EXTERNAL: &str = "Open in &New Tab";
+        pub const VOLUME: &str = "This Browser";
+        pub const VOLUME_MENU: &str = "&C  This Browser";
+        pub const POINTER_HELP: &str = "Your system controls pointer speed.";
+        pub const SOUND_HELP: &str = "Your system's sound settings stay unchanged.";
+        pub const PI_KEYS: &str = "Pi forgets API keys when this tab closes.";
         pub const DISPLAY: &str = "Canvas";
         pub const DISPLAY_DRIVER: &str = "Canvas / VGA pixel buffer";
         pub const SYSTEM: &str = "Browser";
@@ -58,6 +68,11 @@ pub mod words {
         pub const DISK: &str = "the system disk";
         pub const NATIVE_PICKER: &str = "&System...";
         pub const OPEN_EXTERNAL: &str = "Open in &System Browser";
+        pub const VOLUME: &str = "System Disk";
+        pub const VOLUME_MENU: &str = "&C  System Disk";
+        pub const POINTER_HELP: &str = "Your system controls pointer speed.";
+        pub const SOUND_HELP: &str = "Your system's sound settings stay unchanged.";
+        pub const PI_KEYS: &str = "Pi forgets API keys when PlausibleOS closes.";
         pub const DISPLAY: &str = "Software";
         pub const DISPLAY_DRIVER: &str = "Software / VGA pixel buffer";
         pub const SYSTEM: &str = "System";
@@ -84,6 +99,23 @@ pub mod words {
             ("your Mac", "the system clipboard"),
             ("copies Mac paths", "copies paths"),
             ("the Mac path", "the path"),
+            (
+                "macOS controls key repeat and delay.\nChange them in System Settings under Keyboard.",
+                "Your system controls key repeat and delay.",
+            ),
+            ("The Mac supplies", "Your system supplies"),
+            (
+                "PlausibleOS runs native ARM64 code.",
+                "PlausibleOS runs without an emulator.",
+            ),
+            ("Metal, 16-color", &format!("{DISPLAY}, 16-color")),
+            ("macOS keyboard and mouse", "system keyboard and mouse"),
+            ("macOS file system", DISK),
+            ("macOS drivers", "system drivers"),
+            (
+                "F5 refreshes your macOS print queues. Double-click a job for details. Manage jobs in Print Center.",
+                "Print saves a PDF in Downloads. The queue viewer requires macOS.",
+            ),
             (
                 "Use System Settings > Printers & Scanners to configure Mac printers.\n",
                 "",

@@ -583,7 +583,7 @@ impl App for Files {
                     i("&Parent Directory\tBkSp", "up").enabled(self.list.parent_count() != 0),
                     Item::sep(),
                     i("&A  Documents", "docs"),
-                    i("&C  Macintosh HD", "root"),
+                    i(crate::platform::words::VOLUME_MENU, "root"),
                     i("&Z  Downloads", "downloads"),
                 ],
             ),
