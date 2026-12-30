@@ -1,0 +1,38 @@
+name: App idea
+description: Something Windows 3.1 never had.
+labels: ["app idea"]
+body:
+  - type: markdown
+    attributes:
+      value: Pi is a coding agent in a 1992 window, so the bar for a strange idea is low. It should still feel like it came on the floppies.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is it?
+      description: What would you open it for?
+    validations:
+      required: true
+  - type: textarea
+    id: window
+    attributes:
+      label: What does the window look like?
+      description: Menus, buttons, what is in the middle. A sketch helps. So does naming a Windows 3.1 program it should resemble.
+    validations:
+      required: true
+  - type: textarea
+    id: reach
+    attributes:
+      label: What does it touch outside its window?
+      description: Files, the network, the microphone, another service. Say "nothing" if it stays put.
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Do you want to build it?
+      options:
+        - "Yes"
+        - "Yes, but I need some help"
+        - "No, somebody please take this"
+    validations:
+      required: true

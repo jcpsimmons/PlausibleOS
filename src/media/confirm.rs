@@ -8,11 +8,13 @@ use crate::{
     icons::{Icon, decode},
     notepad::dialogs::frame,
 };
-use std::{cell::Cell, sync::LazyLock};
+use std::cell::Cell;
 
 // WIN31/DRIVERS/DISPLAY/4PLANE/RC_HIGH, the two OEM message box icons.
-static BANG: LazyLock<Icon> = LazyLock::new(|| decode(include_bytes!("../../assets/vga/BANG.ICO")));
-static QUESTION: LazyLock<Icon> = LazyLock::new(|| decode(include_bytes!("bitmap/QUES.ICO")));
+static BANG: crate::assets::Asset<Icon> =
+    crate::assets::Asset::new(|p| decode(p.bytes("vga/BANG.ICO")));
+static QUESTION: crate::assets::Asset<Icon> =
+    crate::assets::Asset::new(|p| decode(p.bytes("media/QUES.ICO")));
 
 pub(super) struct Confirm {
     pub command: &'static str,

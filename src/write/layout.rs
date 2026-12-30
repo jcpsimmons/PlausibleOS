@@ -3,7 +3,7 @@
 //! Wrap at the text column, not the window edge. The last partial word
 //! is retried on the next line and a long unbroken word always advances.
 use super::{model::*, wri};
-use crate::gdi::*;
+use crate::{assets::Asset, gdi::*};
 
 pub const SEL: i32 = 19; // SCRNDEFS.H xaSelBar = 288 twips
 pub const TOP: i32 = 4; // dyaWwInit = 60 twips
@@ -33,9 +33,31 @@ pub struct Strike {
     index: usize,
     base: i32,
 }
-const PACK: &[u8] = include_bytes!("strikes.bin");
+fn pack() -> &'static [u8] {
+    static PACK: Asset<&'static [u8]> = Asset::new(|p| p.bytes("write/strikes.bin"));
+    PACK.get()
+}
 const SIZES_PX: [i32; 7] = [11, 13, 15, 16, 19, 24, 32];
 const COUNT: usize = 3 * 4 * 7 * 224;
+/// Every glyph offset and bitmap must lie inside a replacement file.
+pub(crate) fn check(pack: &[u8]) -> Result<(), String> {
+    let tail = 3 * (COUNT / 224);
+    let inside = (0..COUNT).all(|i| {
+        let glyph = pack
+            .get(i * 4..i * 4 + 4)
+            .map(|b| COUNT * 4 + u32::from_le_bytes(b.try_into().unwrap()) as usize)
+            .and_then(|start| pack.get(start..));
+        glyph.is_some_and(|g| {
+            g.len() >= 5 + tail && {
+                let (w, h) = (usize::from(g[3]), usize::from(g[4]));
+                g.len() >= 5 + tail + w.div_ceil(8) * h
+            }
+        })
+    });
+    inside
+        .then_some(())
+        .ok_or_else(|| "damaged document font".into())
+}
 impl Strike {
     pub fn select(doc: &Doc, style: Chp) -> Self {
         let font = &doc.fonts[style.font()];
@@ -87,11 +109,12 @@ impl Strike {
                 Font::Symbol.height() - Font::Symbol.ascent(),
             )
         } else {
-            let i = PACK.len() - 3 * (COUNT / 224) + 3 * (index / 224);
+            let pack = pack();
+            let i = pack.len() - 3 * (COUNT / 224) + 3 * (index / 224);
             let scaled = |n: i32| (n * px + base / 2) / base;
             (
-                scaled(i32::from(PACK[i]) + i32::from(PACK[i + 2])),
-                scaled(i32::from(PACK[i + 1])),
+                scaled(i32::from(pack[i]) + i32::from(pack[i + 2])),
+                scaled(i32::from(pack[i + 1])),
             )
         };
         Self {
@@ -110,9 +133,10 @@ impl Strike {
             return None;
         }
         let byte = wri::ansi(ch)?;
+        let pack = pack();
         let i = (self.index + usize::from(byte.checked_sub(32)?)) * 4;
-        let start = COUNT * 4 + u32::from_le_bytes(PACK[i..i + 4].try_into().unwrap()) as usize;
-        Some(&PACK[start..])
+        let start = COUNT * 4 + u32::from_le_bytes(pack[i..i + 4].try_into().unwrap()) as usize;
+        Some(&pack[start..])
     }
     fn scale(&self, n: i32) -> i32 {
         (n.abs() * self.px + self.base / 2) / self.base * n.signum()

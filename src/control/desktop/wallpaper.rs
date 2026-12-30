@@ -6,19 +6,9 @@ use crate::{gdi::*, kernel::read_file};
 use image::{DynamicImage, ImageDecoder, codecs::bmp::BmpDecoder};
 use std::{io::Cursor, path::Path, rc::Rc};
 
-macro_rules! wallpaper_list {
-    ($($name:literal),* $(,)?) => {
-        const WALLPAPERS:&[(&str,&[u8])]=&[
-            $((concat!($name,".BMP"),include_bytes!(concat!("../../../assets/control/wallpaper/",$name,".BMP")))),*
-        ];
-    }
+fn list() -> &'static [(&'static str, &'static [u8])] {
+    crate::assets::current().wallpapers()
 }
-wallpaper_list!(
-    "256COLOR", "AIRMAIL", "ARCADE", "ARCHES", "ARGYLE", "BOXES", "CARS", "CASTLE", "CHESS",
-    "CHITZ", "EGYPT", "FLOCK", "HONEY", "LEAVES", "MARBLE", "PAPER", "PARTY", "PYRAMID",
-    "REDBRICK", "RIBBONS", "RIVETS", "SLASH", "SPOTS", "SQUARES", "STEEL", "TARTAN", "THATCH",
-    "WEAVE", "WINLOGO", "ZIGZAG",
-);
 
 #[derive(Clone, Default)]
 pub(in crate::control) struct Wallpaper {
@@ -27,16 +17,27 @@ pub(in crate::control) struct Wallpaper {
     imported: Option<(String, Rc<Canvas>)>,
 }
 
+/// Validate a bitmap from an asset folder with the code that will draw it.
+pub(crate) fn check(bytes: &[u8]) -> Result<(), String> {
+    Wallpaper::decode(bytes, true).map(|_| ())
+}
+
 impl Wallpaper {
     // No user path, display name or file bytes enter the settings file.
     // Imported wallpaper is a one-session choice. Resolve only compiled
     // resources by name, never a filesystem entry from a saved profile.
     pub fn installed_name(&self) -> &str {
-        if self.index <= WALLPAPERS.len() || self.index == self.janus_index() {
+        if self.index <= list().len() || self.index == self.janus_index() {
             self.name(self.index)
         } else {
             "(None)"
         }
+    }
+    /// The 8.3 name of a bitmap this build may not have.
+    pub fn plausible(name: &str) -> bool {
+        name.strip_suffix(".BMP").is_some_and(|stem| {
+            (1..=8).contains(&stem.len()) && stem.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
     }
     pub fn installed(name: &str) -> Option<Self> {
         let mut wall = Self::default();
@@ -46,7 +47,7 @@ impl Wallpaper {
     }
 
     pub fn count(&self) -> usize {
-        WALLPAPERS.len() + 3 + usize::from(self.imported.is_some())
+        list().len() + 3 + usize::from(self.imported.is_some())
     }
     pub fn janus_index(&self) -> usize {
         self.count() - 1
@@ -57,9 +58,9 @@ impl Wallpaper {
     pub fn name(&self, i: usize) -> &str {
         if i == 0 {
             "(None)"
-        } else if let Some(&(name, _)) = WALLPAPERS.get(i - 1) {
+        } else if let Some(&(name, _)) = list().get(i - 1) {
             name
-        } else if i == WALLPAPERS.len() + 1
+        } else if i == list().len() + 1
             && let Some((ref name, _)) = self.imported
         {
             name
@@ -117,7 +118,7 @@ impl Wallpaper {
             .into_owned();
         self.imported = Some((name, image.clone()));
         self.image = Some(image);
-        self.index = WALLPAPERS.len() + 1;
+        self.index = list().len() + 1;
         Ok(())
     }
 
@@ -131,9 +132,9 @@ impl Wallpaper {
             None
         } else if i == self.janus_index() {
             Some(Self::janus()?)
-        } else if let Some((_, bytes)) = WALLPAPERS.get(i - 1) {
+        } else if let Some((_, bytes)) = list().get(i - 1) {
             Some(Self::decode(bytes, true)?)
-        } else if i == WALLPAPERS.len() + 1
+        } else if i == list().len() + 1
             && let Some((_, image)) = &self.imported
         {
             Some(image.clone())
@@ -181,7 +182,7 @@ mod tests {
         let mut wallpaper = Wallpaper::default();
         assert_eq!(wallpaper.count(), 33);
         let mut c = Canvas::new(645, 481);
-        for i in 1..=WALLPAPERS.len() {
+        for i in 1..=list().len() {
             assert!(!wallpaper.select(i).unwrap());
             wallpaper.draw(&mut c, true);
             let source = wallpaper.image.as_ref().unwrap();

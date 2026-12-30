@@ -25,6 +25,7 @@ enum Focus {
 
 mod dialogs;
 mod documents;
+mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
 use documents::{Continuation, Picker};
@@ -58,6 +59,7 @@ pub struct Desktop {
     selected_icon: Option<Handle>,
     task_list: Option<tasklist::TaskList>,
     background_click: Option<(i32, i32, u64)>,
+    updates: updates::Updates,
 }
 impl Desktop {
     pub fn new(w: i32, h: i32) -> Self {
@@ -67,6 +69,13 @@ impl Desktop {
     /// session attaches the PDF printer even when no physical queue exists.
     pub fn attach_printer(&mut self) {
         self.printer = true;
+    }
+
+    pub fn asset_error(&mut self, error: String) {
+        self.message(
+            "Assets".into(),
+            format!("The Assets folder was not used. {error}"),
+        )
     }
 
     pub fn print_error(&mut self, error: String) {
@@ -93,8 +102,17 @@ impl Desktop {
             self.launch(Kind::Browser);
         }
     }
+    /// A headless desktop that keeps its Program Manager layout and installed
+    /// apps under `folder`. Integration tests use this in place of the user's
+    /// own profile. Colors are stock, as in `new`.
+    pub fn with_folder(w: i32, h: i32, folder: &Path) -> Self {
+        Self::start(w, h, Some(folder.join("PROGMAN.INI")))
+    }
     fn start(w: i32, h: i32, profile: Option<PathBuf>) -> Self {
         let (w, h) = (w.max(640), h.max(480));
+        if let Some(p) = &profile {
+            crate::apps::attach(p.with_file_name("Apps"));
+        }
         let mut windows = HandleTable::default();
         let manager = windows.insert(Window::new(
             Kind::Manager,
@@ -125,6 +143,7 @@ impl Desktop {
             selected_icon: None,
             task_list: None,
             background_click: None,
+            updates: Default::default(),
         };
         let window = d.win_mut(manager);
         if let Some((normal, maxed)) = window.app.placement() {
@@ -484,6 +503,7 @@ impl Desktop {
                 self.host.push(HostAction::SetClipboard(text))
             }
             Action::About => self.about(self.win(id).app.title()),
+            Action::CheckUpdates => self.check_updates(),
             Action::Message(title, text) => {
                 if tick
                     && self.win(id).kind == Kind::Calendar

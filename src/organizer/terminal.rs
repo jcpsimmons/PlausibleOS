@@ -28,8 +28,8 @@ const COLORS: [Color; 16] = [
     0x080f15, 0xc8524a, 0x4fae83, 0xc99a3c, 0x3f6fc4, 0xa65a9e, 0x4fa093, 0xb7ccc7, 0x4a5f6b,
     0xf57760, 0x6ddca8, 0xffcb56, 0x649fff, 0xef82ab, 0x82e6c2, 0xf2fffb,
 ];
-/// X11 misc-fixed 7x13 in code page 437 order. See assets/fonts/oem.py.
-const FACE: &[u8; 256 * 13] = include_bytes!("../../assets/fonts/oem7x13.bin");
+/// 256 characters of 13 rows. See assets/pdl/source/oem.py.
+const FACE: &str = "fonts/oem7x13.bin";
 
 struct Call {
     link: net::Link,
@@ -312,6 +312,7 @@ impl Terminal {
     fn draw_online(&self, c: &mut Canvas, r: Rect, area: Rect, bars: &[Bar; 2], cursor: bool) {
         let (cw, ch) = self.cell(r);
         let scale = cw / 7;
+        let face = crate::assets::current().bytes(FACE);
         c.fill(area, COLORS[0]);
         let x0 = r.x - bars[0].position as i32 * cw;
         for (i, row) in self.screen.rows.iter().enumerate().skip(bars[1].position) {
@@ -328,7 +329,7 @@ impl Terminal {
                 if paper != 0 {
                     c.fill(Rect::new(x, y, cw, ch), COLORS[paper as usize])
                 }
-                let glyph = &FACE[code as usize * 13..][..13];
+                let glyph = &face[code as usize * 13..][..13];
                 for (dy, &bits) in glyph.iter().enumerate() {
                     let mut bits = bits;
                     while bits != 0 {
@@ -396,8 +397,8 @@ impl App for Terminal {
             ..Self::default()
         }
     }
-    fn repaint(&mut self) -> bool {
-        std::mem::take(&mut self.stale)
+    fn needs_paint(&self) -> bool {
+        self.stale
     }
     fn inactive_title(&self) -> bool {
         self.dialog.is_some()
@@ -473,6 +474,7 @@ impl App for Terminal {
     fn event(&mut self, e: Event, w: i32, h: i32) -> Action {
         if let Event::Tick(ms) = e {
             self.now = ms;
+            self.stale = false;
             if let Some(d) = &mut self.dialog {
                 d.tick(ms)
             }

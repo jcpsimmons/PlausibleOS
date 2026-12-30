@@ -59,6 +59,7 @@ pub enum Input {
     Quit,
     Blur,
     About,
+    CheckUpdates,
     Opened(Option<PathBuf>),
     Saved(Option<PathBuf>), // paths from native dialogs, None on cancel
 }
@@ -106,6 +107,10 @@ pub enum Kind {
     Help,
     Pi,
     Browser,
+    /// An installed package. See `crate::apps`.
+    App(crate::apps::AppId),
+    /// A PlausibleOS original from the registry in src/games.rs.
+    Game(crate::games::Game),
 }
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -130,6 +135,7 @@ pub enum Action {
     Paste,
     Message(String, String),
     About,
+    CheckUpdates,
 }
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -174,6 +180,13 @@ impl Item {
     }
 }
 pub type Menu = (&'static str, Vec<Item>); // labels use & for accelerator and tab before key hint
+/// Window metrics an app supplies itself. Sizes cover the client area.
+#[derive(Clone, Copy, Debug)]
+pub struct AppLayout {
+    pub size: (i32, i32),
+    pub min: (i32, i32),
+    pub resizable: bool,
+}
 pub trait App {
     fn title(&self) -> String;
     fn menus(&self) -> Vec<Menu>;
@@ -182,6 +195,14 @@ pub trait App {
     /// A physical release ends simulated mouse buttons in Paintbrush.
     fn key_up(&mut self, _key: Key, _m: Mods, _w: i32, _h: i32) -> Action {
         Action::None
+    }
+    /// None uses the CreateWindow dimensions recorded for the Kind.
+    fn layout(&self) -> Option<AppLayout> {
+        None
+    }
+    /// Asks for a repaint after a tick outside the usual caret interval.
+    fn needs_paint(&self) -> bool {
+        false
     }
     /// During initial HELP_PARTIALKEY only the search dialog is visible.
     fn overlay_only(&self) -> bool {
@@ -220,8 +241,8 @@ pub trait App {
     fn minimize_on_use(&self) -> bool {
         false
     }
-    /// Asked after each tick. True when the window has something new to show.
-    fn repaint(&mut self) -> bool {
+    /// Asks for frequent repaints while something is moving.
+    fn animating(&self) -> bool {
         false
     }
     fn audible(&self) -> bool {

@@ -45,15 +45,35 @@ Terminal can call a bulletin board now. PDL Net is one you run yourself, with me
 
 Start it with `cargo run --release -p pdlnet -- serve`, then open **Accessories → Terminal** and choose **Phone → Dial**. There is no public node yet. [The PDL Net guide](docs/PDLNET.md) covers other boards, running your own and what a remote board can and cannot do to your desktop.
 
+## Two new games
+
+The Games group now holds Janus Patience, a Klondike card game, and Declassify, a mine-clearing puzzle on a censored page. Both are PlausibleOS originals. [How to add a game](docs/GAMES.md).
+
+| Janus Patience | Declassify |
+|:---:|:---:|
+| ![Janus Patience in the middle of a deal](docs/screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](docs/screenshots/games/declassify-marked.png) |
+
 ## Try it
 
-Build on an Apple Silicon Mac with the Apple command line tools and a recent Rust toolchain. The app targets macOS 12 or newer. Development and hardware verification used an M4 Max.
+PlausibleOS needs an Apple Silicon Mac with macOS 12 or newer. Once the first release is published, download **PlausibleOS-arm64.dmg** from [the latest release](https://github.com/jcpsimmons/PlausibleOS/releases/latest), open it and drag the app to Applications. Homebrew users can run this instead, after the cask is in the tap.
+
+```sh
+brew install --cask jcpsimmons/tap/plausibleos
+```
+
+To update, choose **Help → Check for Updates** in Program Manager or **PlausibleOS → Check for Updates** in the Mac menu bar. The app only asks GitHub when you do. It installs a newer release after checking its signature.
+
+### Build from source
+
+You need the Apple command line tools and a recent Rust toolchain. Development and hardware verification used an M4 Max.
 
 ```sh
 ./scripts/build-app.sh
 ```
 
-Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the icons, bitmap strikes, cursors, Help library and Janus artwork. The original source archive is optional for the audit.
+Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the PDL icons, fonts, cursors, Help and Janus artwork, and no Windows 3.1 art. The original source archive is optional for the audit. [Release notes for maintainers](docs/RELEASE.md) cover the signed DMG.
+
+### Use it
 
 * Double-click **Main** or **Accessories**. Choose **File → Run** and enter `NOTEPAD`, `PBRUSH`, `CALC`, `WRITE`, `WINFILE` or `WINHELP`. To open a document with a specific editor, try `NOTEPAD "~/Documents/My notes.txt"`. Run also supports the file dialog's A: (Documents), C: (Mac filesystem) and Z: (Downloads) aliases.
 * Press **F1** for the current program's Help. In the viewer, **Tab** selects a link and **Return** follows it.
@@ -73,6 +93,14 @@ Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/
 
 Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the original VGA layout. Changing these controls leaves the Mac's wallpaper and system preferences alone.
 
+## Write an app
+
+Apps from other people run in a sandbox. A `.pos` package holds a manifest and one WebAssembly module, which draws in a real window through the same GDI code as Notepad. It has no network access and sees only the files you open in it. Drop a package on the desktop to install it.
+
+![Pixels, a sample app, running beside the Applications group](docs/screenshots/Apps.png)
+
+[Write your first app](docs/APPS.md#write-your-first-app) takes under 30 lines of Rust. [The app reference](docs/APPS.md) lists the package format, every function and the limits.
+
 ## Print or save a PDF
 
 In Notepad, Write, Paintbrush and Help, use **Command+P** or **File → Print** to open the Mac print panel. Choose **PDF → Save as PDF** to keep a copy. **File → Print Setup** opens Mac paper settings for this session. The document's own Page Setup controls margins. Paintbrush keeps **Control+P** for View Picture.
@@ -85,6 +113,20 @@ dist/PlausibleOS.app/Contents/MacOS/PlausibleOS --pdf notes.txt notes.pdf
 
 Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF contains raster pages without a searchable text layer. The Mac panel can fit them to a different paper size. Paintbrush tiles the whole picture at 100%. Jobs are limited to 256 pages and 64 MiB. The command refuses to replace an existing file and never submits a print job.
 
+## Bring your own Windows 3.1
+
+PlausibleOS has its own face now. The icons, pointers, wallpaper, window buttons and Help were made for it at Plausible Deniability Labs. The fonts come from open bitmap and TrueType releases, and their licenses are in [assets/pdl/LICENSES](assets/pdl/LICENSES).
+
+![Every PDL icon, large and at actual size](docs/identity/icons.png)
+
+If you want the 1992 look back, point the app at a folder of the original files.
+
+```sh
+dist/PlausibleOS.app/Contents/MacOS/PlausibleOS --assets assets/classic
+```
+
+For the Finder, put the same folder at `~/Library/Application Support/PlausibleOS/Assets` and restart. The folder can hold one icon or all of it. Anything missing comes from the PDL pack, and a damaged file gets you a message with its name in it. [The manifest](assets/manifest.tsv) lists each file name, what loads it and where the replacement came from.
+
 ## What's implemented
 
 | Area | Native behavior and boundaries |
@@ -96,9 +138,9 @@ Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF
 | Main | File Manager browses macOS directories and supports confirmed single-file operations. Clipboard Viewer exchanges text and bitmaps. Print Manager reads CUPS queues. Setup shows device information. PIF Editor reads and writes settings. |
 | Media | Media Player and Sound Recorder use PCM WAV and native audio services. Sound Recorder requests microphone access when recording. |
 | Other accessories | Terminal [calls bulletin boards](docs/PDLNET.md) over telnet and TLS, with ANSI color and code page 437. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
-| Help | Search, topic links, glossary, history and bookmarks use the bundled Help projects. No Help macros run. |
+| Help | Search, topic links, glossary, history and bookmarks use Help written for this app, or the original projects in a classic folder. No Help macros run. |
 
-This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. Solitaire and Minesweeper are not ported. [Janus Patience and Declassify](docs/GAMES.md) take their places in the Games group. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches the built-in Rust programs and installed [`.pos` apps](docs/APPS.md). Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 
@@ -111,3 +153,9 @@ This is a partial desktop and application port. The Games group contains the ori
 Open **dist/Compare.html** to compare original and Rust frames offline. The report embeds both images for each tested state. Choose **Tiled program groups** to inspect all four groups together. **1**, **2** and **3** select the original, Rust and difference mask. Use the arrow keys to move between captures and **/** to filter.
 
 [Verification notes](docs/VERIFICATION.md) cover the original build, capture provenance, source audit and hardware checks. [Port architecture](docs/PORT.md) follows a request from AppKit through the translated subsystems to Metal.
+
+## Get involved
+
+You can fix something here in an evening. The [bounty board](docs/BOUNTIES.md) lists what each program is still missing, how big the job is and which file to open first. Start with the [good first ports](docs/BOUNTIES.md#good-first-ports). None of them need a copy of Windows.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the build, the tests and what a pull request needs. If something looks wrong or an old file won't open, [send a bug report](https://github.com/jcpsimmons/PlausibleOS/issues/new/choose) with a screenshot.

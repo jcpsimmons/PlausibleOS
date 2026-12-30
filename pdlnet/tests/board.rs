@@ -47,13 +47,18 @@ fn board(limits: Limits) -> (Server, SocketAddr) {
 struct Desk {
     os: Desktop,
     ms: u64,
+    redrew: bool,
 }
 impl Desk {
     fn dial(at: SocketAddr) -> Self {
         control::use_brand();
         let mut os = Desktop::new(640, 480);
         os.launch(Kind::Terminal);
-        let mut d = Self { os, ms: 0 };
+        let mut d = Self {
+            os,
+            ms: 0,
+            redrew: false,
+        };
         d.alt('s');
         d.key(Key::Char('n'));
         d.alt('n');
@@ -79,7 +84,8 @@ impl Desk {
     fn tick(&mut self) -> Duration {
         self.ms += 50;
         let start = Instant::now();
-        self.os.event(Input::Tick(self.ms));
+        let actions = self.os.event(Input::Tick(self.ms));
+        self.redrew = actions.iter().any(|a| matches!(a, HostAction::Redraw));
         start.elapsed()
     }
     /// What Edit, Copy puts on the clipboard. Empty while a dialog is up.
@@ -98,8 +104,11 @@ impl Desk {
     fn see(&mut self, want: &str) -> String {
         let start = Instant::now();
         loop {
+            let before = self.screen();
             self.tick();
             let text = self.screen();
+            // New text has to reach the Mac window without waiting for a key.
+            assert!(self.redrew || before == text, "no redraw for\n{text}");
             if text.contains(want) {
                 return text;
             }
@@ -363,7 +372,11 @@ fn phone_dialog_looks_right_and_checks_its_input() {
     control::use_brand();
     let mut os = Desktop::new(640, 480);
     os.launch(Kind::Terminal);
-    let mut d = Desk { os, ms: 0 };
+    let mut d = Desk {
+        os,
+        ms: 0,
+        redrew: false,
+    };
     d.alt('s');
     d.key(Key::Char('n'));
     d.save("PdlNetPhone.png");

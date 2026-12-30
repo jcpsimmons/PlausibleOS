@@ -23,25 +23,29 @@ python3 scripts/verify-source.py "$HOME/Downloads/Win31-source/WIN31.7z" --show-
 
 Python 3 and bsdtar read original archive members without modifying the archive. The [mapping table](SOURCE-MAP.tsv) includes an SHA-256 digest for each original member. The verifier checks the original line and symbol and resolves the Rust definition in the current checkout. Mappings include direct procedure translations, parts of larger procedures and explicit Mac adaptations. Counts measure traceability only.
 
-[Font notes](../assets/fonts/README.md) describe the offline strike export. To reproduce the embedded Help library from an extracted copy of the supplied tree, run the following from the project root.
+[Font notes](../assets/classic/tooling/FONTS.md) describe the offline strike export. To reproduce the original Help library from an extracted copy of the supplied tree, run the following from the project root.
 
 ```sh
 mkdir -p target
 rustc --edition=2024 src/help/topics/pack.rs -o target/pack-help
 target/pack-help /path/to/WIN31/HELP target/topics.bin
-cmp target/topics.bin assets/help/topics.bin
+cmp target/topics.bin assets/classic/help/topics.bin
 ```
 
 ## Program Manager group files
 
-The [group loader](../src/manager/grp.rs) checks the signature, segment size and zero-sum checksum, then follows the occupied slots in reverse order. On the stock desktop the app reads the four embedded English VGA groups and uses the original ICO resources. The profile retains later edits separately. The two items without a native handler display an error when opened and cannot execute at startup.
+The [group loader](../src/manager/grp.rs) checks the signature, segment size and zero-sum checksum, then follows the occupied slots in reverse order. On the stock desktop the app reads four group files from the asset pack. The PDL and classic versions list the same programs at the same positions. The profile retains later edits separately. The two items without a native handler display an error when opened and cannot execute at startup. The app you run replaces those two with the [PlausibleOS games](GAMES.md).
 
-To reproduce the embedded group data from the reference build, point the import script at the directory containing MAIN.GRP, ACCESSOR.GRP, GAMES.GRP and STARTUP.GRP. It removes machine-specific entries, clears their unused storage and repositions the remaining entries at the reference VGA pitch. It leaves the input group files alone.
+To reproduce the classic group data from the reference build, point the import script at the directory containing MAIN.GRP, ACCESSOR.GRP, GAMES.GRP and STARTUP.GRP. It removes machine-specific entries, clears their unused storage and repositions the remaining entries at the reference VGA pitch. It leaves the input group files alone.
 
 ```sh
 python3 scripts/import-groups.py /path/to/boot/WINDOWS target/groups
-diff -r assets/groups target/groups
+diff -r assets/classic/groups target/groups
 ```
+
+## The PDL pack
+
+The VGA comparisons select the classic folder. The app ships the PDL pack, which has its own frames in [tests/pdl](../tests/pdl). [The asset manifest](../assets/manifest.tsv) carries a digest of each original file. The tests require that the manifest and the embedded list agree, that no embedded file has an original digest, and that no sample from the originals appears in the built executable. Another test runs that executable with `--assets assets/classic` and compares its desktop with the VGA capture.
 
 ## Reference images
 
