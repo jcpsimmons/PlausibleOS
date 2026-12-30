@@ -90,6 +90,7 @@ impl Desktop {
                         }
                     }
                 }
+                redraw |= self.poll_updates();
                 if redraw {
                     self.host.push(HostAction::Redraw)
                 }
@@ -153,6 +154,7 @@ impl Desktop {
                 self.quit()
             }
             Input::About => self.about("Program Manager".into()),
+            Input::CheckUpdates => self.check_updates(),
             Input::Drop(p) => self.open_path(p),
             Input::PasteBitmap(c) => {
                 if let Some(id) = self.paste_to.take() {

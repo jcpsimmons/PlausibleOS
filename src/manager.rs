@@ -438,6 +438,7 @@ impl Manager {
             "how" => return Action::Message("How to Use Help".into(), HOW_TO.into()),
             "tutorial" => return Action::Message("Windows Tutorial".into(), TUTORIAL.into()),
             "about" => return Action::About,
+            "update" => return Action::CheckUpdates,
             other => {
                 if let Some(index) = WINDOW_CMDS
                     .iter()
@@ -698,6 +699,26 @@ fn help() -> Action {
 
 const WINDOW_CMDS: &[&str] = &["group1", "group2", "group3", "group4"];
 const WINDOW_NAMES: &[&str] = &["&1 StartUp", "&2 Games", "&3 Accessories", "&4 Main"];
+// The update item is a PlausibleOS addition. The Windows Default theme keeps
+// the original Help menu, which the reference captures compare.
+fn help_menu() -> Vec<Item> {
+    let mut items = vec![
+        Item::new("&Contents", "help"),
+        Item::new("&Search for Help on...", "search"),
+        Item::sep(),
+        Item::new("&How to Use Help", "how"),
+        Item::new("&Windows Tutorial", "tutorial"),
+        Item::sep(),
+    ];
+    if crate::control::brand_active() {
+        items.push(Item::new("Check for &Updates...", "update"));
+        items.push(Item::new("&About PlausibleOS...", "about"));
+    } else {
+        items.push(Item::new("&About Program Manager...", "about"));
+    }
+    items
+}
+
 impl App for Manager {
     fn title(&self) -> String {
         // USER/MDIWIN.C SetFrameTitle.
@@ -806,25 +827,7 @@ impl App for Manager {
                 ],
             ),
             ("&Window", window),
-            (
-                "&Help",
-                vec![
-                    Item::new("&Contents", "help"),
-                    Item::new("&Search for Help on...", "search"),
-                    Item::sep(),
-                    Item::new("&How to Use Help", "how"),
-                    Item::new("&Windows Tutorial", "tutorial"),
-                    Item::sep(),
-                    Item::new(
-                        if crate::control::brand_active() {
-                            "&About PlausibleOS..."
-                        } else {
-                            "&About Program Manager..."
-                        },
-                        "about",
-                    ),
-                ],
-            ),
+            ("&Help", help_menu()),
         ]
     }
 

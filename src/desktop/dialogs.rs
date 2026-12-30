@@ -27,6 +27,7 @@ enum Style {
     Save,
     EndSession,
     About,
+    Update,
 }
 
 pub(super) struct Dialog {
@@ -195,6 +196,14 @@ impl Dialog {
             self.r.y += 1;
         }
     }
+    pub(super) fn update_offer(text: String, bounds: (i32, i32)) -> Self {
+        let mut d = Self::new("Software Update".into(), text, None, false, bounds);
+        d.style = Style::Update;
+        d.buttons = &["&Install", "Cancel"];
+        d.r.w = d.r.w.max(240);
+        d.recenter(bounds.0, bounds.1);
+        d
+    }
     pub(super) fn draw(&self, c: &mut Canvas) {
         let r = self.r;
         crate::notepad::dialogs::frame(c, r, &self.title, true);
@@ -220,7 +229,7 @@ impl Dialog {
                 top += ((32 - space) / 2).max(0);
                 Font::System
             }
-            Style::Message => Font::System,
+            Style::Message | Style::Update => Font::System,
         };
         for line in &self.lines {
             c.text(left, top, line, font, BLACK);
@@ -314,7 +323,9 @@ impl Desktop {
     pub(super) fn modal(&mut self, e: &Input) {
         if let Some(answer) = self.dialog.as_mut().and_then(|d| d.input(e)) {
             let dialog = self.dialog.take().unwrap();
-            if dialog.style == Style::EndSession && answer == 0 {
+            if dialog.style == Style::Update {
+                self.answer_update(answer == 0)
+            } else if dialog.style == Style::EndSession && answer == 0 {
                 self.quit()
             } else if let Some((id, next)) = dialog.pending {
                 match answer {

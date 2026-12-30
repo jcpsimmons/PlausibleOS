@@ -59,6 +59,7 @@ pub enum Input {
     Quit,
     Blur,
     About,
+    CheckUpdates,
     Opened(Option<PathBuf>),
     Saved(Option<PathBuf>), // paths from native dialogs, None on cancel
 }
@@ -130,6 +131,7 @@ pub enum Action {
     Paste,
     Message(String, String),
     About,
+    CheckUpdates,
 }
 #[derive(Clone, Debug)]
 pub enum Event {

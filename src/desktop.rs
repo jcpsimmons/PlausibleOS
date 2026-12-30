@@ -25,6 +25,7 @@ enum Focus {
 
 mod dialogs;
 mod documents;
+mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
 use documents::{Continuation, Picker};
@@ -58,6 +59,7 @@ pub struct Desktop {
     selected_icon: Option<Handle>,
     task_list: Option<tasklist::TaskList>,
     background_click: Option<(i32, i32, u64)>,
+    updates: updates::Updates,
 }
 impl Desktop {
     pub fn new(w: i32, h: i32) -> Self {
@@ -125,6 +127,7 @@ impl Desktop {
             selected_icon: None,
             task_list: None,
             background_click: None,
+            updates: Default::default(),
         };
         let window = d.win_mut(manager);
         if let Some((normal, maxed)) = window.app.placement() {
@@ -484,6 +487,7 @@ impl Desktop {
                 self.host.push(HostAction::SetClipboard(text))
             }
             Action::About => self.about(self.win(id).app.title()),
+            Action::CheckUpdates => self.check_updates(),
             Action::Message(title, text) => {
                 if tick
                     && self.win(id).kind == Kind::Calendar

@@ -17,6 +17,7 @@ install -m 755 "target/$triple/release/plausibleos" "$exe"
 cp resources/Info.plist "$app/Contents/"
 version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 iconutil -c icns target/PlausibleOS.iconset -o "$app/Contents/Resources/PlausibleOS.icns"
 test "$(lipo -archs "$exe")" = arm64

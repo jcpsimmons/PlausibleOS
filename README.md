@@ -37,13 +37,25 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ## Try it
 
-Build on an Apple Silicon Mac with the Apple command line tools and a recent Rust toolchain. The app targets macOS 12 or newer. Development and hardware verification used an M4 Max.
+PlausibleOS needs an Apple Silicon Mac with macOS 12 or newer. Once the first release is published, download **PlausibleOS-arm64.dmg** from [the latest release](https://github.com/jcpsimmons/PlausibleOS/releases/latest), open it and drag the app to Applications. Homebrew users can run this instead, after the cask is in the tap.
+
+```sh
+brew install --cask jcpsimmons/tap/plausibleos
+```
+
+To update, choose **Help → Check for Updates** in Program Manager or **PlausibleOS → Check for Updates** in the Mac menu bar. The app only asks GitHub when you do. It installs a newer release after checking its signature.
+
+### Build from source
+
+You need the Apple command line tools and a recent Rust toolchain. Development and hardware verification used an M4 Max.
 
 ```sh
 ./scripts/build-app.sh
 ```
 
-Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the icons, bitmap strikes, cursors, Help library and Janus artwork. The original source archive is optional for the audit.
+Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the icons, bitmap strikes, cursors, Help library and Janus artwork. The original source archive is optional for the audit. [Release notes for maintainers](docs/RELEASE.md) cover the signed DMG.
+
+### Use it
 
 * Double-click **Main** or **Accessories**. Choose **File → Run** and enter `NOTEPAD`, `PBRUSH`, `CALC`, `WRITE`, `WINFILE` or `WINHELP`. To open a document with a specific editor, try `NOTEPAD "~/Documents/My notes.txt"`. Run also supports the file dialog's A: (Documents), C: (Mac filesystem) and Z: (Downloads) aliases.
 * Press **F1** for the current program's Help. In the viewer, **Tab** selects a link and **Return** follows it.
