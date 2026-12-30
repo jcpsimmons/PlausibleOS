@@ -35,6 +35,14 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ![Janus Navigator showing the bundled homepage](docs/screenshots/Navigator.png)
 
+## Two new games
+
+The Games group now holds Janus Patience, a Klondike card game, and Declassify, a mine-clearing puzzle on a censored page. Both are PlausibleOS originals. [How to add a game](docs/GAMES.md).
+
+| Janus Patience | Declassify |
+|:---:|:---:|
+| ![Janus Patience in the middle of a deal](docs/screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](docs/screenshots/games/declassify-marked.png) |
+
 ## Try it
 
 PlausibleOS needs an Apple Silicon Mac with macOS 12 or newer. Once the first release is published, download **PlausibleOS-arm64.dmg** from [the latest release](https://github.com/jcpsimmons/PlausibleOS/releases/latest), open it and drag the app to Applications. Homebrew users can run this instead, after the cask is in the tap.
@@ -100,7 +108,7 @@ Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF
 | Other accessories | Terminal supports local echo and file input. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
 | Help | Search, topic links, glossary, history and bookmarks use the bundled Help projects. No Help macros run. |
 
-This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. Solitaire and Minesweeper are not ported. [Janus Patience and Declassify](docs/GAMES.md) take their places in the Games group. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 

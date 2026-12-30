@@ -89,6 +89,7 @@ fn program(kind: Kind) -> &'static Icon {
         Kind::Help => icon!("winhelp"),
         Kind::Pi => icon!("pi"),
         Kind::Browser => icon!("janus"),
+        Kind::Game(game) => (game.info().icon)(),
     }
 }
 
@@ -172,6 +173,8 @@ mod tests {
             Kind::Help,
             Kind::Pi,
             Kind::Browser,
+            Kind::Game(crate::games::Game::Patience),
+            Kind::Game(crate::games::Game::Declassify),
         ] {
             let p = program(kind);
             assert!(seen.insert(p), "duplicate icon for {kind:?}");

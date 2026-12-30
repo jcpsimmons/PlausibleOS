@@ -107,6 +107,8 @@ pub enum Kind {
     Help,
     Pi,
     Browser,
+    /// A PlausibleOS original from the registry in src/games.rs.
+    Game(crate::games::Game),
 }
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -220,6 +222,10 @@ pub trait App {
     }
     fn save_placement(&mut self, _r: Rect, _maximized: bool) {}
     fn minimize_on_use(&self) -> bool {
+        false
+    }
+    /// Asks for frequent repaints while something is moving.
+    fn animating(&self) -> bool {
         false
     }
     fn audible(&self) -> bool {
