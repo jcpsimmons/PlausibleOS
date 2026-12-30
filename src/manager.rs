@@ -66,6 +66,7 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Pi, "Pi", "PI.EXE"),
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
     app(Kind::Webring, "PDL Webring", "WEBRING.EXE"),
+    app(Kind::Shareware, "Shareware", "SHAREWARE.EXE"),
 ];
 
 // Every program item: the rows above, then the originals from their registry.

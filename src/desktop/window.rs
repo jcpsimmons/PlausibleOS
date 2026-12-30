@@ -18,6 +18,9 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
             Some(p) => crate::browser::Browser::with_settings(true, &p),
             None => crate::browser::Browser::new(false),
         }),
+        Kind::Shareware => Box::new(crate::shareware::Shareware::new(
+            crate::shareware::Source::bundled(profile.is_some()),
+        )),
         Pi => Box::new(crate::pi::Pi::new(profile.is_some())),
         Calc => Box::new(crate::calc::Calc::default()),
         Notepad => Box::new(crate::notepad::Notepad::default()),
@@ -82,6 +85,7 @@ impl Window {
                 321,
             ),
             Pi => (16, 32, 608, 406, 538, 361),
+            Kind::Shareware => (40, 30, 560, 400, 488, 360),
             Calc => (154, 110, 261, 269, 261, 269),
             Notepad => (28, 22, 608, 386, 224, 156),
             Paint => (22, 22, 614, 386, 308, 262),

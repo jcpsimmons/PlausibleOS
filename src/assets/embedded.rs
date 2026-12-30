@@ -105,6 +105,7 @@ embed![
     "icons/progman.ico",
     "icons/recorder.ico",
     "icons/setup.ico",
+    "icons/shareware.ico",
     "icons/sol.ico",
     "icons/soundrec.ico",
     "icons/terminal.ico",
