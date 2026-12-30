@@ -47,6 +47,11 @@ jobs:
           cargo fmt --all -- --check
           rustfmt --edition 2024 --check src/help/topics/pack.rs
 
+      - name: Bounty board
+        run: |
+          python3 scripts/test_bounties.py
+          python3 scripts/bounties.py --check
+
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

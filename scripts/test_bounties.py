@@ -50,6 +50,18 @@ class Board(unittest.TestCase):
             if c['disabled'] + c['missing']:
                 self.assertTrue(area['open'], area['name'])
 
+    def test_extras_stay_out_of_the_port_totals(self):
+        areas = {a['area'] for a in self.board['areas']}
+        self.assertEqual(set(), areas & set(bounties.EXTRAS))
+        self.assertEqual(len(areas), sum(self.board['totals'].values()))
+        listed = [i for a in self.board['areas'] + self.board['extras'] for i in a['open']]
+        self.assertEqual({b['id'] for b in self.board['bounties']}, set(listed))
+
+    def test_a_replaced_program_is_not_unported(self):
+        status = {a['area']: a['status'] for a in self.board['areas']}
+        self.assertEqual('not planned', status['Solitaire'])
+        self.assertEqual('unported', status['SysEdit'])
+
     def test_links_and_anchors_resolve(self):
         text = bounties.markdown(self.board)
         anchors = set(re.findall(r'<a id="(\w+)"></a>', text))
