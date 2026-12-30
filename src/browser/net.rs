@@ -1,9 +1,11 @@
 //! One user-initiated document at a time. The system HTTP client performs
 //! TLS verification. We follow redirects ourselves to recheck each address.
+use std::net::{IpAddr, Ipv4Addr};
+#[cfg(not(target_family = "wasm"))]
 use std::{
     io::{Read, Write},
-    net::{IpAddr, Ipv4Addr, ToSocketAddrs},
-    process::{Command, Stdio},
+    net::ToSocketAddrs,
+    process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
@@ -12,9 +14,14 @@ use url::{Host, Url};
 
 const BLOCKED: &str = "A web page cannot open an address on your network.";
 const INVALID: &str = "Enter an HTTPS address without a username or password.";
+#[cfg(not(target_family = "wasm"))]
 const STOPPED: &str = "Stopped.";
+#[cfg(target_os = "macos")]
 const TOO_BIG: &str = "Page too large. Open it in your Mac browser.";
+#[cfg(not(target_os = "macos"))]
+const TOO_BIG: &str = "Page too large. Open it in your own browser.";
 const LIMIT: usize = 512 * 1024;
+#[cfg(not(target_family = "wasm"))]
 const MAX_OUTPUT: usize = LIMIT + 96 * 1024;
 
 /// Loopback, private, link-local, carrier NAT (which Tailscale uses) and
@@ -102,20 +109,25 @@ pub(super) fn address(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+#[cfg(not(target_family = "wasm"))]
 type Resolve<'a> = &'a dyn Fn(&str, u16) -> std::io::Result<Vec<IpAddr>>;
+#[cfg(not(target_family = "wasm"))]
 type Transport<'a> = &'a dyn Fn(&Url, Option<&str>, &str, usize) -> Result<Vec<u8>, String>;
 
 /// Name lookup and transfer, replaceable in tests.
+#[cfg(not(target_family = "wasm"))]
 struct Net<'a> {
     resolve: Resolve<'a>,
     send: Transport<'a>,
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn lookup(host: &str, port: u16) -> std::io::Result<Vec<IpAddr>> {
     Ok((host, port).to_socket_addrs()?.map(|a| a.ip()).collect())
 }
 
 /// Where one request may connect.
+#[cfg(not(target_family = "wasm"))]
 #[derive(Debug, PartialEq, Eq)]
 struct Target {
     /// A curl `resolve` entry, so the connection uses the checked addresses.
@@ -125,6 +137,7 @@ struct Target {
 
 /// Look the name up once. A guarded request is refused if any answer is
 /// inside this network, and an unguarded one reports which side it landed on.
+#[cfg(not(target_family = "wasm"))]
 fn target(url: &Url, guarded: bool, net: &Net<'_>) -> Result<Target, String> {
     const UNREACHABLE: &str = "Could not connect to the server.";
     let (addresses, name) = match url.host() {
@@ -168,20 +181,18 @@ pub(super) struct Fetched {
     pub public: bool,
 }
 
-/// `guarded` is true when a public page supplied the address.
-pub(super) fn fetch(url: &Url, cancel: &AtomicBool, guarded: bool) -> Result<Fetched, String> {
-    const ACCEPT: &str = "text/html, application/xhtml+xml, text/plain";
-    let (current, public, mime, page) = download(url, cancel, ACCEPT, LIMIT, guarded)?;
+/// Decode a complete HTML or text response.
+fn page(url: Url, public: bool, mime: &str, data: &[u8]) -> Result<Fetched, String> {
     if !matches!(
-        mime.as_str(),
+        mime,
         "" | "text/html" | "application/xhtml+xml" | "text/plain"
-    ) || page.contains(&0)
+    ) || data.contains(&0)
     {
         return Err("This browser displays HTML and text only.".into());
     }
-    let text = match std::str::from_utf8(&page) {
+    let text = match std::str::from_utf8(data) {
         Ok(s) => s.to_owned(),
-        Err(_) => encoding_rs::WINDOWS_1252.decode(&page).0.into_owned(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode(data).0.into_owned(),
     };
     let html = if mime == "text/plain" {
         format!(
@@ -193,14 +204,32 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool, guarded: bool) -> Result<Fet
     } else {
         text
     };
-    Ok(Fetched {
-        url: current,
-        html,
-        public,
-    })
+    Ok(Fetched { url, html, public })
+}
+
+fn picture(mime: &str, data: Vec<u8>) -> Result<Vec<u8>, String> {
+    if !mime.is_empty() && !mime.starts_with("image/") {
+        return Err("Not a picture.".into());
+    }
+    Ok(data)
+}
+
+/// The media type without its parameters.
+fn mime(content_type: &str) -> String {
+    let kind = content_type.split(';').next().unwrap_or_default();
+    kind.trim().to_ascii_lowercase()
+}
+
+/// `guarded` is true when a public page supplied the address.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn fetch(url: &Url, cancel: &AtomicBool, guarded: bool) -> Result<Fetched, String> {
+    const ACCEPT: &str = "text/html, application/xhtml+xml, text/plain";
+    let (current, public, mime, data) = download(url, cancel, ACCEPT, LIMIT, guarded)?;
+    page(current, public, &mime, &data)
 }
 
 /// One picture for a page, no larger than `limit` bytes.
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn fetch_image(
     url: &Url,
     cancel: &AtomicBool,
@@ -209,14 +238,78 @@ pub(super) fn fetch_image(
 ) -> Result<Vec<u8>, String> {
     const ACCEPT: &str = "image/gif, image/png, image/bmp";
     let (_, _, mime, data) = download(url, cancel, ACCEPT, limit.min(LIMIT), guarded)?;
-    if !mime.is_empty() && !mime.starts_with("image/") {
-        return Err("Not a picture.".into());
+    picture(&mime, data)
+}
+
+/// The same two calls from a browser tab. The outer browser looks names up,
+/// applies CORS, sends no cookies and follows redirects by itself. It does
+/// not say which address a name had, so only the address as written can be
+/// judged here, before the request and again at the end of the redirects.
+#[cfg(target_family = "wasm")]
+pub(super) fn fetch(
+    url: &Url,
+    guarded: bool,
+    done: impl FnOnce(Result<Fetched, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    download(url, LIMIT, guarded, |result| {
+        done(result.and_then(|(url, public, mime, data)| page(url, public, &mime, &data)))
+    })
+}
+#[cfg(target_family = "wasm")]
+pub(super) fn fetch_image(
+    url: &Url,
+    limit: usize,
+    guarded: bool,
+    done: impl FnOnce(Result<Vec<u8>, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    download(url, limit.min(LIMIT), guarded, |result| {
+        done(result.and_then(|(_, _, mime, data)| picture(&mime, data)))
+    })
+}
+#[cfg(target_family = "wasm")]
+fn download(
+    url: &Url,
+    limit: usize,
+    guarded: bool,
+    done: impl FnOnce(Result<Download, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    use crate::web::{Call, Failure, Fetch};
+    let current = address(url.as_str())?;
+    if guarded && private(&current) {
+        return Err(BLOCKED.into());
     }
-    Ok(data)
+    let call = Call {
+        url: current.to_string(),
+        headers: serde_json::json!({}),
+        body: None,
+        seconds: 12,
+        limit,
+        redirect: true,
+    };
+    Ok(Fetch::start(call, move |result| {
+        done(match result {
+            Ok(got) if !(200..=299).contains(&got.status) => {
+                Err(format!("HTTP {}. Could not load the page.", got.status))
+            }
+            Ok(got) => address(&got.url).and_then(|last| {
+                if crosses_to_local(&current, &last) || (guarded && private(&last)) {
+                    return Err("Unsafe redirect blocked.".into());
+                }
+                let public = !private(&last);
+                Ok((last, public, mime(&got.content_type), got.data))
+            }),
+            Err(Failure::TimedOut) => Err("The server timed out.".into()),
+            Err(Failure::TooLarge) => Err(TOO_BIG.into()),
+            Err(Failure::Blocked) => {
+                Err("This site does not answer web pages. Try New Tab.".into())
+            }
+        })
+    }))
 }
 
 type Download = (Url, bool, String, Vec<u8>);
 
+#[cfg(not(target_family = "wasm"))]
 fn download(
     url: &Url,
     cancel: &AtomicBool,
@@ -234,6 +327,7 @@ fn download(
     follow(url, cancel, accept, limit, guarded, &net)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn follow(
     url: &Url,
     cancel: &AtomicBool,
@@ -263,14 +357,7 @@ fn follow(
         }
         match meta["http_code"].as_u64().ok_or("Missing HTTP status.")? {
             200..=299 => {
-                let mime = meta["content_type"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .split(';')
-                    .next()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_ascii_lowercase();
+                let mime = mime(meta["content_type"].as_str().unwrap_or_default());
                 return Ok((current, hop.public, mime, data));
             }
             301 | 302 | 303 | 307 | 308 => {
@@ -294,6 +381,7 @@ fn follow(
     Err("Too many redirects.".into())
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn request(
     url: &Url,
     pin: Option<&str>,
@@ -303,8 +391,7 @@ fn request(
 ) -> Result<Vec<u8>, String> {
     // Keep URLs out of process arguments. Disable personal curl configs,
     // proxies and URL globbing. No cookies, credentials or referrer.
-    let mut child = Command::new("/usr/bin/curl")
-        .env_clear()
+    let mut child = crate::platform::curl()
         .args([
             "-q",
             "--silent",

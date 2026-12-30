@@ -97,6 +97,18 @@ Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/
 
 Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the original VGA layout. Changing these controls leaves the Mac's wallpaper and system preferences alone.
 
+## Run it in a browser
+
+The same desktop also builds for a browser tab. It takes about 1.9 MB with brotli and needs no server code.
+
+```sh
+rustup target add wasm32-unknown-unknown
+scripts/build-web.sh
+python3 -m http.server 8031 --directory dist/web
+```
+
+Open `http://localhost:8031`. Files on A: and C: stay in that browser, and saving to Z: downloads them. API keys last until you close the tab. [Running outside the Mac app](docs/HOSTS.md) covers storage, CORS and the Linux and Windows builds, and lists what each one can do.
+
 ## Write an app
 
 Apps from other people run in a sandbox. A `.pos` package holds a manifest and one WebAssembly module, which draws in a real window through the same GDI code as Notepad. It has no network access and sees only the files you open in it. Drop a package on the desktop and it asks before installing, with a list of what the app can use and which files it opens.

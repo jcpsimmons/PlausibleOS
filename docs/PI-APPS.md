@@ -4,6 +4,8 @@ Pi can write a small desktop app, install it and update its window while you wat
 
 ![Pi beside the counter it just built](screenshots/PiApp.png)
 
+It works the same in the Linux and Windows builds. In a [browser tab](HOSTS.md#what-works-where) the workspace is always drive A:.
+
 ## Try it
 
 1. Open **Main → Pi**. Choose a provider and a model. The model must support tool calls.

@@ -4,7 +4,9 @@
 use super::{assets, net, page, page::Support, parse};
 use scraper::{Html, Selector};
 use serde::Deserialize;
-use std::{collections::BTreeSet, sync::atomic::AtomicBool};
+use std::collections::BTreeSet;
+#[cfg(not(target_family = "wasm"))]
+use std::sync::atomic::AtomicBool;
 use url::Url;
 
 /// The directory page. Its `go` query is how a page asks for a neighbour.
@@ -373,10 +375,13 @@ pub fn saved_picture(url: &Url) -> Option<&'static [u8]> {
     assets::picture_bytes(url)
 }
 
-/// Download a page or picture with the same client Navigator uses.
+/// Download a page or picture with the same client Navigator uses. The
+/// webring checker calls these. A browser tab cannot wait for an answer.
+#[cfg(not(target_family = "wasm"))]
 pub fn download_page(url: &Url) -> Result<(Url, String), String> {
     net::fetch(url, &AtomicBool::new(false), false).map(|page| (page.url, page.html))
 }
+#[cfg(not(target_family = "wasm"))]
 pub fn download_picture(url: &Url) -> Result<Vec<u8>, String> {
     net::fetch_image(url, &AtomicBool::new(false), IMAGE_LIMIT + 1, true)
 }

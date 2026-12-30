@@ -18,15 +18,13 @@ use crate::{
 use hotlist::Hotlist;
 use page::{Entry, Images, Page};
 use parse::Document;
+#[cfg(not(target_family = "wasm"))]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     cell::RefCell,
     collections::HashSet,
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
 };
 use url::Url;
 
@@ -57,10 +55,33 @@ enum Reply {
     Page(Result<Box<Loaded>, String>),
     Picture(Url, Canvas),
 }
+impl Loaded {
+    fn new(page: net::Fetched, document: Document) -> Box<Self> {
+        Box::new(Self {
+            url: page.url,
+            html: page.html,
+            document,
+            public: page.public,
+        })
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
 struct Transfer {
     cancel: Arc<AtomicBool>,
     rx: mpsc::Receiver<Reply>,
 }
+#[cfg(not(target_family = "wasm"))]
+impl Transfer {
+    fn start(url: Url, guarded: bool) -> Self {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || retrieve(url, guarded, &flag, &tx));
+        Self { cancel, rx }
+    }
+}
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Transfer {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
@@ -69,6 +90,7 @@ impl Drop for Transfer {
 
 /// Fetch and parse a page, then the pictures it names that are not bundled.
 /// `guarded` means a public page asked for it.
+#[cfg(not(target_family = "wasm"))]
 fn retrieve(url: Url, guarded: bool, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
     let mut wanted = vec![];
     let mut public = true;
@@ -76,12 +98,7 @@ fn retrieve(url: Url, guarded: bool, cancel: &AtomicBool, tx: &mpsc::Sender<Repl
         let document = parse::document(&page.html, Some(cancel));
         wanted = pictures(&page.url, &document.html);
         public = page.public;
-        Box::new(Loaded {
-            url: page.url,
-            html: page.html,
-            document,
-            public,
-        })
+        Loaded::new(page, document)
     });
     if tx.send(Reply::Page(result)).is_err() {
         return;
@@ -100,6 +117,95 @@ fn retrieve(url: Url, guarded: bool, cancel: &AtomicBool, tx: &mpsc::Sender<Repl
             && tx.send(Reply::Picture(url, picture)).is_err()
         {
             return;
+        }
+    }
+}
+
+/// A browser tab runs the same steps as a chain of callbacks. The slot holds
+/// the request in progress, and emptying it ends the chain.
+#[cfg(target_family = "wasm")]
+type Slot = std::rc::Rc<RefCell<Option<crate::web::Fetch>>>;
+#[cfg(target_family = "wasm")]
+struct Transfer {
+    slot: Slot,
+    rx: mpsc::Receiver<Reply>,
+}
+#[cfg(target_family = "wasm")]
+impl Transfer {
+    fn start(url: Url, guarded: bool) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let slot = Slot::default();
+        let (next, replies) = (slot.clone(), tx.clone());
+        let fetch = net::fetch(&url, guarded, move |result| {
+            let mut queue = Pictures {
+                slot: next,
+                tx: replies,
+                wanted: vec![],
+                budget: ring::TOTAL_LIMIT * 2,
+                public: true,
+            };
+            let result = result.map(|page| {
+                let document = parse::document(&page.html, None);
+                queue.wanted = pictures(&page.url, &document.html);
+                queue.wanted.reverse();
+                queue.public = page.public;
+                Loaded::new(page, document)
+            });
+            if queue.tx.send(Reply::Page(result)).is_ok() {
+                queue.next();
+            }
+        });
+        match fetch {
+            Ok(fetch) => drop(slot.replace(Some(fetch))),
+            Err(e) => drop(tx.send(Reply::Page(Err(e)))),
+        }
+        Self { slot, rx }
+    }
+}
+#[cfg(target_family = "wasm")]
+impl Drop for Transfer {
+    fn drop(&mut self) {
+        // The callback owns the slot too, so empty it before letting go.
+        let fetch = self.slot.take();
+        drop(fetch);
+    }
+}
+
+#[cfg(target_family = "wasm")]
+struct Pictures {
+    slot: Slot,
+    tx: mpsc::Sender<Reply>,
+    /// Last one first.
+    wanted: Vec<Url>,
+    budget: usize,
+    public: bool,
+}
+#[cfg(target_family = "wasm")]
+impl Pictures {
+    fn next(mut self) {
+        let limit = self.budget.min(ring::IMAGE_LIMIT * 2);
+        let slot = self.slot.clone();
+        if limit == 0 {
+            return;
+        }
+        let Some(url) = self.wanted.pop() else {
+            return;
+        };
+        let (at, public) = (url.clone(), self.public);
+        let fetch = net::fetch_image(&at, limit, public, move |result| {
+            if let Ok(data) = result {
+                self.budget = self.budget.saturating_sub(data.len());
+                if let Some(picture) = assets::decode(&data)
+                    && self.tx.send(Reply::Picture(url, picture)).is_err()
+                {
+                    return;
+                }
+            }
+            self.next();
+        });
+        // `pictures` drops the addresses that this call would refuse.
+        if let Ok(fetch) = fetch {
+            drop(slot.replace(Some(fetch)));
         }
     }
 }
@@ -257,12 +363,8 @@ impl Browser {
         let document = parse::document(&html, None);
         self.set_html(html, document, saved);
         if self.live {
-            let cancel = Arc::new(AtomicBool::new(false));
-            let flag = cancel.clone();
-            let (tx, rx) = mpsc::channel();
             let guarded = self.from_public.contains(&url);
-            std::thread::spawn(move || retrieve(url, guarded, &flag, &tx));
-            self.job = Some(Transfer { cancel, rx });
+            self.job = Some(Transfer::start(url, guarded));
             self.status = "Connecting...".into();
         } else {
             self.status = if saved { "Done" } else { "Network disabled" }.into();
@@ -343,7 +445,7 @@ impl Browser {
         self.ring_html = Some(html.to_owned());
         if let Some(path) = &self.ring_cache
             && let Some(parent) = path.parent()
-            && std::fs::create_dir_all(parent).is_ok()
+            && crate::platform::fs::create_dir_all(parent).is_ok()
             && let Err(err) = crate::kernel::write_file(path, html.as_bytes())
         {
             eprintln!("Could not save the ring list. {err}");
@@ -375,9 +477,7 @@ impl Browser {
         }
     }
     fn ring_step(&mut self, step: ring::Step, from: Option<&str>) {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(self.now, |d| u64::from(d.subsec_nanos()) / 1000);
+        let seed = crate::platform::random().map_or(self.now, |n| n as u64);
         match ring::step(&self.ring, self.url(), from, step, seed) {
             Some(url) => {
                 // Members are other people's addresses.
@@ -414,6 +514,8 @@ impl Browser {
         };
         let leaving = link.origin() != self.url().origin();
         if net::crosses_to_local(self.url(), &link) {
+            // The address under the pointer would cover the reason.
+            self.hover.clear();
             self.status = "A web page cannot open an address on your network.".into();
         } else if leaving
             && ((self.url().origin() == home().origin() && !self.saved_or_listed(&link))
@@ -435,6 +537,8 @@ impl Browser {
             return;
         };
         if net::crosses_to_local(self.url(), &url) {
+            // The address under the pointer would cover the reason.
+            self.hover.clear();
             self.status = "A web page cannot open an address on your network.".into();
         } else {
             self.input = None;
@@ -641,7 +745,7 @@ impl App for Browser {
                 "&File",
                 vec![
                     Item::new("Open &Location...\tCtrl+L", "location"),
-                    Item::new("Open in &Mac Browser", "external"),
+                    Item::new(crate::platform::words::OPEN_EXTERNAL, "external"),
                     Item::new("&Copy Address", "copy"),
                     Item::sep(),
                     Item::new("E&xit", "exit"),

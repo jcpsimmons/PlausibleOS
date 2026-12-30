@@ -260,7 +260,11 @@ impl FileDialog {
         c.text(x + 198, y + 53, &shorten(&name, 161, true), LABEL, BLACK);
         self.list(c, r, Files);
         self.list(c, r, Folders);
-        for (control, text) in [(OkButton, "OK"), (Cancel, "Cancel"), (Native, "&Mac...")] {
+        for (control, text) in [
+            (OkButton, "OK"),
+            (Cancel, "Cancel"),
+            (Native, self.native_label()),
+        ] {
             let rect = controls(control).offset(x, y);
             let default = if matches!(self.focus, Cancel | Native) {
                 self.focus == control

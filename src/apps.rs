@@ -29,7 +29,7 @@ pub use package::{
 };
 pub use runtime::{CALL_FUEL, MEMORY_LIMIT};
 
-use crate::{api::App, gdi::*, icons::Icon};
+use crate::{api::App, gdi::*, icons::Icon, platform::fs};
 use live::{GuestWindow, Live};
 use std::{
     cell::RefCell,
@@ -167,7 +167,7 @@ pub fn attach(root: PathBuf) {
 pub fn refresh() {
     let Some(root) = root() else { return };
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+    for entry in fs::read_dir(&root).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.extension().is_none_or(|e| e != "pos") {
             continue;
@@ -423,7 +423,7 @@ fn write(package: &Package) -> Result<AppId, String> {
         Ok(())
     })?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}\n{e}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|e| format!("{}\n{e}", dir.display()))?;
     }
     // One file, written beside the target and renamed over it. There is no
     // moment at which half an app is installed.
@@ -435,7 +435,7 @@ fn write(package: &Package) -> Result<AppId, String> {
 /// Remove an installed app. Its open windows keep running until closed.
 pub fn uninstall(id: AppId) -> Result<(), String> {
     let path = file(id)?;
-    std::fs::remove_file(&path).map_err(|e| format!("{}\n{e}", path.display()))?;
+    fs::remove_file(&path).map_err(|e| format!("{}\n{e}", path.display()))?;
     CATALOG.with_borrow_mut(|c| {
         c.entries.remove(&id);
         c.generation += 1;

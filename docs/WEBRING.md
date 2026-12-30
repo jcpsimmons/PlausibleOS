@@ -88,6 +88,8 @@ Navigator reads `go` and `from` itself and jumps straight to the neighbor. Any o
 
 4. Open a pull request.
 
+PlausibleOS also runs in a browser tab, where the browser blocks sites that don't allow it. To let those visitors in, have your server send `Access-Control-Allow-Origin: *` with your page and pictures. The apps don't need it, so it's optional.
+
 ## Rules for staying listed
 
 The validator enforces these:

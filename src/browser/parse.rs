@@ -1,12 +1,10 @@
 //! The one way Navigator turns HTML into a tree. html5ever reopens every
 //! unclosed formatting tag in each new paragraph, so a small page can ask for
 //! billions of nodes. Feed it a little at a time and stop at a fixed cost.
+use crate::platform::elapsed_ms;
 use html5ever::{driver, tendril::TendrilSink};
 use scraper::{Html, HtmlTreeSink};
-use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const CHUNK: usize = 32;
 const NODES: usize = 32 * 1024;
@@ -14,7 +12,7 @@ const NODES: usize = 32 * 1024;
 const FORMATTING: usize = 8 * 1024;
 const ATTRIBUTES: usize = 64 * 1024;
 /// A backstop for input that is slow without making nodes.
-const TIME: Duration = Duration::from_secs(2);
+const TIME_MS: u64 = 2000;
 
 pub(super) struct Document {
     pub html: Html,
@@ -33,7 +31,7 @@ impl Default for Document {
 pub(super) fn document(source: &str, cancel: Option<&AtomicBool>) -> Document {
     let mut parser =
         driver::parse_document(HtmlTreeSink::new(Html::new_document()), Default::default());
-    let started = Instant::now();
+    let started = elapsed_ms();
     let (mut rest, mut truncated) = (source, false);
     let (mut seen, mut formatting, mut attributes) = (0, 0, 0);
     while !rest.is_empty() {
@@ -71,7 +69,7 @@ pub(super) fn document(source: &str, cancel: Option<&AtomicBool>) -> Document {
         if nodes > NODES
             || formatting > FORMATTING
             || attributes > ATTRIBUTES
-            || started.elapsed() > TIME
+            || elapsed_ms().saturating_sub(started) > TIME_MS
             || cancel.is_some_and(|c| c.load(Ordering::Relaxed))
         {
             truncated = !rest.is_empty();
@@ -87,6 +85,7 @@ pub(super) fn document(source: &str, cancel: Option<&AtomicBool>) -> Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
 
     /// Thousands of unclosed tags with distinct attributes, then paragraphs.
     pub(crate) fn formatting_bomb() -> String {

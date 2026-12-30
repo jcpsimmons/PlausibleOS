@@ -307,6 +307,7 @@ impl Desktop {
     pub(super) fn message(&mut self, title: String, text: String) {
         self.clear_menu();
         self.capture = None;
+        let text = crate::platform::words::adapt(text);
         self.dialog = Some(Dialog::new(title, text, None, false, self.bounds()));
     }
     pub(super) fn ask_install(&mut self, question: String, package: crate::apps::Package) {
@@ -325,9 +326,10 @@ impl Desktop {
         self.dialog = Some(Dialog::new(
             "About PlausibleOS".into(),
             format!(
-                "PlausibleOS {}\n{}\n\nWindows 3.1 for Apple Silicon\nRust   •   Metal   •   ARM64\n\nPlausible Deniability Labs\nSecurity thru obscurity",
+                "PlausibleOS {}\n{}\n\n{}\n\nPlausible Deniability Labs\nSecurity thru obscurity",
                 env!("CARGO_PKG_VERSION"),
-                app
+                app,
+                crate::platform::words::ABOUT
             ),
             None,
             true,

@@ -93,7 +93,7 @@ pub(crate) fn load_values(path: &Path) -> Vec<(String, String)> {
 pub(crate) fn save_values(path: &Path, values: &[(String, String)]) -> Result<(), String> {
     let text: String = values.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     crate::kernel::write_file(path, text.as_bytes())
 }
@@ -103,9 +103,6 @@ pub(crate) fn first_number(live: bool) -> u32 {
     if !live {
         return 1;
     }
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(1);
-    (rng::Rng::new(nanos).next() % 999_999) as u32 + 1
+    let seed = crate::platform::random().map_or(1, |n| n as u64);
+    (rng::Rng::new(seed).next() % 999_999) as u32 + 1
 }

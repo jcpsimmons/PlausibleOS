@@ -298,10 +298,10 @@ impl App for Pi {
         crate::kernel::write_file(path, self.transcript_text().as_bytes())
     }
     fn import(&mut self, op: &str, path: &Path) -> Result<(), String> {
-        if op != "pi_workspace" || !path.is_dir() || self.busy() {
+        if op != "pi_workspace" || !crate::platform::fs::is_dir(path) || self.busy() {
             return Err("Choose a workspace folder.".into());
         }
-        let folder = path.canonicalize().map_err(|e| e.to_string())?;
+        let folder = crate::platform::fs::canonicalize(path).map_err(|e| e.to_string())?;
         self.reset();
         self.folder = Some(folder);
         self.say(

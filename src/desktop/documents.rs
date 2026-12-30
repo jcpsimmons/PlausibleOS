@@ -77,7 +77,7 @@ pub fn export_pdf(input: &Path, output: &Path) -> Result<(), String> {
     {
         return Err("Choose a Notepad, Paintbrush or Write document.".into());
     }
-    if !std::fs::symlink_metadata(input)
+    if !crate::platform::fs::symlink_metadata(input)
         .map_err(|e| e.to_string())?
         .is_file()
     {
@@ -143,7 +143,8 @@ impl Desktop {
         let result = association(&path).and_then(|associated| {
             let kind = preferred.unwrap_or(associated);
             let mut app = create_app(kind, self.profile.clone());
-            let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            let metadata =
+                crate::platform::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
             if !metadata.is_file() {
                 return Err("Please select a regular file.".into());
             }
@@ -194,6 +195,10 @@ impl Desktop {
         } else {
             self.host.push(HostAction::Quit);
         }
+    }
+    /// True while any window holds edits that a browser tab would discard.
+    pub fn unsaved(&self) -> bool {
+        self.z.iter().any(|&id| self.win(id).app.dirty())
     }
     pub(super) fn before(&mut self, id: Handle, next: Continuation) {
         if self.win(id).app.dirty() {
@@ -284,11 +289,14 @@ impl Desktop {
         self.ask_file(HostAction::Open(ext));
     }
     pub(super) fn save(&mut self, id: Handle, save_as: bool, next: Continuation) {
-        if !save_as && let Some(p) = self.win(id).app.path().map(Path::to_path_buf) {
+        if !save_as
+            && let Some(p) = self.win(id).app.path().map(Path::to_path_buf)
+            && !crate::platform::session_only(&p)
+        {
             // A second window or another Mac app may have saved the
             // same name while we were editing. Require explicit Save As.
             if let Some(old) = &self.win(id).revision
-                && p.symlink_metadata()
+                && crate::platform::fs::symlink_metadata(&p)
                     .and_then(|current| crate::kernel::unchanged(old, &current))
                     .is_err()
             {

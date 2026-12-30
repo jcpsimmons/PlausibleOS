@@ -2,7 +2,7 @@
 //! verifies TLS, as it does for Janus Navigator. Redirects are not followed.
 use std::{
     io::{Read, Write},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-const TOO_BIG: &str = "The download is larger than the catalog allows.";
+use super::TOO_BIG;
 
 /// `(url, byte limit, cancel)`. Tests supply their own.
 pub type Fetch = Arc<dyn Fn(&str, usize, &AtomicBool) -> Result<Vec<u8>, String> + Send + Sync>;
@@ -22,12 +22,9 @@ pub fn https() -> Fetch {
 }
 
 fn download(url: &str, limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
-    if !url.starts_with("https://") || url.chars().any(char::is_control) {
-        return Err("The catalog only downloads over HTTPS.".into());
-    }
+    super::https_only(url)?;
     // No .curlrc, proxies, cookies or globbing, and no URL in the arguments.
-    let mut child = Command::new("/usr/bin/curl")
-        .env_clear()
+    let mut child = crate::platform::curl()
         .args([
             "-q",
             "--silent",
@@ -107,12 +104,7 @@ fn download(url: &str, limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>, Str
 }
 
 /// Fetch with the limit enforced for any fetcher, not only the built-in one.
-pub(super) fn bounded(
-    fetch: &Fetch,
-    url: &str,
-    limit: usize,
-    cancel: &AtomicBool,
-) -> Result<Vec<u8>, String> {
+fn bounded(fetch: &Fetch, url: &str, limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
     let data = fetch(url, limit, cancel)?;
     if data.len() > limit {
         return Err(TOO_BIG.into());
@@ -133,6 +125,17 @@ impl<T> Drop for Job<T> {
 }
 
 impl<T: Send + 'static> Job<T> {
+    /// Fetch at most `limit` bytes, then do the rest of the work on them.
+    pub fn download(
+        fetch: &Fetch,
+        url: &str,
+        limit: usize,
+        then: impl FnOnce(Vec<u8>) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let (fetch, url) = (fetch.clone(), url.to_owned());
+        Self::start(move |cancel| then(bounded(&fetch, &url, limit, cancel)?))
+    }
+
     pub fn start(work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();

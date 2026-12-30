@@ -135,9 +135,7 @@ fn run(mut args: Vec<OsString>) -> Result<(), String> {
     let command = args
         .first()
         .is_some_and(|a| a != "--" && a.to_string_lossy().starts_with("--"));
-    let settings = env::var_os("HOME")
-        .filter(|_| !command)
-        .map(|h| PathBuf::from(h).join("Library/Application Support/PlausibleOS"));
+    let settings = plausibleos::platform::settings().filter(|_| !command);
     plausibleos::assets::launch(folder.as_deref(), settings.as_deref())?;
     match args.first().and_then(|a| a.to_str()) {
         Some("--help" | "-h") => {
@@ -163,17 +161,17 @@ fn run(mut args: Vec<OsString>) -> Result<(), String> {
             Err(USAGE.into())
         }
         _ => {
-            #[cfg(target_os = "macos")]
+            #[cfg(not(target_family = "wasm"))]
             {
                 let skip = usize::from(
                     args.first()
                         .is_some_and(|s| s == "--" || s.to_string_lossy().starts_with("-psn_")),
                 );
-                plausibleos::host::run(args.into_iter().skip(skip).map(PathBuf::from).collect())
+                plausibleos::host::run(args.into_iter().skip(skip).map(Into::into).collect())
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_family = "wasm")]
             {
-                Err("The native application requires macOS and Metal.".into())
+                Err("Build the web page with scripts/build-web.sh.".into())
             }
         }
     }

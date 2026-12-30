@@ -83,7 +83,7 @@ fn parse(text: &str) -> Option<Book> {
 impl Book {
     /// A damaged file is left alone and the session uses the defaults.
     pub fn with_settings(path: PathBuf) -> Self {
-        let text = match path.try_exists() {
+        let text = match crate::platform::fs::exists(&path) {
             Ok(false) => None,
             Ok(true) => match read_file(&path, LIMIT)
                 .ok()
@@ -124,7 +124,7 @@ impl Book {
             return Ok(());
         }
         match &self.loaded {
-            None if path.try_exists().unwrap_or(true) => {
+            None if crate::platform::fs::exists(path).unwrap_or(true) => {
                 return Err("Settings already exist.".into());
             }
             Some(last) if read_file(path, LIMIT)? != last.as_bytes() => {
@@ -133,7 +133,7 @@ impl Book {
             _ => {}
         }
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         write_file(path, next.as_bytes())?;
         self.loaded = Some(next);

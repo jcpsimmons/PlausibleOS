@@ -118,7 +118,7 @@ A `.pos` file is a ZIP archive with these entries at its root. Any other entry m
 | `app.wasm` | yes | One core WebAssembly module, at most 4 MB |
 | `icon.png` | no | 32 by 32 pixels, at most 64 KB. Alpha below half is transparent |
 
-The whole file is at most 8 MB. Installed packages live at `~/Library/Application Support/PlausibleOS/Apps/<id>.pos`, one file per app.
+The whole file is at most 8 MB. Installed packages live at `~/Library/Application Support/PlausibleOS/Apps/<id>.pos`, one file per app. [Linux, Windows and the browser tab](HOSTS.md#what-works-where) run the same packages and keep them in their own settings folder.
 
 ## Manifest
 

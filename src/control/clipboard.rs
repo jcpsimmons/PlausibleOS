@@ -299,8 +299,8 @@ impl App for Clipboard {
                 vec![
                     Item::new("&Delete\tDel", "clear").enabled(available),
                     Item::sep(),
-                    Item::new("&Refresh from Mac\tF5", "refresh"),
-                    Item::new("&Copy to Mac\tCtrl+C", "copy")
+                    Item::new(crate::platform::words::REFRESH_CLIPBOARD, "refresh"),
+                    Item::new(crate::platform::words::COPY_CLIPBOARD, "copy")
                         .enabled(matches!(self.content, Content::Text(_) | Content::Image(_))),
                 ],
             ),

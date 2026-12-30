@@ -271,9 +271,10 @@ fn links_stay_in_navigator_for_the_ring_and_other_sites() {
         "https://[fd00::1]/",
         "https://printer.local/",
     ] {
+        b.hover = local.into();
         b.follow(url(local));
         assert_eq!(b.url().host_str(), Some("friend.example"));
-        assert!(b.status.contains("your network"));
+        assert!(b.status.contains("your network") && b.hover.is_empty());
     }
     b.command("back");
     assert_eq!(b.url().host_str(), Some("member.example"));

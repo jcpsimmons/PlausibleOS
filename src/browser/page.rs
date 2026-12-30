@@ -683,7 +683,9 @@ impl Page {
             c.text(
                 r.x + 10,
                 r.y + 10,
-                "No readable HTML. Use File > Open in Mac Browser.",
+                &crate::platform::words::adapt(
+                    "No readable HTML. Use File > Open in Mac Browser.".into(),
+                ),
                 Font::Normal,
                 BLACK,
             );

@@ -47,7 +47,7 @@ impl Hotlist {
             .map(|(url, title)| format!("{url}\t{title}\n"))
             .collect();
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         write_file(path, text.as_bytes())
     }

@@ -398,8 +398,7 @@ impl Io {
             Op::ClipboardPaste => self.prompted(Action::Paste),
             Op::LocalTime => {
                 let r = range(memory, a[0], 24)?;
-                let t = time::OffsetDateTime::now_local()
-                    .unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+                let t = crate::platform::now();
                 let fields = [
                     t.year(),
                     u8::from(t.month()).into(),

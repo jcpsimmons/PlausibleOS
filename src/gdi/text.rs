@@ -288,6 +288,10 @@ impl Font {
         if let Some(glyph) = super::unicode::rasterize(self, s) {
             return glyph;
         }
+        #[cfg(not(target_os = "macos"))]
+        if let Some(glyph) = super::extended::rasterize(self, s) {
+            return glyph;
+        }
         let _ = s;
         let default = self.ansi_or_default(128);
         let mut mask = [0; MASK_SIZE];

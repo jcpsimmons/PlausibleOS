@@ -1,13 +1,12 @@
 //! PI.C szTools, DoRead, DoWrite and DoEdit. Only run after approval.
 //! Relative names address the selected folder. No DOS process or DLL reload.
-use crate::files::{Folder, Staged, open_at};
+use crate::files::{Folder, Staged};
+use crate::platform::fs::{self, Metadata};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     ffi::CString,
-    fs::{self, Metadata},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::MetadataExt,
     path::Path,
 };
 
@@ -72,6 +71,26 @@ pub(super) struct Tool {
     action: Action,
 }
 
+/// Windows can also reach a long or dotted name by its 8.3 alias, such as
+/// GIT~1 for .git. The approval prompt must show the real name.
+fn short_name(part: &str) -> bool {
+    part.split('~')
+        .skip(1)
+        .any(|s| s.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// The real location must be the approved name below the real workspace.
+/// This catches links, junctions and aliases however the host spells them.
+fn same_place(root: &Path, name: &Path) -> bool {
+    let (Ok(root), Ok(found)) = (fs::canonicalize(root), fs::canonicalize(root.join(name))) else {
+        return false;
+    };
+    let expected = root.join(name);
+    let mut pairs = expected.components().zip(found.components());
+    expected.components().count() == found.components().count()
+        && pairs.all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+}
+
 pub(super) fn text(s: &str) -> bool {
     !s.chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
@@ -96,6 +115,7 @@ impl Tool {
             || !path.is_ascii()
             || !text(&path)
             || path.contains([':', '\n', '\t', '\r'])
+            || (cfg!(windows) && path.split('/').any(short_name))
             || path
                 .split('/')
                 .any(|s| s.is_empty() || s.len() > 255 || s.starts_with('.') || s.trim() != s)
@@ -167,7 +187,7 @@ pub(super) struct TextFile {
 impl TextFile {
     /// `path` has passed `Tool::parse` or is one of Pi's own fixed names.
     pub fn open(root: &Path, path: &str, max: usize, create: bool) -> Result<Self, String> {
-        if !root.is_absolute()
+        if !crate::platform::absolute(root)
             || root.parent().is_none()
             || root
                 .components()
@@ -179,13 +199,15 @@ impl TextFile {
         let parent = full.parent().unwrap();
         let folder = Folder::open(parent)
             .map_err(|_| "Cannot open folder. Check for links or missing folders.")?;
-        // Finder can hide a directory even without a leading dot.
-        #[cfg(target_os = "macos")]
+        // The desktop can hide a directory even without a leading dot.
         for dir in parent.ancestors().take_while(|dir| *dir != root) {
             let meta = fs::symlink_metadata(dir).map_err(|_| "Folder unavailable.")?;
             if !meta.is_dir() || hidden(&meta) {
                 return Err("Choose a visible folder without links.".into());
             }
+        }
+        if !same_place(root, Path::new(path).parent().unwrap()) {
+            return Err("Choose a visible folder without links.".into());
         }
         let name = CString::new(full.file_name().unwrap().as_encoded_bytes())
             .map_err(|_| "Invalid name.")?;
@@ -193,26 +215,28 @@ impl TextFile {
             Err(e) if e.kind() == ErrorKind::NotFound && create => (None, String::new()),
             Err(_) => return Err("File unavailable.".into()),
             Ok(meta) => {
-                if !meta.is_file() || meta.nlink() != 1 || hidden(&meta) {
+                if !meta.is_file() || hidden(&meta) || !same_place(root, Path::new(path)) {
                     return Err("Choose a regular text file without links.".into());
                 }
                 if meta.len() > max as u64 {
                     return Err(format!("File exceeds {max} bytes."));
                 }
-                let file =
-                    open_at(&folder.fd, &name, libc::O_RDONLY).map_err(|_| "Cannot open file.")?;
-                let check = || {
+                let mut file = folder.read(&name).map_err(|_| "Cannot open file.")?;
+                if fs::links(&file).map_err(|_| "File unavailable.")? != 1 {
+                    return Err("Choose a regular text file without links.".into());
+                }
+                let check = |file: &fs::File| {
                     file.metadata()
                         .and_then(|m| crate::kernel::unchanged(&meta, &m))
                         .map_err(|_| "File changed.")
                 };
-                check()?;
+                check(&file)?;
                 let mut s = String::new();
-                (&file)
+                (&mut file)
                     .take(max as u64 + 1)
                     .read_to_string(&mut s)
                     .map_err(|_| "Cannot read UTF-8 text.")?;
-                check()?;
+                check(&file)?;
                 if s.len() > max || !text(&s) {
                     return Err("Expected a UTF-8 text file.".into());
                 }
@@ -257,7 +281,13 @@ fn hidden(meta: &Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     meta.st_flags() & libc::UF_HIDDEN != 0
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn hidden(meta: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 2;
+    meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 fn hidden(_: &Metadata) -> bool {
     false
 }
@@ -314,7 +344,7 @@ fn replace_once(data: &str, old: &str, new: &str) -> Result<String, String> {
 mod tests {
     use super::*;
     use std::{
-        os::unix::fs::symlink,
+        os::unix::fs::{MetadataExt, symlink},
         path::PathBuf,
         sync::atomic::{AtomicUsize, Ordering},
     };
@@ -408,6 +438,42 @@ mod tests {
         ] {
             assert!(Tool::parse(name, &args.to_string()).is_err());
         }
+    }
+
+    #[test]
+    fn aliases_and_nested_links_are_not_the_approved_place() {
+        for name in ["GIT~1", "LONGNA~2.TXT", "a~b~3"] {
+            assert!(short_name(name));
+        }
+        for name in ["git", "backup~", "a~b", "note1.txt"] {
+            assert!(!short_name(name));
+        }
+        let outside = &Workspace::new().0;
+        let root = &Workspace::new().0;
+        fs::create_dir_all(outside.join("sub")).unwrap();
+        fs::write(outside.join("sub/file.txt"), "private").unwrap();
+        fs::create_dir(root.join("real")).unwrap();
+        fs::write(root.join("real/file.txt"), "shared").unwrap();
+        symlink(outside, root.join("link")).unwrap();
+        symlink(root.join("real"), root.join("alias")).unwrap();
+        assert!(same_place(root, Path::new("real/file.txt")));
+        assert!(same_place(root, Path::new("")));
+        for path in [
+            "link/sub",
+            "link/sub/file.txt",
+            "alias",
+            "alias/file.txt",
+            "gone",
+        ] {
+            assert!(!same_place(root, Path::new(path)), "{path}");
+        }
+        let read = tool("read", json!({"path":"link/sub/file.txt"}));
+        assert!(read.run(root).is_err());
+        assert!(
+            tool("read", json!({"path":"real/file.txt"}))
+                .run(root)
+                .is_ok()
+        );
     }
 
     #[test]

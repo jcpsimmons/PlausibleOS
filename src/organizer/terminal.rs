@@ -6,9 +6,13 @@ use crate::{
     mainapps::oem::to_oem,
     notepad::scroll::{Bar, Part},
 };
+mod address;
+#[cfg_attr(target_family = "wasm", path = "terminal/net_off.rs")]
 pub mod net;
 mod phone;
 mod screen;
+// A browser tab keeps the types and never receives a byte.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 mod telnet;
 pub use phone::PDL_NET;
 use phone::{Book, Dialog, Outcome};

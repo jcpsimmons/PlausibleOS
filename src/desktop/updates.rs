@@ -38,7 +38,7 @@ impl Desktop {
             return;
         }
         let Some(feed) = self.updates.feed.clone() else {
-            return self.update_message("Updates are unavailable in this session.".into());
+            return self.update_message(crate::platform::words::NO_UPDATES.into());
         };
         self.update_job(move || Reply::Checked(feed.check()));
     }

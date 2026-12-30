@@ -70,10 +70,7 @@ fn parse(input: &str, minimized: bool, home: &Path) -> Option<Action> {
 }
 
 pub(super) fn command(text: &str, minimized: bool) -> Option<Action> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from("/"));
+    let home = crate::platform::home();
     parse(text, minimized, &home)
 }
 

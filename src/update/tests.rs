@@ -1,7 +1,9 @@
 use super::*;
 use ed25519_dalek::{Signer, SigningKey};
 
+#[cfg(target_os = "macos")]
 struct Scratch(PathBuf);
+#[cfg(target_os = "macos")]
 impl Scratch {
     fn new(name: &str) -> Self {
         let path =
@@ -11,6 +13,7 @@ impl Scratch {
         Self(path)
     }
 }
+#[cfg(target_os = "macos")]
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -32,6 +35,7 @@ fn verify(text: &[u8], signature: &[u8]) -> Result<Manifest, String> {
 }
 
 /// A minimal ad-hoc signed bundle. /usr/bin/true stands in for the app.
+#[cfg(target_os = "macos")]
 fn bundle(folder: &Path, version: &str) -> PathBuf {
     let app = folder.join("PlausibleOS.app");
     fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
@@ -45,6 +49,7 @@ fn bundle(folder: &Path, version: &str) -> PathBuf {
     app
 }
 
+#[cfg(target_os = "macos")]
 fn archive(folder: &Path, version: &str) -> Vec<u8> {
     let app = bundle(folder, version);
     let zip = folder.join("release.zip");
@@ -56,6 +61,7 @@ fn archive(folder: &Path, version: &str) -> Vec<u8> {
     fs::read(zip).unwrap()
 }
 
+#[cfg(target_os = "macos")]
 fn installed_version(app: &Path) -> String {
     let plist = fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
     let (_, rest) = plist
@@ -123,6 +129,7 @@ fn a_signed_manifest_cannot_name_a_path() {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn a_verified_update_replaces_the_app() {
     let scratch = Scratch::new("good");
@@ -139,6 +146,7 @@ fn a_verified_update_replaces_the_app() {
     assert_eq!(fs::read_dir(&home).unwrap().count(), 1);
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn bad_downloads_and_downgrades_leave_the_app_alone() {
     let scratch = Scratch::new("bad");

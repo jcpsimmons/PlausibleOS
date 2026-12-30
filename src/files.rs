@@ -19,7 +19,7 @@ use crate::{api::*, chrome, gdi::*};
 use catalog::*;
 use layout::*;
 use operations::Operation;
-pub(crate) use operations::{Folder, Staged, open_at};
+pub(crate) use operations::{Folder, Staged};
 use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -92,10 +92,7 @@ pub struct Files {
 
 impl Default for Files {
     fn default() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home = crate::platform::home();
         Self::new(home)
     }
 }
@@ -340,7 +337,7 @@ impl Files {
             if item.kind != FileType::Directory {
                 // An entry may have changed since it was enumerated. Reject
                 // replacement links, sockets, pipes and other device files.
-                return if path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                return if crate::platform::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
                     Action::OpenFile(path)
                 } else {
                     Action::Message(
@@ -586,7 +583,7 @@ impl App for Files {
                     i("&Parent Directory\tBkSp", "up").enabled(self.list.parent_count() != 0),
                     Item::sep(),
                     i("&A  Documents", "docs"),
-                    i("&C  Macintosh HD", "root"),
+                    i(crate::platform::words::VOLUME_MENU, "root"),
                     i("&Z  Downloads", "downloads"),
                 ],
             ),

@@ -66,7 +66,7 @@ pub struct Window {
     pub maxed: bool,
     pub icon: Option<Rect>,
     pub min_size: (i32, i32),
-    pub revision: Option<std::fs::Metadata>,
+    pub revision: Option<crate::platform::fs::Metadata>,
 }
 impl Window {
     pub fn new(kind: Kind, app: Box<dyn App>, w: i32, h: i32) -> Self {
@@ -125,7 +125,9 @@ impl Window {
         } else {
             ((w - 640) / 2, (h - 480) / 2)
         };
-        let revision = app.path().and_then(|p| p.symlink_metadata().ok());
+        let revision = app
+            .path()
+            .and_then(|p| crate::platform::fs::symlink_metadata(p).ok());
         Self {
             kind,
             app,
@@ -138,7 +140,10 @@ impl Window {
         }
     }
     pub fn mark_revision(&mut self) {
-        self.revision = self.app.path().and_then(|p| p.symlink_metadata().ok());
+        self.revision = self
+            .app
+            .path()
+            .and_then(|p| crate::platform::fs::symlink_metadata(p).ok());
     }
     pub fn frame(&self, w: i32, h: i32) -> Frame {
         let fixed = matches!(

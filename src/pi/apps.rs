@@ -6,10 +6,13 @@ use super::{
     guide,
     tools::{TextFile, function, text},
 };
-use crate::apps::{self, AppId, Package};
+use crate::{
+    apps::{self, AppId, Package},
+    platform::fs,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 const CB_SCRIPT: usize = super::script::SCRIPT_LIMIT;
 
@@ -178,7 +181,7 @@ impl Ledger {
     }
     fn load() -> Result<Self, String> {
         let path = Self::path()?;
-        if !path.exists() {
+        if fs::symlink_metadata(&path).is_err() {
             return Ok(Self::default());
         }
         let bytes = crate::kernel::read_file(&path, 1 << 20)?;

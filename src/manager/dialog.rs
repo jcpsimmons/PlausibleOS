@@ -65,9 +65,9 @@ impl Dialog {
                     ("group", &group.name)
                 };
                 d.question = if manager.last_shortcut().is_some() {
-                    format!(
+                    crate::platform::words::adapt(format!(
                         "Are you sure you want to delete '{name}'? This removes the app from this Mac."
-                    )
+                    ))
                 } else {
                     format!("Are you sure you want to delete the {object} '{name}'?")
                 };

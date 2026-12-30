@@ -2,18 +2,19 @@
 //! at a time and never opens a file, follows an entry link, or recurses.
 use super::operations::Stamp;
 use crate::gdi::Font;
-use std::os::unix::fs::MetadataExt;
+use crate::platform::fs::{self, MetadataExt};
+#[cfg(unix)]
+use std::ffi::CString;
 use std::{
     cmp::Ordering,
-    ffi::{CString, OsStr, OsString},
-    fs, io,
+    ffi::{OsStr, OsString},
+    io,
     path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering::Relaxed},
         mpsc::{self, Receiver, Sender},
     },
-    thread,
     time::SystemTime,
 };
 use time::{OffsetDateTime, UtcOffset};
@@ -420,7 +421,7 @@ impl Listing {
         let path = &listing.location.path;
         // Re-check the entry type in case the selected directory was
         // replaced by a file or a link after its parent was listed.
-        let folder = path.symlink_metadata()?;
+        let folder = fs::symlink_metadata(path)?;
         listing.folder_id = Some((folder.dev(), folder.ino()));
         if !folder.is_dir() {
             return Err(io::Error::new(
@@ -482,15 +483,14 @@ impl Listing {
         listing.children = listing.tree.len() - listing.current - 1;
         listing.volume = volume(path);
         listing.rebuild_branches();
-        listing.offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
+        listing.offset = crate::platform::utc_offset();
         Ok(listing)
     }
 }
 
 #[cfg(unix)]
 fn volume(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let path = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
     let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
     // SAFETY: the C string is live for the call and statvfs fills the struct
     // on success. Do not read the out parameter on an error.
@@ -521,7 +521,19 @@ pub(super) struct Reader {
     jobs: Sender<Job>,
     results: Receiver<(u64, io::Result<Listing>)>,
     generation: Arc<AtomicU64>,
+    #[cfg(target_family = "wasm")]
+    serve: Box<dyn Fn()>,
 }
+
+/// A worker thread waits for its next job. A browser tab has no worker, so
+/// `request` drains the queue itself.
+fn next(jobs: &Receiver<Job>) -> Result<Job, ()> {
+    #[cfg(not(target_family = "wasm"))]
+    return jobs.recv().map_err(drop);
+    #[cfg(target_family = "wasm")]
+    jobs.try_recv().map_err(drop)
+}
+
 impl Reader {
     pub fn new() -> Self {
         Self::with_limit(MAX_ENTRIES)
@@ -531,24 +543,25 @@ impl Reader {
         let (responses, results) = mpsc::channel();
         let generation = Arc::new(AtomicU64::new(0));
         let worker = generation.clone();
-        thread::Builder::new()
-            .name("File Manager".into())
-            .spawn(move || {
-                while let Ok(job) = requests.recv() {
-                    if job.id != worker.load(Relaxed) {
-                        continue;
-                    }
-                    let result = Listing::read(&job, &worker, limit);
-                    if job.id == worker.load(Relaxed) && responses.send((job.id, result)).is_err() {
-                        break;
-                    }
+        let serve = move || {
+            while let Ok(job) = next(&requests) {
+                if job.id != worker.load(Relaxed) {
+                    continue;
                 }
-            })
-            .ok();
+                let result = Listing::read(&job, &worker, limit);
+                if job.id == worker.load(Relaxed) && responses.send((job.id, result)).is_err() {
+                    break;
+                }
+            }
+        };
+        #[cfg(not(target_family = "wasm"))]
+        crate::platform::spawn("File Manager", serve).ok();
         Self {
             jobs,
             results,
             generation,
+            #[cfg(target_family = "wasm")]
+            serve: Box::new(serve),
         }
     }
     pub fn request(&self, location: Location, sort: Sort, hidden: bool) {
@@ -559,6 +572,8 @@ impl Reader {
             sort,
             hidden,
         });
+        #[cfg(target_family = "wasm")]
+        (self.serve)();
     }
     pub fn cancel(&self) {
         self.generation.fetch_add(1, Relaxed);

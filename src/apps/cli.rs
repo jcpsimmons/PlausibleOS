@@ -20,8 +20,8 @@ fn read(path: &Path) -> Result<Package, String> {
 }
 
 fn attach_home() -> Result<(), String> {
-    let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
-    attach(PathBuf::from(home).join("Library/Application Support/PlausibleOS/Apps"));
+    let settings = crate::platform::settings().ok_or("This user has no home folder.")?;
+    attach(settings.join("Apps"));
     Ok(())
 }
 

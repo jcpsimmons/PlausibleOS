@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Pi and Janus reach HTTPS servers and this machine. Nothing else may load. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; media-src blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="PlausibleOS, a Rust port of the Windows 3.1 desktop, running in this tab.">
+<title>PlausibleOS</title>
+<link rel="stylesheet" href="pos.css">
+</head>
+<body>
+<canvas id="screen" role="application" aria-label="PlausibleOS desktop"></canvas>
+<textarea id="input" aria-label="Keyboard input for PlausibleOS" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<button id="keys" type="button">Keyboard</button>
+<div id="note" role="status">Starting PlausibleOS...</div>
+<noscript>PlausibleOS needs JavaScript and WebAssembly.</noscript>
+<script type="module" src="pos.js"></script>
+</body>
+</html>
