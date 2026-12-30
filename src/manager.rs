@@ -102,6 +102,8 @@ pub(crate) fn reserved_name(name: &str) -> bool {
         "About PlausibleOS",
         "Install",
         "Software Update",
+        "Net Send",
+        "PDL Net",
     ];
     let plain = |s: &str| {
         s.chars()

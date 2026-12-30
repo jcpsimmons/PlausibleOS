@@ -64,6 +64,7 @@ embed![
     "fonts/fixed.bin",
     "fonts/normal-bold.bin",
     "fonts/normal.bin",
+    "fonts/oem7x13.bin",
     "fonts/sans10.bin",
     "fonts/serif.bin",
     "fonts/serif10.bin",

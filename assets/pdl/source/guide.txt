@@ -272,9 +272,22 @@ Select a field and press F1 to read about that setting. *Advanced* has prioritie
 
 = terminal | Terminal Help
 == contents | Terminal
-There is no modem and no serial port. What is left is a good place to watch text go by.
-== use | What it does | echo, vt100, text file, buffer, wrap
-With *Local Echo* on, it shows what you type. *View Text File* on the *Transfers* menu plays a file through the window. *VT100 (basic)* follows the common cursor and clear codes. *TTY* shows text as it comes.
+There is no modem and no serial port. Terminal calls bulletin boards over the network instead, and it is still a good place to watch text go by.
+== dial | Call a bulletin board | dial, phone, hang up, bbs, telnet, pdl net, connect
+Choose *Dial* from the *Phone* menu. The first entry in the phone book is PDL Net, and it points at your own Mac. Start the PDL Net server first, or nobody will pick up. Type NEW at the board to make an account.
+To call another board, choose *Phone Number* from the *Settings* menu, type a name and an address, then choose OK. That saves the entry and dials it. *Save* keeps it without calling.
+*Hangup* on the *Phone* menu ends the call.
+localhost:2323 :: This Mac, port 2323
+attic.local :: Your own network, port 23
+bbs.example.com :: The internet, always encrypted, port 992
+tls://attic.local :: Your own network, encrypted
+Terminal never falls back to an unencrypted call on the internet, so most old public boards will not answer.
+== online | During a call | control, scroll, copy, message box, net send
+Ctrl keys go to the board. Use Cmd+C and Cmd+V to copy and paste. The scroll bar goes back 1,000 lines.
+A message from another caller can open a box on your desktop. Turn off *Message Boxes* on the *Settings* menu to keep messages inside the window.
+A board can draw in this window and nothing more. It cannot read your clipboard, open your files or start a program.
+== use | Text and files | echo, vt100, text file, buffer, wrap, ansi art
+With *Local Echo* on, it shows what you type. *View Text File* on the *Transfers* menu plays a file through the window. A file ending in ANS opens as ANSI art. *VT100 (ANSI)* follows the common cursor and clear codes. *TTY* shows text as it comes.
 *Save Buffer* on the *File* menu keeps what is on screen.
 
 = recorder | Recorder Help

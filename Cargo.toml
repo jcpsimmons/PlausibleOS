@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# PDL Net is a separate server. Plain cargo build and cargo run skip it.
+[workspace]
+members = ["pdlnet"]
+
 [features]
 default = ["apps"]
 # Runs third-party WebAssembly apps. Without it the package tools still work
@@ -24,6 +28,9 @@ time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 unicode-segmentation = "1.12"
 scraper = { version = "0.25", default-features = false }
 url = "2"
+# Terminal's encrypted calls.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
 ed25519-dalek = "2"
 sha2 = "0.10"
 
@@ -50,6 +57,11 @@ opt-level = 3
 [profile.dev.package.wasmi_core]
 opt-level = 3
 [profile.dev.package.wasmi_ir]
+opt-level = 3
+# The same for PDL Net's password hashing.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
 opt-level = 3
 
 [profile.release]

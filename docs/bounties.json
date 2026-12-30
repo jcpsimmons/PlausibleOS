@@ -320,17 +320,17 @@
    "status": "partial",
    "rows": 2,
    "rust_files": [
-    "src/organizer/terminal.rs"
+    "src/organizer/terminal/screen.rs"
    ],
    "original_files": [
     "WIN31/APPS/TERMINAL/MODEMINP.C"
    ],
    "commands": {
-    "original": 36,
-    "available": 8,
+    "original": 34,
+    "available": 11,
     "disabled": 0,
-    "missing": 28,
-    "not_planned": 0
+    "missing": 23,
+    "not_planned": 2
    },
    "original_lines": 0,
    "original_procedures": 0,
@@ -2143,16 +2143,16 @@
   {
    "id": "B22",
    "area": "Terminal",
-   "title": "Connect Terminal to something",
-   "why": "Terminal has a working VT100 screen and nothing on the other end of it. A TCP host is the obvious first connection because there are still bulletin boards to call. It needs a clear prompt before it connects, no background dialing, and a parser that survives hostile bytes.",
+   "title": "Send and save text files during a Terminal call",
+   "why": "Terminal can call a bulletin board now, but the text commands on the Transfers menu are still missing. Sending has to wait for the line instead of piling up in memory. Receiving writes only to a file the person picks, and stops at a size limit.",
    "start": [
     "src/organizer/terminal.rs",
-    "src/browser/net.rs",
-    "src/host.rs"
+    "src/organizer/terminal/net.rs",
+    "pdlnet/tests/board.rs"
    ],
-   "done": "tests run a whole session against a local listener, including a host that hangs up, one that floods the screen and one that sends broken escape codes.",
-   "size": "L",
-   "level": 3,
+   "done": "tests send and receive a file through a local listener, including one that stalls, one that hangs up halfway and one that never stops sending.",
+   "size": "M",
+   "level": 2,
    "source": false,
    "areas": [
     "Terminal"
@@ -2162,11 +2162,6 @@
     "WIN31/APPS/TERMINAL"
    ],
    "commands": [
-    "Phone Number...",
-    "Communications...",
-    "Modem Commands...",
-    "Dial",
-    "Hangup",
     "Send",
     "Send Text File...",
     "Receive Text File...",
@@ -2180,7 +2175,7 @@
    "id": "B23",
    "area": "Terminal",
    "title": "Send and receive binary files in Terminal",
-   "why": "XMODEM and Kermit. This needs B22 first, since there is nothing to transfer over until Terminal can connect. Both protocols are well documented and easy to test against yourself.",
+   "why": "XMODEM and Kermit. Terminal has a connection now, so there is something to transfer over. Both protocols are well documented and easy to test against yourself.",
    "start": [
     "src/organizer/terminal.rs"
    ],
@@ -2714,6 +2709,14 @@
  ],
  "closed": [],
  "not_planned": [
+  {
+   "area": "Terminal",
+   "commands": [
+    "Communications",
+    "Modem Commands"
+   ],
+   "reason": "Terminal calls over the network. There is no serial port to set up and no modem to command."
+  },
   {
    "area": "Winfile",
    "commands": [

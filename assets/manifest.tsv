@@ -95,6 +95,7 @@ fonts/courier.bin	6496	c0f49b8afdb5c4a9	src/gdi/text.rs	assets/pdl/fonts/courier
 fonts/fixed.bin	6944	c2b354ea343cc30b	src/gdi/text.rs	assets/pdl/fonts/fixed.bin	fonts.py, Terminus 4.49.1, OFL-1.1
 fonts/normal-bold.bin	6048	dbf63505f883282d	src/gdi/text.rs	assets/pdl/fonts/normal-bold.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/normal.bin	6048	8937f5e3313d3c8c	src/gdi/text.rs	assets/pdl/fonts/normal.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/oem7x13.bin	-	-	src/organizer/terminal.rs	assets/pdl/fonts/oem7x13.bin	oem.py, misc-fixed, public domain
 fonts/sans10.bin	7392	6b76ad48436286b6	src/gdi/text.rs	assets/pdl/fonts/sans10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/serif.bin	6048	f5b4ae3e7d8facc3	src/gdi/text.rs	assets/pdl/fonts/serif.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/serif10.bin	7392	8459609bcf652b68	src/gdi/text.rs	assets/pdl/fonts/serif10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence

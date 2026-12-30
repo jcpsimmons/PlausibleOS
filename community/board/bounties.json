@@ -454,26 +454,21 @@
   {
    "id": "B22",
    "area": "Terminal",
-   "title": "Connect Terminal to something",
-   "size": "L",
-   "level": 3,
+   "title": "Send and save text files during a Terminal call",
+   "size": "M",
+   "level": 2,
    "source": false,
-   "why": "Terminal has a working VT100 screen and nothing on the other end of it. A TCP host is the obvious first connection because there are still bulletin boards to call. It needs a clear prompt before it connects, no background dialing, and a parser that survives hostile bytes.",
+   "why": "Terminal can call a bulletin board now, but the text commands on the Transfers menu are still missing. Sending has to wait for the line instead of piling up in memory. Receiving writes only to a file the person picks, and stops at a size limit.",
    "start": [
     "src/organizer/terminal.rs",
-    "src/browser/net.rs",
-    "src/host.rs"
+    "src/organizer/terminal/net.rs",
+    "pdlnet/tests/board.rs"
    ],
-   "done": "tests run a whole session against a local listener, including a host that hangs up, one that floods the screen and one that sends broken escape codes.",
+   "done": "tests send and receive a file through a local listener, including one that stalls, one that hangs up halfway and one that never stops sending.",
    "original": [
     "WIN31/APPS/TERMINAL"
    ],
    "commands": [
-    "Phone Number",
-    "Communications",
-    "Modem Commands",
-    "Dial",
-    "Hangup",
     "Send",
     "Send Text File",
     "Receive Text File",
@@ -490,7 +485,7 @@
    "size": "L",
    "level": 3,
    "source": true,
-   "why": "XMODEM and Kermit. This needs B22 first, since there is nothing to transfer over until Terminal can connect. Both protocols are well documented and easy to test against yourself.",
+   "why": "XMODEM and Kermit. Terminal has a connection now, so there is something to transfer over. Both protocols are well documented and easy to test against yourself.",
    "start": [
     "src/organizer/terminal.rs"
    ],
@@ -996,6 +991,14 @@
   }
  ],
  "not_planned": [
+  {
+   "area": "Terminal",
+   "commands": [
+    "Communications",
+    "Modem Commands"
+   ],
+   "reason": "Terminal calls over the network. There is no serial port to set up and no modem to command."
+  },
   {
    "area": "Winfile",
    "commands": [

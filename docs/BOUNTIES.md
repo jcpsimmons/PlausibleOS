@@ -38,7 +38,7 @@ The source map has 456 rows. Each row ties one Rust function to one original pro
 | Cardfile | partial | 5 | 20 of 35 | [B02](#b02), [B05](#b05), [B18](#b18), [B19](#b19), [B30](#b30) |
 | Character Map | ported | 8 |  |  |
 | Clock | ported | 11 | 7 of 7 |  |
-| Terminal | partial | 2 | 8 of 36 | [B02](#b02), [B22](#b22), [B23](#b23), [B24](#b24), [B25](#b25), [B26](#b26) |
+| Terminal | partial | 2 | 11 of 34 | [B02](#b02), [B22](#b22), [B23](#b23), [B24](#b24), [B25](#b25), [B26](#b26) |
 | Recorder | partial | 4 | 10 of 17 | [B02](#b02), [B20](#b20), [B21](#b21) |
 | Object Packager | partial | 3 | 8 of 19 | [B02](#b02), [B27](#b27), [B31](#b31) |
 | Media Player | partial | 6 | 8 of 8 | [B38](#b38) |
@@ -46,7 +46,7 @@ The source map has 456 rows. Each row ties one Rust function to one original pro
 | Windows Help | partial | 48 | 8 of 8 | [B33](#b33), [B34](#b34) |
 | Solitaire | unported | 0 | 0 of 9 | [B39](#b39) |
 | Minesweeper | unported | 0 | 0 of 13 | [B40](#b40) |
-| Total |  | 225 | 232 of 325 |  |
+| Total |  | 225 | 235 of 323 |  |
 
 ### Shell and tools
 
@@ -378,17 +378,17 @@ Done when the dialog opens, saves its defaults, and a test records a macro that 
 
 <a id="b22"></a>
 
-### B22 Connect Terminal to something
+### B22 Send and save text files during a Terminal call
 
-Terminal. Size L, hard. Original source not needed.
+Terminal. Size M, medium. Original source not needed.
 
-Terminal has a working VT100 screen and nothing on the other end of it. A TCP host is the obvious first connection because there are still bulletin boards to call. It needs a clear prompt before it connects, no background dialing, and a parser that survives hostile bytes.
+Terminal can call a bulletin board now, but the text commands on the Transfers menu are still missing. Sending has to wait for the line instead of piling up in memory. Receiving writes only to a file the person picks, and stops at a size limit.
 
-Commands to add: `Phone Number...`, `Communications...`, `Modem Commands...`, `Dial`, `Hangup`, `Send`, `Send Text File...`, `Receive Text File...`, `Pause`, `Resume`, `Stop`, `Text Transfers...`.
+Commands to add: `Send`, `Send Text File...`, `Receive Text File...`, `Pause`, `Resume`, `Stop`, `Text Transfers...`.
 
-Start in [src/organizer/terminal.rs](../src/organizer/terminal.rs), [src/browser/net.rs](../src/browser/net.rs), [src/host.rs](../src/host.rs). The original is `WIN31/APPS/TERMINAL`.
+Start in [src/organizer/terminal.rs](../src/organizer/terminal.rs), [src/organizer/terminal/net.rs](../src/organizer/terminal/net.rs), [pdlnet/tests/board.rs](../pdlnet/tests/board.rs). The original is `WIN31/APPS/TERMINAL`.
 
-Done when tests run a whole session against a local listener, including a host that hangs up, one that floods the screen and one that sends broken escape codes.
+Done when tests send and receive a file through a local listener, including one that stalls, one that hangs up halfway and one that never stops sending.
 
 <a id="b23"></a>
 
@@ -396,7 +396,7 @@ Done when tests run a whole session against a local listener, including a host t
 
 Terminal. Size L, hard. Original source needed.
 
-XMODEM and Kermit. This needs B22 first, since there is nothing to transfer over until Terminal can connect. Both protocols are well documented and easy to test against yourself.
+XMODEM and Kermit. Terminal has a connection now, so there is something to transfer over. Both protocols are well documented and easy to test against yourself.
 
 Commands to add: `Binary Transfers...`, `Send Binary File...`, `Receive Binary File...`.
 
@@ -730,6 +730,7 @@ These original commands have no job on a Mac, or would do damage there. If you d
 
 | App | Commands | Why |
 |---|---|---|
+| Terminal | Communications, Modem Commands | Terminal calls over the network. There is no serial port to set up and no modem to command. |
 | File Manager | Copy Disk, Label Disk, Format Disk, Make System Disk | There is no floppy drive, and a 1992 menu has no business formatting a Mac disk. |
 | File Manager | Select Drive | The Disk menu lists all three drives by name. |
 | Print Manager | Other Net Queue, Low Priority, Medium Priority, High Priority, Alert Always, Flash if Inactive, Ignore if Inactive, Network Settings, Network Connections | macOS runs the printer queues. Print Manager only shows them. |
