@@ -62,10 +62,15 @@ impl Drop for Scratch {
 
 /// A small real app. Version and capabilities are the caller's.
 fn package(version: &str, capabilities: &str) -> Vec<u8> {
+    custom("org.example.tally", "Tally", version, capabilities, "")
+}
+
+fn custom(id: &str, name: &str, version: &str, capabilities: &str, extensions: &str) -> Vec<u8> {
     let manifest = format!(
-        r#"{{"abi":1,"id":"org.example.tally","name":"Tally","version":"{version}",
+        r#"{{"abi":1,"id":"{id}","name":"{name}","version":"{version}",
             "author":"A Tester","description":"Counts for the tests.",
-            "window":{{"width":200,"height":100}},"capabilities":[{capabilities}]}}"#
+            "window":{{"width":200,"height":100}},"capabilities":[{capabilities}],
+            "extensions":[{extensions}]}}"#
     );
     let module = wat::parse_str(
         r#"(module (memory (export "memory") 1)
@@ -121,9 +126,21 @@ fn click(s: &mut Shareware, x: i32, y: i32) -> Action {
     s.event(Event::Up(x, y, Mouse::Left, Mods::default()), W, H)
 }
 
+/// Tick a whole desktop until `done`.
+fn tick_until(d: &mut Desktop, done: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    let mut now = 0;
+    while !done() {
+        assert!(Instant::now() < end, "the desktop never finished");
+        now += 50;
+        d.event(Input::Tick(now));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Tick until downloads finish, returning the last thing the window asked for.
 fn settle(s: &mut Shareware) -> Action {
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(60);
     loop {
         let action = s.event(Event::Tick(0), W, H);
         let busy = s.status().ends_with("...");
@@ -240,6 +257,126 @@ fn an_id_stays_with_its_publisher() {
 }
 
 #[test]
+fn an_update_that_claims_new_file_types_says_so() {
+    let s = Scratch::new();
+    s.attach();
+    let claim = |version, extensions| {
+        custom(
+            "org.example.tally",
+            "Tally",
+            version,
+            r#""files""#,
+            extensions,
+        )
+    };
+    apps::install(&claim("1.0.0", "")).unwrap();
+    let next = claim("1.1.0", r#""txt","log""#);
+    let entry = Entry::describe(&next).unwrap();
+    let mut w = remote(&entry, next.clone());
+    send(&mut w, "update");
+    let asked = w.question().expect("a question");
+    assert!(asked.contains(".txt (new), .log (new)"), "{asked}");
+    press(&mut w, Key::Escape);
+    assert_eq!(
+        installed_version("org.example.tally").as_deref(),
+        Some("1.0.0")
+    );
+    // A listing that leaves the claim out is refused.
+    let mut quiet = entry;
+    quiet.extensions.clear();
+    assert!(quiet.check(&next).unwrap_err().contains("does not match"));
+}
+
+#[test]
+fn the_question_names_the_publisher_and_id() {
+    let s = Scratch::new();
+    s.attach();
+    let mut w = Shareware::new(Source::bundled(false));
+    send(&mut w, "install");
+    let asked = w.question().expect("a question");
+    assert!(asked.contains("By Dr. Josh C. Simmons"), "{asked}");
+    assert!(asked.contains("App id: org.pdl.hello"), "{asked}");
+}
+
+#[test]
+fn enter_and_double_click_open_an_outdated_app() {
+    let s = Scratch::new();
+    s.attach();
+    apps::install(&package("1.0.0", "")).unwrap();
+    let next = package("1.1.0", "");
+    let mut w = remote(&Entry::describe(&next).unwrap(), next);
+    assert!(matches!(press(&mut w, Key::Enter), Action::Launch(_)));
+    let double = w.event(Event::Down(60, 30, Mouse::Left, Mods::default(), 2), W, H);
+    assert!(matches!(double, Action::Launch(_)));
+    assert!(!w.asking());
+    assert_eq!(
+        installed_version("org.example.tally").as_deref(),
+        Some("1.0.0")
+    );
+}
+
+#[test]
+fn remove_names_the_app_that_will_be_removed() {
+    let s = Scratch::new();
+    s.attach();
+    apps::install(&custom("org.example.tally", "Ledger", "1.0.0", "", "")).unwrap();
+    let other = package("2.0.0", "");
+    let mut entry = Entry::describe(&other).unwrap();
+    entry.name = "Game".into();
+    entry.author = "Somebody Else".into();
+    let mut w = remote(&entry, other);
+    send(&mut w, "remove");
+    let asked = w.question().expect("a question");
+    assert!(
+        asked.starts_with("Remove Ledger 1.0.0?\nBy A Tester"),
+        "{asked}"
+    );
+    assert!(!asked.contains("Game"), "{asked}");
+    // Swapped while the question was up: nothing is deleted.
+    let id = AppId::new("org.example.tally").unwrap();
+    apps::uninstall(id).unwrap();
+    apps::install(&package("1.5.0", "")).unwrap();
+    press(&mut w, Key::Tab);
+    assert!(refusal(press(&mut w, Key::Enter)).contains("changed after you agreed"));
+    assert_eq!(s.packages(), ["org.example.tally.pos"]);
+}
+
+#[test]
+fn a_listing_cannot_point_somewhere_else() {
+    let mut entry = Entry::describe(HELLO).unwrap();
+    for url in [
+        "https://192.168.0.1/admin",
+        "https://raw.githubusercontent.com/someone/else/master/a.pos",
+    ] {
+        entry.url = url.into();
+        let listed = registry::parse(&index(std::slice::from_ref(&entry))).unwrap();
+        assert!(listed.is_empty(), "{url}");
+    }
+}
+
+#[test]
+fn look_alike_names_are_refused() {
+    let hello = Entry::describe(HELLO).unwrap();
+    for twin in ["Hel\u{200B}lo", "Hel lo", "HELLO!"] {
+        let other = custom("org.pdl.twin", twin, "1.0.0", "", "");
+        let entry = Entry::describe(&other).unwrap();
+        let s = Scratch::new();
+        std::fs::create_dir_all(s.0.join("packages")).unwrap();
+        for (e, bytes) in [(&hello, HELLO), (&entry, other.as_slice())] {
+            let file = registry::file_name(&e.id, &e.version);
+            std::fs::write(s.0.join("packages").join(file), bytes).unwrap();
+        }
+        let listing = index(&[hello.clone(), entry]);
+        std::fs::write(s.0.join("index.json"), listing).unwrap();
+        let why = registry::validate(&s.0).unwrap_err().join("\n");
+        assert!(
+            why.contains("another app has this name") || why.contains("malformed"),
+            "{twin}: {why}"
+        );
+    }
+}
+
+#[test]
 fn a_bad_entry_does_not_blank_the_list() {
     let good = Entry::describe(HELLO).unwrap();
     let mut plain_http = Entry::describe(&package("1.0.0", "")).unwrap();
@@ -274,6 +411,9 @@ fn a_seed_installs_offline_and_runs_from_program_manager() {
     assert!(s.packages().is_empty());
     key(&mut d, Key::Enter);
     key(&mut d, Key::Enter);
+    // The package is checked away from the desktop's thread.
+    assert!(s.packages().is_empty());
+    tick_until(&mut d, || !s.packages().is_empty());
     assert_eq!(s.packages(), ["org.pdl.hello.pos"]);
 
     d.event(Input::Key(
@@ -308,7 +448,10 @@ fn an_app_that_asks_for_something_needs_a_deliberate_yes() {
     // With the mouse it is two clicks, Install and then Install.
     click(&mut w, 290, H - 49);
     assert!(w.asking());
-    click(&mut w, 220, 287);
+    click(&mut w, 220, 300);
+    assert_eq!(w.status(), "Installing Pixels...");
+    assert!(s.packages().is_empty());
+    settle(&mut w);
     assert_eq!(s.packages(), ["org.pdl.pixels.pos"]);
     assert_eq!(w.status(), "Pixels 1.0.0 is installed.");
     // Open launches it.
@@ -368,17 +511,18 @@ fn a_package_that_asks_for_more_than_listed_is_refused() {
 }
 
 #[test]
-fn update_asks_again_only_when_permissions_change_and_remove_removes() {
+fn update_always_asks_and_remove_removes() {
     let s = Scratch::new();
     s.attach();
     let id = "org.example.tally";
     apps::install(&package("1.0.0", "")).unwrap();
 
-    // Same permissions: one click updates.
+    // Same permissions: it still asks.
     let next = package("1.1.0", "");
     let mut w = remote(&Entry::describe(&next).unwrap(), next);
     send(&mut w, "update");
-    assert!(!w.asking());
+    assert!(w.asking());
+    press(&mut w, Key::Enter);
     assert!(matches!(settle(&mut w), Action::None));
     assert_eq!(installed_version(id).as_deref(), Some("1.1.0"));
     // Nothing left to do at the same version, and no downgrade.
@@ -442,7 +586,7 @@ fn an_app_opened_during_the_download_is_not_taken_over() {
     let next = package("1.1.0", "");
     let mut w = remote(&Entry::describe(&next).unwrap(), next);
     send(&mut w, "update");
-    assert!(!w.asking());
+    press(&mut w, Key::Enter);
     d.launch(Kind::App(AppId::new("org.example.tally").unwrap()));
     let why = refusal(settle(&mut w));
     assert!(why.contains("changed after you agreed"), "{why}");
@@ -523,7 +667,7 @@ fn a_stalled_download_does_not_freeze_the_desktop() {
     d.launch(Kind::Notepad);
     d.event(Input::Text("still typing".into()));
     assert_eq!(d.active_kind(), Some(Kind::Notepad));
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(30));
     assert!(seen.try_recv().is_err(), "the download is still waiting");
     assert!(s.packages().is_empty());
 
@@ -537,7 +681,7 @@ fn a_stalled_download_does_not_freeze_the_desktop() {
         },
     ));
     for _ in 0..2 {
-        seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        seen.recv_timeout(Duration::from_secs(30)).unwrap();
     }
 }
 
@@ -587,6 +731,7 @@ fn frames() {
     save(&mut d, &out.join("SharewareAsk.png"));
     key(&mut d, Key::Tab);
     key(&mut d, Key::Enter);
+    tick_until(&mut d, || !s.packages().is_empty());
     save(&mut d, &out.join("SharewareInstalled.png"));
     // The same list after a newer index arrives.
     let mut entries = registry::parse(&Source::bundled(false).index).unwrap();

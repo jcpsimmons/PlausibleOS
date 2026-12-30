@@ -12,6 +12,7 @@
       "author": "Dr. Josh C. Simmons",
       "description": "A window, a menu and a button.",
       "capabilities": [],
+      "extensions": [],
       "url": "https://raw.githubusercontent.com/jcpsimmons/PlausibleOS/master/catalog/packages/org.pdl.hello-1.0.0.pos",
       "size": 9245,
       "sha256": "1ee3389a25da8ba0cf0a5dcac9e5d2e6e08da52924c70cc674da154e0e9b4aa7",
@@ -26,6 +27,9 @@
       "capabilities": [
         "files",
         "clipboard"
+      ],
+      "extensions": [
+        "pix"
       ],
       "url": "https://raw.githubusercontent.com/jcpsimmons/PlausibleOS/master/catalog/packages/org.pdl.pixels-1.0.0.pos",
       "size": 11677,

@@ -106,39 +106,45 @@ fn download(url: &str, limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>, Str
     }
 }
 
-/// A download in progress. Dropping it cancels the worker.
-pub(super) struct Job {
-    cancel: Arc<AtomicBool>,
-    rx: mpsc::Receiver<Result<Vec<u8>, String>>,
+/// Fetch with the limit enforced for any fetcher, not only the built-in one.
+pub(super) fn bounded(
+    fetch: &Fetch,
+    url: &str,
+    limit: usize,
+    cancel: &AtomicBool,
+) -> Result<Vec<u8>, String> {
+    let data = fetch(url, limit, cancel)?;
+    if data.len() > limit {
+        return Err(TOO_BIG.into());
+    }
+    Ok(data)
 }
 
-impl Drop for Job {
+/// Work on its own thread. Dropping it asks the worker to stop.
+pub(super) struct Job<T> {
+    cancel: Arc<AtomicBool>,
+    rx: mpsc::Receiver<Result<T, String>>,
+}
+
+impl<T> Drop for Job<T> {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
     }
 }
 
-impl Job {
-    pub fn start(fetch: &Fetch, url: String, limit: usize) -> Self {
+impl<T: Send + 'static> Job<T> {
+    pub fn start(work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
-        let (flag, fetch) = (cancel.clone(), fetch.clone());
+        let flag = cancel.clone();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            // The limit holds for any fetcher, not only the built-in one.
-            let result = fetch(&url, limit, &flag).and_then(|data| {
-                if data.len() > limit {
-                    Err(TOO_BIG.into())
-                } else {
-                    Ok(data)
-                }
-            });
-            let _ = tx.send(result);
+            let _ = tx.send(work(&flag));
         });
         Self { cancel, rx }
     }
 
     /// None while the worker is still busy. Never waits.
-    pub fn poll(&self) -> Option<Result<Vec<u8>, String>> {
+    pub fn poll(&self) -> Option<Result<T, String>> {
         match self.rx.try_recv() {
             Ok(result) => Some(result),
             Err(mpsc::TryRecvError::Empty) => None,

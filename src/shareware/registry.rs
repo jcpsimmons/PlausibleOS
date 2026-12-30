@@ -28,6 +28,9 @@ pub struct Entry {
     pub author: String,
     pub description: String,
     pub capabilities: Vec<Capability>,
+    /// File types the app claims, without dots.
+    #[serde(default)]
+    pub extensions: Vec<String>,
     pub url: String,
     pub size: u64,
     pub sha256: String,
@@ -53,8 +56,34 @@ pub fn version(text: &str) -> Option<[u32; 3]> {
     parts.next().is_none().then_some(v)
 }
 
+/// Format and other characters that take no room on screen, so two names
+/// that differ only by them read the same.
+fn hidden(c: char) -> bool {
+    matches!(u32::from(c),
+        0xAD | 0x34F | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2
+        | 0x115F..=0x1160 | 0x17B4..=0x17B5 | 0x180B..=0x180F | 0x200B..=0x200F
+        | 0x2028..=0x202E | 0x2060..=0x206F | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF
+        | 0xFFA0 | 0xFFF0..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F
+        | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0000..=0xE0FFF)
+}
+
+/// A name as a person tells it apart: letters and digits, ignoring case.
+fn folded(name: &str) -> String {
+    let letters: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    if letters.is_empty() {
+        name.to_lowercase()
+    } else {
+        letters
+    }
+}
+
 fn line(text: &str, max: usize) -> bool {
-    !text.trim().is_empty()
+    !text.chars().any(hidden)
+        && !text.trim().is_empty()
         && text.trim() == text
         && text.chars().count() <= max
         && !text.chars().any(char::is_control)
@@ -72,7 +101,8 @@ impl Entry {
             author: m.author.clone(),
             description: m.description.clone(),
             capabilities: m.capabilities.clone(),
-            url: format!("{BASE_URL}packages/{}", file_name(&m.id, &m.version)),
+            extensions: m.extensions.clone(),
+            url: package_url(&m.id, &m.version),
             size: bytes.len() as u64,
             sha256: sha256(bytes),
             icon: package
@@ -89,9 +119,13 @@ impl Entry {
             && line(&self.author, 80)
             && line(&self.description, 280)
             && version(&self.version).is_some()
-            && self.url.starts_with("https://")
-            && self.url.len() <= 500
-            && !self.url.chars().any(|c| c.is_control() || c == ' ')
+            // A listing cannot send the desktop anywhere else.
+            && self.url == package_url(&self.id, &self.version)
+            && self.extensions.len() <= 8
+            && self.extensions.iter().all(|e| {
+                (1..=8).contains(&e.len())
+                    && e.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
             && (1..=PACKAGE_LIMIT as u64).contains(&self.size)
             && self.sha256.len() == 64
             && self
@@ -130,6 +164,7 @@ impl Entry {
             || m.author != self.author
             || m.description != self.description
             || asks(&m.capabilities) != asks(&self.capabilities)
+            || m.extensions != self.extensions
         {
             return Err("The package does not match its catalog entry.".into());
         }
@@ -139,6 +174,10 @@ impl Entry {
 
 pub fn file_name(id: &str, version: &str) -> String {
     format!("{id}-{version}.pos")
+}
+
+fn package_url(id: &str, version: &str) -> String {
+    format!("{BASE_URL}packages/{}", file_name(id, version))
 }
 
 #[derive(Deserialize)]
@@ -197,8 +236,12 @@ pub fn validate(folder: &Path) -> Result<usize, Vec<String>> {
         };
         let id = &entry.id;
         let mut fail = |why: &str| problems.push(format!("{id}: {why}"));
-        if value.as_object().is_some_and(|o| o.len() != 10) {
+        if value.as_object().is_some_and(|o| o.len() != 11) {
             fail("the entry has unknown fields.");
+        }
+        let file = file_name(id, &entry.version);
+        if entry.url != package_url(id, &entry.version) {
+            fail(&format!("url must be {BASE_URL}packages/{file}"));
         }
         if !entry.usable() {
             fail("a field is empty, too long or malformed.");
@@ -210,12 +253,8 @@ pub fn validate(folder: &Path) -> Result<usize, Vec<String>> {
             Some(holder) => fail(&format!("this id belongs to {holder}.")),
             None => fail("add the id and its author to publishers."),
         }
-        if !names.insert(entry.name.to_lowercase()) {
+        if !names.insert(folded(&entry.name)) {
             fail("another app has this name.");
-        }
-        let file = file_name(id, &entry.version);
-        if entry.url != format!("{BASE_URL}packages/{file}") {
-            fail(&format!("url must be {BASE_URL}packages/{file}"));
         }
         let path = folder.join("packages").join(&file);
         files.insert(file);
@@ -242,6 +281,7 @@ pub fn validate(folder: &Path) -> Result<usize, Vec<String>> {
                     ("author", real.author == entry.author),
                     ("description", real.description == entry.description),
                     ("capabilities", real.capabilities == entry.capabilities),
+                    ("extensions", real.extensions == entry.extensions),
                     ("size", real.size == entry.size),
                     ("sha256", real.sha256 == entry.sha256),
                     ("icon", real.icon == entry.icon),

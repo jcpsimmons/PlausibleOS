@@ -53,7 +53,7 @@ impl Layout {
         ]
     }
     fn question(&self) -> Rect {
-        let (w, h) = ((self.w - 32).min(360), (self.h - 24).min(270));
+        let (w, h) = ((self.w - 16).min(440), (self.h - 16).min(300));
         Rect::new((self.w - w) / 2, (self.h - h) / 2, w, h)
     }
     fn answers(&self) -> [(Button, Rect); 2] {
@@ -75,10 +75,20 @@ fn wrap(text: &str, font: Font, width: i32) -> Vec<String> {
         } else {
             format!("{line} {word}")
         };
-        if !line.is_empty() && font.width(&joined) > width {
-            lines.push(std::mem::replace(&mut line, word.to_owned()));
-        } else {
+        if font.width(&joined) <= width {
             line = joined;
+            continue;
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        // A long id has no spaces. Break it rather than clip it.
+        for ch in word.chars() {
+            line.push(ch);
+            if font.width(&line) > width && line.chars().count() > 1 {
+                line.pop();
+                lines.push(std::mem::replace(&mut line, ch.into()));
+            }
         }
     }
     if !line.is_empty() {
@@ -169,11 +179,7 @@ impl Shareware {
             Button::Get => "&Install",
             Button::Open => "&Open",
             Button::Remove => "&Remove",
-            Button::Yes => match self.confirm.as_ref().map(|q| q.change) {
-                Some(Change::Update) => "Update",
-                Some(Change::Remove) => "Remove",
-                _ => "Install",
-            },
+            Button::Yes => self.confirm.as_ref().map_or("Install", Confirm::verb),
             Button::No => "Cancel",
         }
     }
@@ -312,6 +318,10 @@ impl Shareware {
         for &capability in &entry.capabilities {
             column.text(explain(capability), Font::Normal, BLACK);
         }
+        if !entry.extensions.is_empty() {
+            let types = entry.extensions.join(", .");
+            column.text(&format!("Open .{types} files"), Font::Normal, BLACK);
+        }
         column.gap();
         column.text(&entry.description, Font::Normal, BLACK);
         c.pop_clip();
@@ -333,57 +343,32 @@ impl Shareware {
         c.rectangle(q, Some(BLACK), Some(WHITE));
         let title = Rect::new(q.x + 1, q.y + 1, q.w - 2, 19);
         c.fill(title, if active { NAVY } else { DARK });
-        let entry = &confirm.entry;
-        let verb = self.label(Button::Yes);
         c.center(
             title,
-            &format!("{verb} {}", entry.name),
+            &format!("{} {}", confirm.verb(), confirm.name()),
             Font::NormalBold,
             WHITE,
         );
+        let (top, buttons) = (title.bottom() + 10, q.bottom() - 40);
+        c.push_clip(Rect::new(q.x + 1, top, q.w - 2, buttons - top));
         let mut column = Column {
             x: q.x + 16,
-            y: title.bottom() + 12,
+            y: top,
             w: q.w - 32,
             c,
         };
-        let heading = format!("{verb} {} {}?", entry.name, entry.version);
-        column.text(&heading, Font::NormalBold, BLACK);
-        column.gap();
-        if confirm.change == Change::Remove {
-            column.text("Files you saved with it stay.", Font::Normal, BLACK);
-        } else if entry.capabilities.is_empty() {
-            column.text(
-                "It asks for nothing beyond its own window.",
-                Font::Normal,
-                BLACK,
-            );
-        } else {
-            column.text("It will be allowed to:", Font::Normal, BLACK);
-            let had = installed(entry);
-            for &capability in &entry.capabilities {
-                let added = had.as_ref().is_some_and(|a| !a.manifest.has(capability));
-                let new = if added { " (new)" } else { "" };
-                let line = format!("{}{new}", explain(capability));
-                column.text(&line, Font::NormalBold, BLACK);
-            }
-        }
-        if confirm.change == Change::Update {
-            if let Some(old) = &confirm.before.manifest
-                && old.name != entry.name
-            {
-                column.text(&format!("It replaces {}.", old.name), Font::Normal, BLACK);
-            }
-            if confirm.before.open {
+        for line in confirm.lines() {
+            if line.gap {
                 column.gap();
-                let open = "It is open. The new version takes over its window and document.";
-                column.text(open, Font::Normal, BLACK);
             }
+            let font = if line.bold {
+                Font::NormalBold
+            } else {
+                Font::Normal
+            };
+            column.text(&line.text, font, BLACK);
         }
-        if confirm.change != Change::Remove {
-            column.gap();
-            column.text("It cannot reach the network.", Font::Normal, BLACK);
-        }
+        c.pop_clip();
         for (button, r) in layout.answers() {
             let focused = (button == Button::No) == confirm.cancel;
             self.button(c, origin, button, r, focused);

@@ -9,7 +9,7 @@ pub use fetch::Fetch;
 
 use crate::{
     api::*,
-    apps::{self, AppId, Capability},
+    apps::{self, AppId, Capability, Package},
     gdi::*,
     icons::Icon,
 };
@@ -43,6 +43,14 @@ impl Source {
     }
 }
 
+/// One line of a question, and how to set it.
+struct Line {
+    text: String,
+    bold: bool,
+    /// Leave space above.
+    gap: bool,
+}
+
 struct Listing {
     entry: Entry,
     icon: Option<Box<Icon>>,
@@ -74,6 +82,81 @@ struct Confirm {
     cancel: bool,
 }
 
+impl Confirm {
+    /// The name in the title bar: the installed one when it is being removed.
+    fn name(&self) -> &str {
+        match (self.change, &self.before.manifest) {
+            (Change::Remove, Some(m)) => &m.name,
+            _ => &self.entry.name,
+        }
+    }
+
+    fn verb(&self) -> &'static str {
+        match self.change {
+            Change::Install => "Install",
+            Change::Update => "Update",
+            Change::Remove => "Remove",
+        }
+    }
+
+    fn lines(&self) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let mut add = |text: String, bold: bool, gap: bool| {
+            lines.push(Line { text, bold, gap });
+        };
+        let (entry, old) = (&self.entry, self.before.manifest.as_deref());
+        let (version, author) = match (self.change, old) {
+            (Change::Remove, Some(m)) => (&m.version, &m.author),
+            _ => (&entry.version, &entry.author),
+        };
+        let heading = format!("{} {} {version}?", self.verb(), self.name());
+        add(heading, true, false);
+        add(format!("By {author}"), false, false);
+        add(format!("App id: {}", entry.id), false, false);
+        if self.change == Change::Remove {
+            add("Files you saved with it stay.".into(), false, true);
+            return lines;
+        }
+        if entry.capabilities.is_empty() {
+            let nothing = "It asks for nothing beyond its own window.";
+            add(nothing.into(), false, true);
+        } else {
+            add("It will be allowed to:".into(), false, true);
+        }
+        for &c in &entry.capabilities {
+            let new = old.is_some_and(|m| !m.has(c));
+            let mark = if new { " (new)" } else { "" };
+            add(format!("{}{mark}", explain(c)), true, false);
+        }
+        if !entry.extensions.is_empty() {
+            let types: Vec<_> = entry
+                .extensions
+                .iter()
+                .map(|e| {
+                    let new = old.is_some_and(|m| !m.extensions.contains(e));
+                    format!(".{e}{}", if new { " (new)" } else { "" })
+                })
+                .collect();
+            add(
+                format!("It opens files ending {}", types.join(", ")),
+                true,
+                false,
+            );
+        }
+        add("It cannot reach the network.".into(), false, true);
+        if let Some(old) = old {
+            if old.name != entry.name {
+                add(format!("It replaces {}.", old.name), false, false);
+            }
+            if self.before.open {
+                let open = "It is open. The new version takes over its window and document.";
+                add(open.into(), false, true);
+            }
+        }
+        lines
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Button {
     Get,
@@ -89,8 +172,8 @@ pub struct Shareware {
     list: Vec<Listing>,
     selected: usize,
     top: usize,
-    refreshing: Option<Job>,
-    download: Option<(Job, Entry, Before)>,
+    refreshing: Option<Job<Vec<u8>>>,
+    download: Option<(Job<Package>, Entry, Before)>,
     confirm: Option<Confirm>,
     pressed: Option<Button>,
     status: String,
@@ -146,18 +229,6 @@ fn state(entry: &Entry) -> State {
     }
 }
 
-/// A click on Update is enough only when nothing about the app's standing
-/// changes: the same name, the same permissions and no open document.
-fn needs_a_question(entry: &Entry, before: &Before) -> bool {
-    before.open
-        || before.manifest.as_ref().is_none_or(|m| {
-            m.name != entry.name
-                || Capability::ALL
-                    .iter()
-                    .any(|&c| m.has(c) != entry.capabilities.contains(&c))
-        })
-}
-
 fn explain(c: Capability) -> &'static str {
     match c {
         Capability::Files => "Open and save files you pick",
@@ -209,6 +280,13 @@ impl Shareware {
             .collect()
     }
 
+    /// The words of the question on screen.
+    pub fn question(&self) -> Option<String> {
+        let confirm = self.confirm.as_ref()?;
+        let lines: Vec<_> = confirm.lines().into_iter().map(|l| l.text).collect();
+        Some(lines.join("\n"))
+    }
+
     fn entry(&self) -> Option<&Entry> {
         self.list.get(self.selected).map(|l| &l.entry)
     }
@@ -217,11 +295,11 @@ impl Shareware {
         let Some(fetch) = &self.fetch else {
             return;
         };
-        self.refreshing = Some(Job::start(
-            fetch,
-            registry::INDEX_URL.into(),
-            registry::INDEX_LIMIT,
-        ));
+        let fetch = fetch.clone();
+        self.refreshing = Some(Job::start(move |cancel| {
+            let (url, limit) = (registry::INDEX_URL, registry::INDEX_LIMIT);
+            fetch::bounded(&fetch, url, limit, cancel)
+        }));
         self.status = "Looking for new programs...".into();
     }
 
@@ -246,23 +324,18 @@ impl Shareware {
         }
     }
 
-    /// Install or update the selection, asking first where the rules say to.
+    /// Install or update the selection. Both ask first, every time.
     fn get(&mut self) -> Action {
         if !self.enabled(Button::Get) {
             return Action::None;
         }
-        let Some(entry) = self.entry().cloned() else {
-            return Action::None;
-        };
-        let before = Before::of(&entry);
-        let change = match state(&entry) {
-            State::Outdated if !needs_a_question(&entry, &before) => {
-                return self.begin(entry, before);
-            }
-            State::Outdated => Change::Update,
-            _ => Change::Install,
-        };
-        self.ask(change, entry);
+        if let Some(entry) = self.entry().cloned() {
+            let change = match state(&entry) {
+                State::Outdated => Change::Update,
+                _ => Change::Install,
+            };
+            self.ask(change, entry);
+        }
         Action::None
     }
 
@@ -294,8 +367,21 @@ impl Shareware {
         if confirm.change != Change::Remove {
             return self.begin(confirm.entry, confirm.before);
         }
-        let name = confirm.entry.name;
-        match AppId::new(&confirm.entry.id).map_or(Ok(()), apps::uninstall) {
+        self.remove(confirm.entry, confirm.before)
+    }
+
+    fn remove(&mut self, entry: Entry, before: Before) -> Action {
+        // The question named the installed app, which the listing may not.
+        let name = before
+            .manifest
+            .as_ref()
+            .map_or_else(|| entry.name.clone(), |m| m.name.clone());
+        let result = if before.still_holds(&entry) {
+            AppId::new(&entry.id).map_or(Ok(()), apps::uninstall)
+        } else {
+            Err("The installed copy changed after you agreed. Try again.".into())
+        };
+        match result {
             Ok(()) => {
                 self.status = format!("{name} is removed.");
                 Action::None
@@ -304,30 +390,37 @@ impl Shareware {
         }
     }
 
+    /// Fetch if need be, and check the package, away from the desktop's
+    /// thread. Unpacking and compiling a module takes a while.
     fn begin(&mut self, entry: Entry, before: Before) -> Action {
-        if let Some(&(_, bytes)) = self.seeds.iter().find(|(hash, _)| *hash == entry.sha256) {
-            return self.finish(entry, before, Ok(bytes.to_vec()));
-        }
-        let Some(fetch) = &self.fetch else {
+        let listed = entry.clone();
+        let seed = self.seeds.iter().find(|(hash, _)| *hash == entry.sha256);
+        let job = if let Some(&(_, bytes)) = seed {
+            self.status = format!("Installing {}...", entry.name);
+            Job::start(move |_| listed.check(bytes))
+        } else if let Some(fetch) = self.fetch.clone() {
+            self.status = format!("Downloading {}...", entry.name);
+            Job::start(move |cancel| {
+                let limit = listed.size as usize;
+                let bytes = fetch::bounded(&fetch, &listed.url, limit, cancel)?;
+                listed.check(&bytes)
+            })
+        } else {
             return self.finish(entry, before, Err("The network is off.".into()));
         };
-        self.status = format!("Downloading {}...", entry.name);
-        let job = Job::start(fetch, entry.url.clone(), entry.size as usize);
         self.download = Some((job, entry, before));
         Action::None
     }
 
-    fn finish(&mut self, entry: Entry, before: Before, bytes: Result<Vec<u8>, String>) -> Action {
-        let result = bytes.and_then(|bytes| {
+    fn finish(&mut self, entry: Entry, before: Before, package: Result<Package, String>) -> Action {
+        let result = package.and_then(|package| {
             // The answer covered what was installed then, and nothing else.
             if !before.still_holds(&entry) {
                 return Err("The installed copy changed after you agreed. Try again.".into());
             }
-            let package = entry.check(&bytes)?;
             match apps::replacement(&package) {
                 None => apps::install_package(&package),
-                // Only an update the person chose reaches this: either they
-                // answered the question or there was nothing to ask.
+                // Only an update the person answered yes to reaches this.
                 Some(_) => apps::install_and_reload_approved(&package).map(|(id, _)| id),
             }
         });
@@ -346,7 +439,7 @@ impl Shareware {
     /// Collect finished downloads. Called on every tick and never waits.
     fn poll(&mut self) -> Action {
         self.repaint = false;
-        if let Some(result) = self.refreshing.as_ref().and_then(Job::poll) {
+        if let Some(result) = self.refreshing.as_ref().and_then(|job| job.poll()) {
             self.refreshing = None;
             self.repaint = true;
             match result.and_then(|bytes| registry::parse(&bytes)) {
@@ -406,7 +499,7 @@ impl Shareware {
                     "Pick a program and choose Install.\n",
                     "You see what it asks for first.\n",
                     "No program here gets the network.\n",
-                    "Arrows select. Enter installs or opens.\n",
+                    "Arrows select. Enter opens or installs.\n",
                     "F5 looks for new programs. Esc stops."
                 );
                 return Action::Message(TITLE.into(), help.into());
@@ -451,8 +544,9 @@ impl Shareware {
             Key::End => self.select(usize::MAX, rows),
             Key::PageUp => self.select(at.saturating_sub(rows), rows),
             Key::PageDown => self.select(at + rows, rows),
-            Key::Enter if self.enabled(Button::Get) => return self.get(),
-            Key::Enter => return self.open(),
+            // Enter and a double click open. Updating takes its button.
+            Key::Enter if self.enabled(Button::Open) => return self.open(),
+            Key::Enter => return self.get(),
             Key::Delete => return self.press(Button::Remove),
             Key::F(1) => return self.command("help"),
             Key::F(5) => self.refresh(),

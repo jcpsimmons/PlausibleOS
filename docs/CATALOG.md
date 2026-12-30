@@ -8,7 +8,7 @@ Shareware is the program catalog inside PlausibleOS. Open it from the Main group
 
 The listing is [catalog/index.json](../catalog/index.json) in this repository, with the packages beside it in [catalog/packages](../catalog/packages). A running PlausibleOS reads the copy on the `master` branch. It also carries a copy from the day it was built, so you can browse and install the two sample apps with the network off.
 
-Update appears when the listing has a newer version than yours. Shareware asks you again if the new version asks for different things or changes its name, or if the app is open. Remove deletes the installed package and leaves the files you saved with it.
+Update appears when the listing has a newer version than yours. It takes the Update button or the Program menu, and Shareware asks every time, naming the publisher, the id, what the app may do and which file types it opens. Enter and double-click only open what you have. Remove deletes the installed package and leaves the files you saved with it.
 
 An id stays with its publisher. If the app you have under an id is by someone else, Shareware will not update over it.
 
@@ -37,14 +37,14 @@ To publish a new version, raise the version in your manifest, add the new packag
 
 It runs as part of `cargo test`, so a pull request that fails it cannot pass CI.
 
-- Every entry has exactly the ten fields, within their length limits.
+- Every entry has exactly the eleven fields, within their length limits.
 - Every id appears in `publishers`, and the entry's author matches the name there.
-- Ids are listed once, in order. No two apps share a name, ignoring case.
+- Ids are listed once, in order. No two apps share a name, ignoring case, spaces and punctuation. Names and authors cannot hold invisible characters.
 - Every entry's package is a regular file in `catalog/packages`, and every file there has an entry.
 - The URL points at that file on this repository's `master` branch.
 - The size and SHA-256 match the file.
 - The package passes the same validation the installer runs. That includes refusing an app named like a built-in program or PlausibleOS.
-- Name, version, author, description, capabilities and icon match the package.
+- Name, version, author, description, capabilities, file types and icon match the package.
 
 ## What a person checks
 
