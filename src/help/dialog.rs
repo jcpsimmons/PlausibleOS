@@ -786,22 +786,40 @@ impl Dialog {
             Copy => label(c, x + 15, y + 30, "&Select text to copy to the Clipboard."),
             Annotate => label(c, x + 11, y + 28, "&Annotation:"),
             About => {
-                let icon = crate::icons::decode(include_bytes!("../../assets/icons/winhelp.ico"));
+                let icon =
+                    crate::icons::decode(crate::assets::current().bytes("icons/winhelp.ico"));
                 c.blit(x + 23, y + 29, 32, 32, &icon);
-                for (dy, s) in [
-                    (32, "Microsoft Windows Help"),
-                    (48, "Version 3.1"),
-                    (64, "Copyright © 1985-1992 Microsoft Corp."),
-                    (81, "Help Version 3.10.481"),
-                    (113, "This product is licensed to:"),
-                    (130, "Unknown User"),
-                    (146, "Unknown Organization"),
-                    (176, "Your serial number is on the inside back"),
-                    (189, "cover of Getting Started with Windows."),
+                let library = |p: &crate::assets::Pack| p.bytes("help/topics.bin").as_ptr();
+                let original =
+                    library(crate::assets::current()) != library(crate::assets::Pack::builtin());
+                let credits: &[(i32, &str)] = if original {
+                    &[
+                        (32, "Microsoft Windows Help"),
+                        (48, "Version 3.1"),
+                        (64, "Copyright © 1985-1992 Microsoft Corp."),
+                        (81, "Help Version 3.10.481"),
+                        (113, "This product is licensed to:"),
+                        (130, "Unknown User"),
+                        (146, "Unknown Organization"),
+                        (176, "Your serial number is on the inside back"),
+                        (189, "cover of Getting Started with Windows."),
+                    ]
+                } else {
+                    &[
+                        (32, "PlausibleOS Help"),
+                        (48, "Version 3.1"),
+                        (64, "Plausible Deniability Labs"),
+                        (113, "Press Tab for the next link and Enter to follow it."),
+                        (130, "Press Backspace to go back."),
+                        (176, "There is no serial number."),
+                    ]
+                };
+                let machine = [
                     (219, "386 Enhanced Mode"),
                     (235, "Memory:                       96,216 KB Free"),
                     (252, "System Resources:         85% Free"),
-                ] {
+                ];
+                for &(dy, s) in credits.iter().chain(&machine) {
                     c.text(x + 84, y + dy, s, LABEL, BLACK);
                 }
                 for dy in [162, 211] {

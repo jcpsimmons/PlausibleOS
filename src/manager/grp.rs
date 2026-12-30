@@ -4,7 +4,7 @@
 //! An item is a reference to a program. Merely having an icon or a command
 //! in a group does not make that program executable by the native host.
 use super::*;
-use std::sync::LazyLock;
+use crate::assets;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Target {
@@ -58,10 +58,10 @@ impl Target {
     // Use the original RC resources for a fresh icon instead of trusting
     // display driver-specific cache data or opening an executable by name.
     pub fn draw(self, c: &mut Canvas, x: i32, y: i32) {
-        static SOL: LazyLock<icons::Icon> =
-            LazyLock::new(|| icons::decode(include_bytes!("../../assets/icons/sol.ico")));
-        static WINMINE: LazyLock<icons::Icon> =
-            LazyLock::new(|| icons::decode(include_bytes!("../../assets/icons/winmine.ico")));
+        static SOL: crate::assets::Asset<icons::Icon> =
+            crate::assets::Asset::new(|p| icons::decode(p.bytes("icons/sol.ico")));
+        static WINMINE: crate::assets::Asset<icons::Icon> =
+            crate::assets::Asset::new(|p| icons::decode(p.bytes("icons/winmine.ico")));
         match self {
             Self::Native(k) => icons::draw(c, x, y, k),
             Self::Solitaire => c.artwork(x, y, 32, 32, &*SOL),
@@ -135,17 +135,20 @@ fn create_item_icons(bytes: &[u8]) -> Option<Group> {
     Some(group)
 }
 
-const GROUPS: &[&[u8]] = &[
-    include_bytes!("../../assets/groups/STARTUP.GRP"),
-    include_bytes!("../../assets/groups/GAMES.GRP"),
-    include_bytes!("../../assets/groups/ACCESSOR.GRP"),
-    include_bytes!("../../assets/groups/MAIN.GRP"),
+const GROUPS: [&str; 4] = [
+    "groups/STARTUP.GRP",
+    "groups/GAMES.GRP",
+    "groups/ACCESSOR.GRP",
+    "groups/MAIN.GRP",
 ];
+pub(crate) fn valid(bytes: &[u8]) -> bool {
+    create_item_icons(bytes).is_some()
+}
 
 pub(super) fn stock_groups() -> Vec<Group> {
     GROUPS
         .iter()
-        .map(|data| create_item_icons(data).expect("verified built-in GRP file"))
+        .map(|name| create_item_icons(assets::current().bytes(name)).expect("checked GRP file"))
         .collect()
 }
 
@@ -180,7 +183,7 @@ mod tests {
     #[test]
     fn truncated_corrupt_or_unknown_segments_are_rejected() {
         assert_eq!(add_up_group_file(&[255, 255, 1, 0, 99]), 0);
-        let bytes = GROUPS[1];
+        let bytes = assets::current().bytes(GROUPS[1]);
         for n in 0..bytes.len() {
             assert!(create_item_icons(&bytes[..n]).is_none());
         }

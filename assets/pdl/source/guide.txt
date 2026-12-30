@@ -1,0 +1,362 @@
+# PlausibleOS Help. guide.py turns this file into help/topics.bin.
+#   = book | window title         == topic | title | search keywords
+#   *bold*   [text>topic]   [text>book/topic]   [text>>glossary term]
+#   A line starting with "- " is a list item. "key :: action" is a table row.
+#   The first topic of each book is its contents page and lists the others.
+
+= progman | Program Manager Help
+== contents | Program Manager
+Program Manager is home base. Programs live in groups, and closing Program Manager closes PlausibleOS.
+Double-click an icon to start it. If you would rather type, use [File, Run>run].
+== run | Start a program | run, start, launch, command line
+Double-click a program icon, or select it with the arrow keys and press Enter. Hold Shift while you do it and the program starts minimized.
+Or choose *Run* from the *File* menu and type a name: NOTEPAD, PBRUSH, CALC, WRITE, WINFILE, PI or JANUS. You can put one document after the name. Use quotes if the path has spaces.
+- NOTEPAD "~/Documents/My notes.txt"
+- WRITE A:\letter.wri
+Run only starts the programs that ship inside PlausibleOS. It never hands your text to a Mac shell, and it cannot start a Windows EXE.
+See [drive letters>>drive].
+== groups | Work with groups | group, icons, arrange, move, copy, properties
+A [group>>group] is a window full of icons. *New* on the *File* menu makes a group or a program item. *Properties* changes the name, the command line, the shortcut key and the icon.
+Drag an icon into another group to move it. Hold Control while you drag to copy it. *Delete* removes the icon and leaves your documents alone.
+Items in *StartUp* start every time PlausibleOS does.
+Shift+F4 :: Tile the open groups
+Shift+F5 :: Cascade them
+Ctrl+F6 :: Go to the next group
+Ctrl+F4 :: Minimize the current group
+F7 :: Move the selected icon to another group
+F8 :: Copy it to another group
+Alt+Enter :: Properties
+== keys | Keys that work everywhere | keyboard, shortcuts, alt, task list, zoom
+Alt means the *left* Option key. The right one still types accents.
+Alt+letter :: Open a menu
+F10 :: Go to the menu bar
+Ctrl+Esc :: Task List
+Alt+Tab :: Switch windows
+Cmd+M :: Minimize the window
+Cmd+W :: Close the window
+Cmd+1 :: 640 by 480 desktop
+Cmd+2 :: Desktop that follows the Mac window
+Cmd+Plus :: Zoom in
+Cmd+Minus :: Zoom out
+Cmd+0 :: Automatic zoom
+Ctrl+Cmd+F :: Full screen
+Double-clicking the empty desktop also opens Task List.
+== look | Change how it looks | wallpaper, colors, theme, classic, asset pack
+Colors, patterns and wallpaper are in [Control Panel>control/contents]. PlausibleOS Dark is the color scheme you start with. *Windows Default* is the gray one.
+The icons, pointers, fonts and this Help come from an [asset pack>>asset pack]. The one inside the app was drawn for PlausibleOS. If you have a folder with the 1992 originals, put it here and restart:
+- ~/Library/Application Support/PlausibleOS/Assets
+A file missing from your folder is filled in from the built-in pack, so you can replace one icon and leave the rest.
+== games | Games | games, patience, klondike, cards, solitaire, declassify, minesweeper, seals
+There are two, and both were made for PlausibleOS. They are in the *Games* group, or run PATIENCE or DECLASS.
+*Janus Patience* is Klondike. Build each suit from ace to king, turn the stock for more cards, and take a move back with Ctrl+Z when it goes wrong.
+*Declassify* is a censored page with some cells sealed. Uncover everything else. A number tells you how many of the cells around it are sealed. Right-click to mark one.
+Press F1 inside either game for the rules, the scoring and the keys.
+== update | Get a new version | update, version, install, download
+In PlausibleOS Dark, choose *Check for Updates* from the *Help* menu. With another color scheme, use the Mac's own menu bar at the top of the screen.
+If there is a new version, PlausibleOS asks before it downloads or installs anything. Quit and open it again when it finishes.
+== missing | What is missing | exe, dos, windows programs, drivers
+There is no DOS under here and no x86 processor. Windows programs, drivers and DOS programs do not run. Solitaire and Minesweeper are not here either, so see [Games>games].
+
+= notepad | Notepad Help
+== contents | Notepad
+Notepad edits [plain text>>plain text]. It has one font.
+== edit | Edit text | cut, copy, paste, undo, select, word wrap
+Type. Select with the mouse, or hold Shift with the arrow keys. *Word Wrap* on the *Edit* menu folds long lines on screen and adds nothing to the file.
+Ctrl+Z :: Undo
+Ctrl+X :: Cut
+Ctrl+C :: Copy
+Ctrl+V :: Paste
+Ctrl+Home :: Start of the file
+Ctrl+End :: End of the file
+Copy and paste use the Mac clipboard, so text moves both ways.
+== find | Find text | search, find, match case
+Choose *Find* from the *Search* menu. Pick Up or Down for the direction. F3 repeats the last search.
+== time | Stamp the time and date | time, date, log, journal
+F5 types the time and date where the cursor is. If the first line of a file is *.LOG*, Notepad adds a stamp at the end each time you open it. That is a whole journaling app in four characters.
+== files | Open and save | open, save, encoding, size limit
+Notepad opens text files up to 8 MB. Saving writes a real file on your Mac. Use *Save As* when you want to keep the original.
+The *Mac* button in the file window opens the regular Mac file panel. You can also drag a document in from Finder.
+== print | Print | print, header, footer, margins, pdf
+*Print* opens the Mac print panel, which can also save a PDF. *Page Setup* sets margins and the header and footer. These codes work in both:
+&f :: File name
+&p :: Page number
+&d :: Date
+&t :: Time
+&l &c &r :: Left, center or right
+
+= pbrush | Paintbrush Help
+== contents | Paintbrush
+Paintbrush draws pictures one [pixel>>pixel] at a time. Tools are on the left, colors along the bottom, line size in the corner.
+== draw | Draw | tools, brush, line, curve, polygon, spray, roller, eraser
+Pick a tool, pick a line size, then drag. Click a color for ink. Right-click a color for the background.
+Shift :: Keep lines straight, boxes square and ellipses round
+Option+click :: Pick up a color from the picture
+Esc :: Give up on the shape you are drawing
+Ctrl+Z :: Undo
+For a curve, drag the line first, then drag twice to bend it. For a polygon, click each corner and double-click the last one. The roller fills until it finds a different color, so close the gaps first.
+== cut | Cut, move and bend | scissors, pick, copy, paste, flip, shrink, tilt
+The two scissors select an area, one freehand and one square. Drag the selection to move it. Hold Control to leave a copy behind.
+The *Pick* menu flips, inverts, shrinks, grows or tilts what you selected.
+== text | Add text | text, fonts, bold, outline, shadow
+Choose the text tool, click and type. Fonts and styles are on the *Text* menu. The words become paint as soon as you click somewhere else, so check the spelling first.
+== zoom | See up close | zoom, view, cursor position
+Ctrl+N :: Zoom in
+Ctrl+O :: Zoom out
+Ctrl+P :: See the picture alone
+Cmd+P prints. *Cursor Position* on the *View* menu shows the pointer's coordinates.
+== files | Pictures it can read | bmp, png, pcx, msp, jpeg, image attributes
+It opens and saves BMP, PNG, PCX with a palette, and black and white MSP. It opens JPEG and will not save one.
+*Image Attributes* on the *Options* menu sets the size of a new picture.
+
+= calc | Calculator Help
+== contents | Calculator
+There are two calculators here. The small one is for the bill. *Scientific* on the *View* menu brings out the big one.
+== use | Do some math | keyboard, clear, percent, copy, paste
+Type the problem and press Enter. Ctrl+C copies the answer and Ctrl+V types what is on the clipboard.
+Esc :: Clear everything
+Delete :: Clear the number you are typing
+Backspace :: Remove one digit
+F9 :: Change the sign
+The small calculator works strictly left to right. 2 + 3 * 4 is 20 there, and 14 in Scientific.
+== memory | Memory | memory, store, recall
+Ctrl+M :: Store
+Ctrl+R :: Recall
+Ctrl+P :: Add to memory
+Ctrl+L :: Clear memory
+An M in the small box means something is in there.
+== scientific | Scientific view | hex, binary, octal, degrees, radians, statistics
+F5 :: Hexadecimal
+F6 :: Decimal
+F7 :: Octal
+F8 :: Binary
+F2 :: Degrees, or 32 bits
+F3 :: Radians, or 16 bits
+F4 :: Gradients, or 8 bits
+*Sta* opens a list of numbers. Enter one, press *Dat*, repeat, then use *Ave*, *Sum* or *s*. *Inv* and *Hyp* change what the next function does.
+
+= winfile | File Manager Help
+== contents | File Manager
+These are your real files. File Manager shows Mac folders with DOS manners, folders on the left and files on the right.
+== browse | Find your way around | drives, folders, tree, sort, hidden, details
+A: :: Your Documents folder
+C: :: The whole Mac
+Z: :: Your Downloads folder
+Click a folder on the left to see what is in it. *View* picks the columns and the sort order. *Show Hidden Files* is on the *Options* menu. F5 reads the folder again.
+Plus :: Open one level
+Minus :: Close the branch
+Backspace :: Go up a folder
+Enter :: Open the selected file
+== change | Copy, move and rename | copy, move, rename, create directory
+F7 moves the selected file and F8 copies it. *Rename* and *Create Directory* are on the *File* menu.
+These work on one file at a time and always show you both paths before anything happens. They will not write over a file that already exists. Move stays on the same disk, so use Copy to get to another one.
+There is no Delete here. Use Finder, where the Trash can save you.
+== select | Select several files | select all, wildcard, copy path
+Ctrl+A :: Select everything
+Ctrl+\ :: Select nothing
+Ctrl+C :: Copy the Mac path
+*Select Files* takes a [wildcard>>wildcard] such as *.TXT.
+
+= control | Control Panel Help
+== contents | Control Panel
+These settings belong to PlausibleOS. Your Mac keeps its own wallpaper, colors and mouse.
+Double-click an icon, or open the *Settings* menu.
+== color | Color | color, scheme, palette, dark, custom
+Pick a scheme from the list and press OK. *Color Palette* opens the other half of the window, where you can click any part of the sample and give it a new color.
+*Save Scheme* keeps your version under its own name. PlausibleOS Dark also changes the icons and buttons to match. The other schemes leave them as drawn.
+== desktop | Desktop | wallpaper, pattern, border, cursor blink, icon spacing
+A [pattern>>pattern] is an 8 by 8 tile. *Edit Pattern* lets you draw your own. Wallpaper is a picture, centered or tiled.
+You can also type the path of a BMP file. That one lasts until you quit, while the wallpapers in the list are remembered.
+Set both to *(None)* to get the theme's own background back.
+== mouse | Mouse, keyboard and sound | mouse, double click, left handed, sound, beep
+*Mouse* sets the double-click speed and can swap the buttons for a left hand. Double-click *TEST* to try it. Pointer speed and key repeat come from the Mac.
+*Sound* turns the beeps on and off.
+== rest | The other icons | ports, printers, drivers, fonts, international, 386 enhanced
+Some of these are here because they always were. *Ports*, *Drivers*, *International* and *386 Enhanced* tell you what the Mac is doing about it. *Date/Time* reads the Mac clock. Printers are set up in Mac System Settings.
+
+= clipbrd | Clipboard Viewer Help
+== contents | Clipboard Viewer
+The clipboard holds the last thing you cut or copied. This window shows you what that was.
+== use | Look at the clipboard | clipboard, refresh, copy, delete, display
+F5 :: Bring in what the Mac has now
+Ctrl+C :: Send what you see back to the Mac
+Delete :: Clear this window and leave the Mac clipboard alone
+*Display* switches between the formats the item came with. *Auto* picks the best one.
+== files | Keep a copy | clp, save
+*Save As* on the *File* menu writes a CLP file, the format Windows 3.1 used. *Open* reads one back.
+
+= charmap | Character Map Help
+== contents | Character Map
+For the characters your keyboard will not admit to having.
+== use | Copy a character | symbol, accent, wingdings, alt code
+Pick a font. Hold the mouse button on a character to see it larger. Double-click it, or press Enter, to add it to *Characters to Copy*. Then press *Copy* and paste it where you need it.
+The corner of the window shows the keystroke Windows used for the character. On a Mac, copying is the way to go.
+Symbol and Wingdings are only pictures in place of letters. Set the same font in the other program or you will get the letters.
+
+= write | Write Help
+== contents | Write
+Write is a word processor from when that was a lot to ask. It has fonts, a ruler, headers, footers and pictures.
+== text | Format text | bold, italic, underline, font, size, superscript
+Select some text, then use the *Character* menu.
+Ctrl+B :: Bold
+Ctrl+I :: Italic
+Ctrl+U :: Underline
+F5 :: Back to regular
+*Fonts* sets the face and size. *Paragraph* sets alignment, line spacing and indents.
+== ruler | Use the ruler | ruler, tabs, indents, spacing, alignment
+Ctrl+R shows it. Click a button for spacing or alignment. Drag the small triangles to move the indents and the dot to move the first line. Click under the numbers to add a tab, and drag a tab off the ruler to get rid of it.
+== find | Find and replace | search, replace, wildcard, go to page
+Ctrl+F :: Find
+Ctrl+H :: Replace
+F3 :: Find again
+F4 :: Go to a page
+In both windows ? stands for any character. Type ^t for a tab, ^p for the end of a paragraph, ^d for a page break and ^w for any white space.
+== page | Set up the page | header, footer, margins, page numbers, print
+*Page Layout* on the *Document* menu sets margins and the first page number. *Header* and *Footer* open their own window. *Insert Page #* puts the number in.
+Cmd+P opens the Mac print panel.
+== pictures | Add a picture | picture, bitmap, resize, object
+Copy a picture in Paintbrush and paste it here. Write keeps it in black and white. *Move Picture* and *Size Picture* on the *Edit* menu do what they say. Press Enter when it looks right or Esc to put it back.
+Linked and embedded objects do not work, and a document that has one will not open.
+== files | Open and save | wri, text, export
+Write saves WRI files. Ctrl+Shift+T writes a plain text copy, which is the one to send people.
+
+= calendar | Calendar Help
+== contents | Calendar
+An appointment book. It does not sync with anything and nobody can invite you to a meeting.
+== day | Day and month | day, month, date, today, appointment
+Click a time and type. The box at the bottom holds a note for the whole day.
+F8 :: Day
+F9 :: Month
+F4 :: Go to a date
+Ctrl+T :: Today
+Ctrl+PgUp :: The day or month before
+Ctrl+PgDn :: The day or month after
+Tab :: Go between the times and the note
+== alarm | Set an alarm | alarm, reminder, bell
+Click a time and press F5. A bell appears beside it. *Controls* on the *Alarm* menu can ring it up to 10 minutes early.
+Alarms only ring while Calendar is open.
+== marks | Mark days and add times | mark, special time, interval, hour format
+F6 puts a mark on the date. F7 adds a time that is not on the list, such as 2:10. *Day Settings* changes the interval, the starting time and the 12 or 24 hour clock.
+
+= cardfile | Cardfile Help
+== contents | Cardfile
+A box of index cards. Each one has a line across the top and room to type under it. The box sorts itself.
+== cards | Add and edit cards | card, index line, add, delete, duplicate, merge
+F7 :: Add a card
+F6 :: Change the top line
+Ctrl+Z :: Undo
+*Duplicate* and *Delete* are on the *Card* menu. *Merge* on the *File* menu pours another box into this one.
+== find | Find a card | search, go to, list
+F4 looks at the top lines. *Find* on the *Search* menu looks at what is written on the cards, and F3 looks again. *List* on the *View* menu shows only the top lines.
+It opens Windows CRD files. A card with a linked or embedded object keeps the file from opening.
+
+= printman | Print Manager Help
+== contents | Print Manager
+A window onto the Mac's print queues.
+== use | Check a print job | print, queue, printer, job
+Print from any program and the job goes to the Mac. F5 reads the queues again. Double-click a job to see more about it.
+Print Manager only looks. To pause or cancel a job, use the Mac's own print window.
+
+= setup | Windows Setup Help
+== contents | Windows Setup
+Setup lists the display, keyboard and mouse. Nothing here needs a floppy.
+== use | What it shows | display, keyboard, mouse, network, devices
+The names in the window are the 1992 ones. *Show Native Devices* on the *Options* menu shows what is doing the work now, starting with the size of the desktop in Metal. F5 reads the keyboard again.
+You cannot change drivers here because there are none.
+
+= pifedit | PIF Editor Help
+== contents | PIF Editor
+A [PIF>>pif] tells Windows how to run a DOS program. This edits them for use on a machine that has DOS. PlausibleOS does not run the program.
+== edit | Edit a PIF | pif, memory, video, standard, 386 enhanced, advanced
+Fill in the program's file name, a title and the memory it needs, then save. *Mode* switches between the standard and 386 enhanced settings. A PIF holds both.
+Select a field and press F1 to read about that setting. *Advanced* has priorities, hardware and shortcut keys.
+
+= terminal | Terminal Help
+== contents | Terminal
+There is no modem and no serial port. What is left is a good place to watch text go by.
+== use | What it does | echo, vt100, text file, buffer, wrap
+With *Local Echo* on, it shows what you type. *View Text File* on the *Transfers* menu plays a file through the window. *VT100 (basic)* follows the common cursor and clear codes. *TTY* shows text as it comes.
+*Save Buffer* on the *File* menu keeps what is on screen.
+
+= recorder | Recorder Help
+== contents | Recorder
+Recorder saves typing and mouse moves as a macro. It only hears what happens inside its own window, so nothing you type somewhere else is recorded.
+== use | Record a macro | macro, record, run, speed
+Choose *Record* from the *Macro* menu, name the macro, then type or drag in the scratch area. Press Esc to stop. *Run* plays it back in the same place.
+*Fast* on the *Options* menu skips the pauses. Files are saved in the Windows 3.1 REC format.
+
+= packager | Object Packager Help
+== contents | Object Packager
+A package is a file wearing an icon. You could drop one into a document and it would open with a double-click, which is as safe as it sounds.
+== use | Make a package | package, import, icon, embed
+*Import* on the *File* menu puts a file in the package. *Insert Icon* picks the picture and *Label* on the *Edit* menu sets the words under it. *Save Contents* writes the file back out.
+PlausibleOS never opens or runs what is inside. Packages that hold a command line will not load.
+
+= mplayer | Media Player Help
+== contents | Media Player
+It plays WAV files. In 1992 that counted as multimedia.
+== use | Play a sound | wav, play, pause, stop, scale
+Open a WAV file, then use the buttons for play, pause and stop. Drag the slider to skip around. Home and End go to the ends.
+*Scale* shows time or tracks. It reads mono or stereo PCM at 8 or 16 bits, up to 64 MB. There is no MIDI, video or CD.
+
+= soundrec | Sound Recorder Help
+== contents | Sound Recorder
+A minute of tape with a green line on it.
+== record | Record | microphone, record, stop
+Click the microphone. The Mac asks for permission the first time. Recording starts where the slider is and stops after 60 seconds, or when you switch to another window.
+== edit | Cut and mix | insert, mix, delete, echo, reverse, volume, speed
+Move the slider, then use *Edit* to insert or mix another WAV file, or to delete everything before or after that spot.
+*Effects* makes it louder, quieter, faster, slower, echoed or backward. Backward is the one you will use.
+If it goes badly, *Revert* on the *File* menu goes back to the saved file.
+
+= winhelp | How to use Help
+== contents | Using Help
+Press F1 in most programs to open their Help.
+Green underlined words go somewhere. A dotted underline opens a short definition.
+== move | Get around | contents, back, history, search, glossary
+Tab :: Go to the next link
+Enter :: Follow it
+Backspace :: Go back
+C :: Contents
+S :: Search
+T :: History, a list of where you have been
+G :: Glossary
+Esc :: Close
+Search takes a keyword from the list, or any words you type.
+== keep | Mark and copy | bookmark, annotate, copy, print
+*Define* on the *Bookmark* menu saves your place. *Annotate* on the *Edit* menu lets you add a note to a topic. *Copy* puts the text on the clipboard, and *Print Topic* prints it.
+== clock | Clock | clock, digital, analog, seconds, always on top
+*Settings* picks the round clock or the digits. *No Title* hides the title bar and the menu. Double-click the clock to get them back.
+== prompt | MS-DOS Prompt | dos, dir, cd, type, command
+It looks like DOS and it only reads. The commands are CD, CLS, DATE, DIR, ECHO, EXIT, HELP, TIME, TYPE and VER. Nothing you type can change or delete a file.
+PgUp and PgDn scroll. The up arrow brings back the last command.
+== pi | Pi | ai, agent, model, provider, ollama, workspace
+Pi is a coding agent. Choose *Endpoint Settings* from the *Model* menu, pick a provider and a model, and press *Save & Use*. A server on your own Mac works. API keys go in the macOS Keychain.
+*Choose Workspace* lets Pi work in one folder. It asks before each file it reads, writes or edits, and what it reads goes to the provider you chose. Read the box before you say yes.
+Enter :: Send
+Esc :: Stop
+== janus | Janus Navigator | web, browser, internet, page
+A small browser for simple pages. It does not run scripts. *Open in Mac Browser* on the *File* menu hands the page to a real one.
+Ctrl+L :: Open an address
+F5 :: Reload
+Alt+Left :: Back
+Alt+Right :: Forward
+
+= glossary | Glossary
+== asset pack | asset pack
+The folder of icons, pointers, fonts, patterns and Help that gives PlausibleOS its looks.
+== clipboard | clipboard
+Where a cut or copied item waits. It holds one thing at a time and shares it with the Mac.
+== drive | drive letter
+A: is your Documents folder, C: is the whole Mac and Z: is Downloads.
+== group | group
+A window inside Program Manager that holds program icons.
+== pattern | pattern
+An 8 by 8 pixel tile repeated across the desktop.
+== pif | program information file
+Settings for one DOS program: its memory, its screen and its shortcut keys. The name ends in .PIF.
+== pixel | pixel
+One dot. The original screen had 307,200 of them.
+== plain text | plain text
+Letters and nothing else. No fonts, no pictures, no hidden formatting.
+== wildcard | wildcard
+A * stands for any run of characters and a ? stands for one. *.TXT means every text file.

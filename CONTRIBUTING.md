@@ -41,7 +41,7 @@ This is a port, so "looks about right" doesn't count. Each of these has its own 
 | What | Where the answer comes from | How you prove it |
 |---|---|---|
 | Behavior | The original source | A test that drives the app and checks the state it ends in |
-| Graphics | The original resources | The bitmap, icon or cursor itself, embedded in the app |
+| Graphics | The original resources | The original in `assets/classic`, new art for it in `assets/pdl`, and both in [the manifest](assets/manifest.tsv). Only the new art goes in the app |
 | Pixels | A capture of the original running at 640 × 480 | A frame in `tests/vga` that matches with zero different pixels |
 
 When the Mac can't do what the original did, pick something sensible and say so in a comment and in the pull request. Print Manager is an example. It reads the Mac's queues because there is no Win16 spooler.

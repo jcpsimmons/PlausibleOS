@@ -45,7 +45,7 @@ pub(in crate::control) struct Patterns {
 impl Default for Patterns {
     fn default() -> Self {
         // GridInit populates the sorted list from [Patterns].
-        let mut items: Vec<_> = include_str!("../../../assets/control/PATTERNS.INI")
+        let mut items: Vec<_> = crate::assets::text("control/PATTERNS.INI")
             .lines()
             .filter_map(|line| line.split_once('='))
             .map(|(name, value)| (name.to_owned(), read_pattern(value)))

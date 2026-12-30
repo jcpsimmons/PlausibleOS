@@ -666,7 +666,7 @@ GDI drawing and printing. Size L, hard. Original source not needed.
 
 Text uses bitmap strikes exported at fixed sizes. Ask Write for 37 point Arial and you get the nearest strike, stretched. A rasterizer that lands on the same pixels as the original at the sizes we have would let us drop the stretching.
 
-Start in [src/gdi/text.rs](../src/gdi/text.rs), [src/write/render.rs](../src/write/render.rs), [assets/fonts/README.md](../assets/fonts/README.md). The original is `WIN31/CORE/GDI/TRUETYPE`.
+Start in [src/gdi/text.rs](../src/gdi/text.rs), [src/write/render.rs](../src/write/render.rs), [assets/classic/tooling/FONTS.md](../assets/classic/tooling/FONTS.md). The original is `WIN31/CORE/GDI/TRUETYPE`.
 
 Done when every existing strike test still passes and sizes with no strike stop being scaled.
 

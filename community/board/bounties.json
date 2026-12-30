@@ -981,7 +981,7 @@
    "start": [
     "src/gdi/text.rs",
     "src/write/render.rs",
-    "assets/fonts/README.md"
+    "assets/classic/tooling/FONTS.md"
    ],
    "done": "every existing strike test still passes and sizes with no strike stop being scaled.",
    "original": [
