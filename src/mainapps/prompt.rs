@@ -7,7 +7,6 @@ use super::*;
 use crate::kernel::read_file;
 use crate::platform::fs;
 use std::{collections::VecDeque, path::PathBuf};
-use time::OffsetDateTime;
 
 // WIN386R/VMDOSAPP/FONTS/EGA12.FNT. The 8x12 strike's glyphs are
 // packed as twelve one-byte big-endian rows per OEM code, indexed by code.
@@ -16,7 +15,10 @@ const LINE_LIMIT: usize = 2048;
 const BYTE_LIMIT: usize = 256 * 1024;
 const INPUT_LIMIT: usize = 255;
 const COMMANDS: &str = "CD     CLS    DATE   DIR    ECHO   EXIT   HELP   TIME   TYPE   VER";
+#[cfg(target_os = "macos")]
 const VERSION: &str = "PlausibleOS 3.1  Native ARM64 command interpreter";
+#[cfg(not(target_os = "macos"))]
+const VERSION: &str = "PlausibleOS 3.1  Command interpreter";
 const INTRO: &str = "Type HELP for commands. DOS programs are not executed.";
 
 pub struct Prompt {
@@ -353,7 +355,7 @@ impl Prompt {
                 }
             }
             "time" | "date" => {
-                let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+                let now = crate::platform::now();
                 self.line(if cmd.eq_ignore_ascii_case("date") {
                     format!(
                         "{:?} {:02}/{:02}/{}",

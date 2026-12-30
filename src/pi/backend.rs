@@ -217,6 +217,7 @@ fn request(
         body: data,
         seconds,
         limit: MAX_REPLY,
+        redirect: false,
     };
     Ok(crate::web::Fetch::start(call, move |result| {
         use crate::web::Failure;
@@ -224,9 +225,10 @@ fn request(
             Ok(page) => decode(page.status.to_string().as_bytes(), &page.data),
             Err(Failure::TimedOut) => Err("Provider timed out.".into()),
             Err(Failure::TooLarge) => Err("Provider reply too large.".into()),
-            Err(Failure::Blocked) => {
-                Err("Cannot connect. The server must allow browser requests (CORS).".into())
-            }
+            Err(Failure::Blocked) => Err(
+                "Cannot connect. The server must allow browser requests (CORS) and not redirect."
+                    .into(),
+            ),
         })
     }))
 }

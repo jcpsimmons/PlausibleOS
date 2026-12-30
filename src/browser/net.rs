@@ -143,6 +143,7 @@ pub(super) fn start(
         body: None,
         seconds: 12,
         limit: LIMIT,
+        redirect: true,
     };
     Ok(Fetch::start(call, move |result| {
         done(match result {

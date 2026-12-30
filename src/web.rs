@@ -44,7 +44,7 @@ unsafe extern "C" {
     fn browse(url: *const u8, len: usize);
     fn pick(extensions: *const u8, len: usize);
     fn store(path: *const u8, len: usize, data: *const u8, size: usize) -> i32;
-    fn forget(path: *const u8, len: usize);
+    fn forget(path: *const u8, len: usize) -> i32;
     fn download(name: *const u8, len: usize, data: *const u8, size: usize);
     fn fetch(id: u32, call: *const u8, len: usize);
     fn sound_open(id: u32, wave: *const u8, len: usize);
@@ -89,6 +89,8 @@ pub(crate) struct Call {
     pub body: Option<String>,
     pub seconds: u32,
     pub limit: usize,
+    /// Follow redirects. A request with a body or key must not.
+    pub redirect: bool,
 }
 pub(crate) struct Page {
     pub status: u16,
@@ -116,6 +118,7 @@ impl Fetch {
             "body": call.body,
             "seconds": call.seconds,
             "limit": call.limit,
+            "redirect": if call.redirect { "follow" } else { "error" },
         })
         .to_string();
         // SAFETY: the text outlives the call, and the page copies it.
@@ -189,6 +192,26 @@ fn kept(path: &Path) -> bool {
     !path.starts_with(fs::UPLOADS) && !path.starts_with(fs::DOWNLOADS)
 }
 
+/// Each code is a save that did not happen. The document stays unsaved.
+fn stored(code: i32) -> io::Result<()> {
+    let (kind, text) = match code {
+        0 => return Ok(()),
+        1 => (
+            io::ErrorKind::StorageFull,
+            "Browser storage is full. Save to Z: to download the file.",
+        ),
+        2 => (
+            io::ErrorKind::PermissionDenied,
+            "This browser blocks site storage.\nSave to Z: to download the file.",
+        ),
+        _ => (
+            io::ErrorKind::ResourceBusy,
+            "Another tab changed this file.\nUse Save As to keep both.",
+        ),
+    };
+    Err(io::Error::new(kind, text))
+}
+
 /// Saved files go to localStorage. Uploads last until the tab closes. A file that lands in
 /// Downloads becomes a real browser download.
 fn changed(change: Change) -> io::Result<()> {
@@ -196,13 +219,19 @@ fn changed(change: Change) -> io::Result<()> {
         Change::Write(path, data) if kept(path) => {
             let name = path.to_string_lossy();
             // SAFETY: both ranges are live, and the page copies them.
-            let code = unsafe { store(name.as_ptr(), name.len(), data.as_ptr(), data.len()) };
-            if code != 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::StorageFull,
-                    "Browser storage is full. Save to Z: to download the file.",
-                ));
-            }
+            stored(unsafe { store(name.as_ptr(), name.len(), data.as_ptr(), data.len()) })?;
+        }
+        // A trailing slash marks a folder, so an empty one is kept too.
+        Change::Folder(path) if kept(path) => {
+            let name = format!("{}/", path.display());
+            // SAFETY: as above. An empty range is never read.
+            stored(unsafe { store(name.as_ptr(), name.len(), name.as_ptr(), 0) })?;
+        }
+        Change::Write(path, _) if path.starts_with(fs::UPLOADS) => {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Uploads close with this tab. Save to A: or Z: instead.",
+            ));
         }
         Change::Write(path, data) if path.starts_with(fs::DOWNLOADS) => {
             send_download(
@@ -213,7 +242,7 @@ fn changed(change: Change) -> io::Result<()> {
         Change::Remove(path) if kept(path) => {
             let name = path.to_string_lossy();
             // SAFETY: as above.
-            unsafe { forget(name.as_ptr(), name.len()) };
+            stored(unsafe { forget(name.as_ptr(), name.len()) })?;
         }
         _ => {}
     }
@@ -239,7 +268,7 @@ fn upload(name: &str, data: Vec<u8>) -> Option<PathBuf> {
         .collect();
     let name = name.trim_start_matches('.');
     let path = Path::new(fs::UPLOADS).join(if name.is_empty() { "upload" } else { name });
-    fs::write(&path, data).ok()?;
+    fs::restore(&path, data).ok()?;
     Some(path)
 }
 
@@ -381,14 +410,28 @@ pub extern "C" fn pos_buffer(len: usize) -> *mut u8 {
     })
 }
 
-/// Return one saved file to the disk before `pos_boot`.
+/// Put one saved file or folder on the disk, at boot or when another tab
+/// saves it. A document that is open here then counts as changed.
 #[unsafe(no_mangle)]
 pub extern "C" fn pos_restore(name: usize) {
     let mut bytes = take_staging();
     let data = bytes.split_off(name.min(bytes.len()));
-    let path = PathBuf::from(String::from_utf8_lossy(&bytes).into_owned());
-    if kept(&path) {
-        let _ = fs::restore(&path, data);
+    let name = String::from_utf8_lossy(&bytes).into_owned();
+    let path = Path::new(&name);
+    if kept(path) {
+        let _ = if name.ends_with('/') {
+            fs::restore_folder(path)
+        } else {
+            fs::restore(path, data)
+        };
+    }
+}
+/// Another tab removed a file.
+#[unsafe(no_mangle)]
+pub extern "C" fn pos_forget() {
+    let name = take_text();
+    if kept(Path::new(&name)) {
+        fs::forget(Path::new(&name));
     }
 }
 

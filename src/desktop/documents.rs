@@ -217,7 +217,10 @@ impl Desktop {
         self.ask_file(HostAction::Open(ext));
     }
     pub(super) fn save(&mut self, id: Handle, save_as: bool, next: Continuation) {
-        if !save_as && let Some(p) = self.win(id).app.path().map(Path::to_path_buf) {
+        if !save_as
+            && let Some(p) = self.win(id).app.path().map(Path::to_path_buf)
+            && !crate::platform::session_only(&p)
+        {
             // A second window or another Mac app may have saved the
             // same name while we were editing. Require explicit Save As.
             if let Some(old) = &self.win(id).revision

@@ -43,23 +43,50 @@ function paste() {
 }
 
 // localStorage holds text. One character per byte keeps binary files exact.
+// `known` is each value as this tab last saw it. A different stored value
+// means another tab saved the file, and this one must not replace it.
+const known = new Map();
+const FULL = 1, BLOCKED = 2, CHANGED = 3;
+function change(key, value) {
+  try {
+    if (localStorage.getItem(key) !== (known.get(key) ?? null)) return CHANGED;
+  } catch { return BLOCKED; }
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { return FULL; }
+  if (value === null) known.delete(key);
+  else known.set(key, value);
+  return 0;
+}
 function store(path, length, data, size) {
   let value = "";
   const source = bytes(data, size);
   for (let i = 0; i < size; i += 8192)
     value += String.fromCharCode(...source.subarray(i, i + 8192));
-  let disk;
-  try { disk = localStorage; } catch { return 0; } // blocked: this tab only
-  if (!disk) return 0;
-  try { disk.setItem(STORE + text(path, length), value); return 0; } catch { return 1; }
+  return change(STORE + text(path, length), value);
+}
+function load(key, value) {
+  const name = key.slice(STORE.length);
+  if (value === null) {
+    known.delete(key);
+    stage(name);
+    pos.pos_forget();
+  } else {
+    known.set(key, value);
+    pos.pos_restore(stage(name, Uint8Array.from(value, (c) => c.charCodeAt(0))));
+  }
 }
 function restore() {
-  let disk;
-  try { disk = localStorage; } catch { return; }
-  for (const key of Object.keys(disk ?? {}).filter((k) => k.startsWith(STORE))) {
-    const data = Uint8Array.from(disk.getItem(key), (c) => c.charCodeAt(0));
-    pos.pos_restore(stage(key.slice(STORE.length), data));
-  }
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(STORE)) load(key, localStorage.getItem(key));
+  } catch { /* blocked: a save will say so */ }
+}
+/** Another tab saved or removed something. A null key is a full clear. */
+function follow(event) {
+  if (event.key === null) for (const key of [...known.keys()]) load(key, null);
+  else if (event.key.startsWith(STORE)) load(event.key, event.newValue);
 }
 
 function download(name, length, data, size) {
@@ -96,7 +123,7 @@ async function request(id, call) {
     const reply = await fetch(call.url, {
       method: call.body == null ? "GET" : "POST",
       headers: call.headers, body: call.body ?? undefined,
-      credentials: "omit", referrerPolicy: "no-referrer", signal: abort.signal,
+      redirect: call.redirect, credentials: "omit", referrerPolicy: "no-referrer", signal: abort.signal,
     });
     const parts = [];
     let size = 0;
@@ -148,7 +175,7 @@ const imports = {
   paste,
   browse: (at, length) => { window.open(text(at, length), "_blank", "noopener,noreferrer"); },
   pick, store, download,
-  forget: (at, length) => { try { localStorage.removeItem(STORE + text(at, length)); } catch {} },
+  forget: (at, length) => change(STORE + text(at, length), null),
   fetch: (id, at, length) => { request(id, JSON.parse(text(at, length))); },
   abort: (id) => { const r = requests.get(id); requests.delete(id); r?.abort(); },
   sound_open: (id, at, length) => {
@@ -304,7 +331,10 @@ async function boot() {
     WebAssembly.instantiate(await (await fetch("plausibleos.wasm")).arrayBuffer(), { pos: imports }));
   pos = (await load).instance.exports;
   const reference = options.has("reference");
-  if (!reference) restore();
+  if (!reference) {
+    restore();
+    window.addEventListener("storage", guard(follow));
+  }
   pos.pos_boot(...measure(), reference ? 1 : 0, options.get("size") === "fill" ? 1 : 0);
   listen();
   note.textContent = "";

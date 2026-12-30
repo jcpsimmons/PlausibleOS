@@ -172,6 +172,17 @@ pub fn settings() -> Option<PathBuf> {
     Some(fs::SETTINGS.into())
 }
 
+/// A document opened from here has no lasting home, so Save asks for one.
+pub fn session_only(path: &std::path::Path) -> bool {
+    #[cfg(target_family = "wasm")]
+    return path.starts_with(fs::UPLOADS);
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 /// Local wall-clock time.
 #[cfg(not(target_family = "wasm"))]
 pub fn now() -> OffsetDateTime {

@@ -26,7 +26,8 @@ const temp = mkdtempSync(join(tmpdir(), "plausible-web-"));
 const native = join(temp, "native.png");
 execFileSync("cargo", ["run", "--quiet", "--locked", "--", "--snapshot", "dark-desktop", native], { cwd: root, stdio: "inherit" });
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png" };
+let stolen = 0; // requests that followed a redirect to another origin
 let provider; // what Pi's fake server last received
 const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
@@ -38,6 +39,15 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Hello from fetch." } }] }));
     });
     return;
+  }
+  if (path.startsWith("/moved/")) {
+    const other = `http://127.0.0.1:${server.address().port}/stolen`;
+    return res.writeHead(307, { location: other, "access-control-allow-origin": "*" }).end();
+  }
+  if (path === "/stolen") {
+    stolen++;
+    res.writeHead(200, { "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
+    return res.end(JSON.stringify({ choices: [{ message: { content: "From elsewhere" } }] }));
   }
   const file = path === "/native.png" ? native
     : path === "/stock.png" ? join(root, "tests/vga/stockvga_clean.png")
@@ -128,6 +138,8 @@ const hash = () => evaluate(`(async () => {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", d))).join();
 })()`);
 const ALT = 1, CTRL = 2;
+const PROGRAMS = ["write", "pbrush", "calc", "winfile", "winhelp", "control", "printman", "clipbrd", "setup", "pifedit",
+  "calendar", "cardfile", "clock", "charmap", "terminal", "recorder", "packager", "soundrec", "mplayer"];
 const press = async (key, code = "", modifiers = 0) => {
   const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9 }[key] ?? key.toUpperCase().charCodeAt(0);
   const event = { key, code, modifiers, windowsVirtualKeyCode };
@@ -140,6 +152,19 @@ const run = async (command) => {
   await press("f", "KeyF", ALT); await press("r", "KeyR"); await frame();
   await type(command); await press("Enter"); await frame();
 };
+const saveAs = async (drive, name) => {
+  await press("f", "KeyF", ALT); await press("a", "KeyA"); await frame();
+  await type(drive); await press("\\", "Backslash");
+  for (const [i, part] of name.split("/").entries()) { if (i) await press("\\", "Backslash"); await type(part); }
+  await press("Enter"); await frame();
+};
+const saved = (path) => evaluate(`localStorage[${JSON.stringify(`PlausibleOS:${path}`)}]`);
+const drop = async (name, content) => {
+  await evaluate(`(() => { const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(content)}], ${JSON.stringify(name)}));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
+  await sleep(300);
+};
+const warns = () => evaluate(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
 const check = async (name, test) => { await test(); assert.deepEqual(problems, [], name); console.log(`ok  ${name}`); };
 
 try {
@@ -235,6 +260,103 @@ try {
     await press("Enter"); await frame();
     assert.equal(await evaluate(warns), true);
   });
+  await check("blocked storage is a failed save, not a silent one", async () => {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source:
+      `Object.defineProperty(window, "localStorage", { get() { throw new DOMException("", "SecurityError"); } });` });
+    await open();
+    assert.equal(await compare("/native.png", 1, 0, 0), 0);
+    await run("notepad");
+    await type("x");
+    await saveAs("A:", "blocked.txt");
+    await shot("blocked");
+    await press("Enter"); await frame();
+    assert.equal(await warns(), true);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  });
+  await check("Save on an uploaded file asks where to keep it", async () => {
+    await open();
+    await drop("upload.txt", "from disk");
+    await type("edited ");
+    await press("f", "KeyF", ALT); await press("s", "KeyS"); await frame();
+    await shot("upload-save");
+    assert.equal(await warns(), true);
+    await type("A:"); await press("\\", "Backslash"); await type("upload.txt"); await press("Enter"); await frame();
+    assert.equal(await saved("/Documents/upload.txt"), "edited from disk");
+    assert.equal(await warns(), false);
+  });
+  await check("a save from another tab is never overwritten", async () => {
+    await open();
+    await run("notepad");
+    await type("first");
+    await saveAs("A:", "shared.txt");
+    const host = new URL(endpoint).host;
+    const tab = await (await fetch(`http://${host}/json/new?${encodeURIComponent(`${origin}/`)}`, { method: "PUT" })).json();
+    const other = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((ok) => (other.onopen = ok));
+    const there = (expression) => new Promise((ok) => {
+      other.onmessage = ({ data }) => ok(JSON.parse(data).result?.result?.value);
+      other.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+    });
+    for (let i = 0; i < 100 && (await there("document.documentElement?.dataset.ready")) !== "1"; i++) await sleep(100);
+    await there(`localStorage["PlausibleOS:/Documents/shared.txt"] = "other tab"`);
+    await sleep(300);
+    await type("mine");
+    await press("f", "KeyF", ALT); await press("s", "KeyS"); await frame();
+    await shot("two-tabs");
+    assert.equal(await saved("/Documents/shared.txt"), "other tab");
+    await press("Enter"); await frame();
+    assert.equal(await warns(), true);
+    other.close();
+    await fetch(`http://${host}/json/close/${tab.id}`);
+    // The same change before its event arrives: this page never hears of it.
+    await open();
+    await run("notepad");
+    await type("mine");
+    await evaluate(`localStorage["PlausibleOS:/Documents/race.txt"] = "theirs"`);
+    await saveAs("A:", "race.txt");
+    await shot("race");
+    assert.equal(await saved("/Documents/race.txt"), "theirs");
+    await press("Enter"); await frame();
+    assert.equal(await warns(), true);
+  });
+  await check("an empty folder survives a reload", async () => {
+    await open();
+    await run("winfile"); await sleep(300);
+    await press("f", "KeyF", ALT); await press("e", "KeyE"); await frame();
+    await type("Empty"); await press("Enter"); await frame();
+    await shot("mkdir");
+    await press("y", "KeyY", ALT); await sleep(300);
+    const key = await evaluate(`Object.keys(localStorage).find((k) => k.endsWith("/Empty/"))`);
+    assert.ok(key, "a folder marker is stored");
+    await open();
+    await run("notepad");
+    await type("inside");
+    const folder = key.slice("PlausibleOS:".length);
+    const [drive, rest] = folder.startsWith("/Documents/") ? ["A:", folder.slice(11)] : ["C:", folder.slice(1)];
+    await saveAs(drive, `${rest}in.txt`);
+    assert.equal(await saved(`${folder}in.txt`), "inside");
+  });
+  await check("DATE and TIME work in the DOS prompt", async () => {
+    await open();
+    await run("command");
+    for (const command of ["date", "time"]) {
+      const before = await hash();
+      await type(command); await press("Enter"); await sleep(300);
+      assert.notEqual(await hash(), before);
+    }
+    await shot("prompt");
+  });
+  await check("every program opens and keeps running", async () => {
+    for (const name of PROGRAMS) {
+      await open();
+      const before = await hash();
+      await run(name); await sleep(250);
+      assert.notEqual(await hash(), before, name);
+      assert.equal(await evaluate(`document.getElementById("note").textContent`), "", name);
+      assert.deepEqual(problems, [], name);
+      await shot(`run-${name}`);
+    }
+  });
   await check("a WAV file plays through the browser", async () => {
     await open();
     await evaluate(`(() => { window.plays = [];
@@ -250,7 +372,8 @@ try {
       window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
     await sleep(400);
     await shot("wav");
-    await press(" ", "Space"); await sleep(500);
+    await press(" ", "Space");
+    await until("plays.length > 0", "playback to start");
     await shot("wav-playing");
     assert.deepEqual(await evaluate("plays"), [1]);
   });
@@ -277,6 +400,17 @@ try {
     const stored = await evaluate("JSON.stringify(localStorage)");
     assert.ok(stored.includes("Pi.json") || stored.includes("/v1"), "the provider itself is kept");
     assert.ok(!stored.includes("sk-test-only"));
+  });
+  await check("Pi refuses a provider that redirects the conversation", async () => {
+    await open("?reference");
+    await evaluate(`localStorage["PlausibleOS:/WINDOWS/Pi.json"] = JSON.stringify({ active: 0,
+      providers: [{ name: "Moved", url: "${origin}/moved/v1", model: "m" }], account: null })`);
+    await open();
+    await run("pi");
+    await type("secret"); await press("Enter"); await sleep(700);
+    await shot("pi-redirect");
+    assert.equal(stolen, 0);
+    problems.length = 0; // Chromium logs the refused redirect itself.
   });
   await check("Janus Navigator shows its saved page when a site refuses", async () => {
     await open();

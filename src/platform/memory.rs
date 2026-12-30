@@ -3,9 +3,9 @@
 //! /Documents and Z: is /Downloads.
 //!
 //! The host hears about a change before the disk accepts it, so a full
-//! browser store becomes an ordinary save error. `web` keeps SETTINGS and
-//! DOCUMENTS in localStorage and hands a file saved in DOWNLOADS to the
-//! browser's download list. Everything else lasts until the tab closes.
+//! browser store becomes an ordinary save error. `web` keeps files and folders
+//! in localStorage, hands a file saved in DOWNLOADS to the browser's download
+//! list, and refuses saves to UPLOADS, which lasts until the tab closes.
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -25,6 +25,7 @@ pub const UPLOADS: &str = "/Uploads";
 pub enum Change<'a> {
     Write(&'a Path, &'a [u8]),
     Remove(&'a Path),
+    Folder(&'a Path),
 }
 type Host = Box<dyn FnMut(Change) -> io::Result<()>>;
 
@@ -115,6 +116,19 @@ impl Disk {
             None => Err(missing()),
         }
     }
+    /// Create missing folders without reporting them.
+    fn folders(&mut self, path: &Path) -> io::Result<()> {
+        let path = clean(path)?;
+        let mut missing: Vec<_> = path
+            .ancestors()
+            .take_while(|p| !self.nodes.contains_key(*p))
+            .collect();
+        while let Some(dir) = missing.pop() {
+            let dir = self.slot(dir)?;
+            self.insert(dir, None);
+        }
+        Ok(())
+    }
     fn tell(&mut self, change: Change) -> io::Result<()> {
         self.host.as_mut().map_or(Ok(()), |host| host(change))
     }
@@ -191,7 +205,6 @@ impl Metadata {
 pub trait MetadataExt {
     fn dev(&self) -> u64;
     fn ino(&self) -> u64;
-    fn nlink(&self) -> u64;
     fn mtime(&self) -> i64;
     fn mtime_nsec(&self) -> i64;
     fn ctime(&self) -> i64;
@@ -203,9 +216,6 @@ impl MetadataExt for Metadata {
     }
     fn ino(&self) -> u64 {
         self.id
-    }
-    fn nlink(&self) -> u64 {
-        1
     }
     fn mtime(&self) -> i64 {
         self.modified.div_euclid(1_000_000_000) as i64
@@ -292,16 +302,32 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
         Ok(())
     })
 }
-/// Put back a file from the browser store without reporting it as a change.
+/// Put back a file from the browser store, or accept one from the page or
+/// another tab, without reporting it as a change. An open document can tell.
 pub fn restore(path: &Path, data: Vec<u8>) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        create_dir_all(parent)?;
-    }
     with(|disk| {
+        disk.folders(path.parent().unwrap_or(path))?;
         let path = disk.slot(path)?;
+        if disk.nodes.get(&path).is_some_and(|n| n.data.is_none()) {
+            return Err(taken());
+        }
         disk.insert(path, Some(Rc::new(data)));
         Ok(())
     })
+}
+pub fn restore_folder(path: &Path) -> io::Result<()> {
+    with(|disk| disk.folders(path))
+}
+/// Another tab removed this file.
+pub fn forget(path: &Path) {
+    with(|disk| {
+        if disk.nodes.get(path).is_some_and(|n| n.data.is_some()) {
+            disk.nodes.remove(path);
+        }
+    });
+}
+pub fn links(_: &File) -> io::Result<u64> {
+    Ok(1)
 }
 pub fn create_marker(path: &Path) -> bool {
     symlink_metadata(path).is_err() && write(path, []).is_ok()
@@ -312,6 +338,7 @@ pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
         if disk.nodes.contains_key(&path) {
             return Err(taken());
         }
+        disk.tell(Change::Folder(&path))?;
         disk.insert(path, None);
         Ok(())
     })
@@ -350,7 +377,10 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
             return Err(error(ErrorKind::IsADirectory, "Select a file."));
         };
         disk.tell(Change::Write(&to, &data))?;
-        disk.tell(Change::Remove(&from))?;
+        if let Err(error) = disk.tell(Change::Remove(&from)) {
+            let _ = disk.tell(Change::Remove(&to));
+            return Err(error);
+        }
         disk.nodes.remove(&from);
         disk.nodes.insert(to, node);
         Ok(())
@@ -425,6 +455,32 @@ mod tests {
         assert!(create_dir(path).is_err());
         assert!(write("/Documents", "x").is_err());
         assert!(!create_marker(path));
+    }
+
+    #[test]
+    fn folders_are_reported_and_restored_files_are_not() {
+        thread_local!(static SEEN: RefCell<Vec<PathBuf>> = RefCell::default());
+        attach(|change| {
+            let (Change::Folder(p) | Change::Write(p, _) | Change::Remove(p)) = change;
+            SEEN.with_borrow_mut(|seen| seen.push(p.into()));
+            Ok(())
+        });
+        create_dir_all("/Documents/a/b").unwrap();
+        assert_eq!(
+            SEEN.take(),
+            ["/Documents/a", "/Documents/a/b"].map(PathBuf::from)
+        );
+        restore_folder(Path::new("/new/empty")).unwrap();
+        let path = Path::new("/new/deep/file.txt");
+        restore(path, b"one".to_vec()).unwrap();
+        let opened = symlink_metadata(path).unwrap();
+        restore(path, b"two".to_vec()).unwrap();
+        assert_ne!(opened.ctime(), symlink_metadata(path).unwrap().ctime());
+        assert!(restore(Path::new("/new/deep"), vec![]).is_err());
+        assert!(is_dir(Path::new("/new/empty")));
+        forget(path);
+        assert!(symlink_metadata(path).is_err());
+        assert!(SEEN.take().is_empty());
     }
 
     #[test]

@@ -15,11 +15,15 @@ pub(crate) struct Directory {
 impl Directory {
     pub fn open(path: &Path) -> io::Result<Self> {
         let opened = fs::symlink_metadata(path)?;
-        if !opened.is_dir() {
-            return Err(io::Error::new(
-                ErrorKind::NotADirectory,
-                "Select a directory, not a link.",
-            ));
+        // A junction or link anywhere in the path could lead elsewhere. The
+        // POSIX hosts refuse those with O_NOFOLLOW on every component.
+        for dir in path.ancestors() {
+            if !fs::symlink_metadata(dir)?.is_dir() {
+                return Err(io::Error::new(
+                    ErrorKind::NotADirectory,
+                    "Select a directory, not a link.",
+                ));
+            }
         }
         Ok(Self {
             path: path.to_owned(),

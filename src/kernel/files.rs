@@ -230,8 +230,7 @@ fn install_new(source: &Path, path: &Path) -> io::Result<()> {
 
 #[cfg(not(any(target_os = "macos", target_family = "wasm")))]
 fn install_new(source: &Path, path: &Path) -> io::Result<()> {
-    fs::hard_link(source, path)?;
-    fs::remove_file(source)
+    fs::rename_new(source, path)
 }
 
 /// Complete a save in the same directory. This native extension replaces
@@ -412,6 +411,22 @@ mod tests {
         drop(pending);
         assert_eq!(dir.count(), 1);
         assert_eq!(fs::read(occupied).unwrap(), b"occupied");
+    }
+
+    // Run this with TMPDIR on a FAT volume to cover disks without hard links.
+    #[test]
+    fn a_new_file_is_installed_once_and_never_replaced() {
+        let dir = Scratch::new();
+        let (source, path) = (dir.join("staged"), dir.join("new.txt"));
+        create_file(&path, b"first").unwrap();
+        assert!(create_file(&path, b"second").is_err());
+        fs::write(&source, b"second").unwrap();
+        assert!(install_new(&source, &path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert!(source.exists());
+        install_new(&source, &dir.join("other.txt")).unwrap();
+        assert!(!source.exists());
+        assert_eq!(dir.count(), 2);
     }
 
     #[test]

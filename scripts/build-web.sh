@@ -20,7 +20,7 @@ if command -v wasm-opt >/dev/null 2>&1; then
   wasm-opt -Os --enable-bulk-memory --enable-nontrapping-float-to-int \
     --enable-sign-ext --enable-mutable-globals "$out/plausibleos.wasm" -o "$out/plausibleos.wasm"
 fi
-cp web/index.html web/pos.js "$out/"
+cp web/index.html web/pos.css web/pos.js "$out/"
 size() { wc -c | tr -d ' '; }
 wasm="$out/plausibleos.wasm"
 echo "Built $out"
