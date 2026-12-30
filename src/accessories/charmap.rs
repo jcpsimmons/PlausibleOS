@@ -2,6 +2,7 @@
 //! Raw character codes stay byte-oriented for the Win16 grid. A Symbol or Wingdings code
 //! crossing into the macOS clipboard becomes its Unicode equivalent.
 use super::line::Selection;
+use crate::assets::Asset;
 use crate::{api::*, gdi::*};
 
 /// The grid has one position per byte 32..=255. Windows-1252's five
@@ -175,11 +176,11 @@ pub(super) fn draw_family(c: &mut Canvas, r: Rect, name: &str, font: Font, selec
         font,
         Font::Symbol | Font::Wingdings | Font::Arial | Font::CourierNew | Font::Times
     ) {
-        const FONT_LOGO: &[u8] = include_bytes!("fonts/font.bmp");
+        static LOGO: Asset<&'static [u8]> = Asset::new(|p| p.bytes("write/FONT.BMP"));
         for row in 0..12 {
             let start = 118 + (23 - row - 12 * usize::from(selected)) * 20;
             for col in 0..20 {
-                let byte = FONT_LOGO[start + col / 2];
+                let byte = LOGO[start + col / 2];
                 let nibble = if col % 2 == 0 { byte >> 4 } else { byte & 15 };
                 let color = match nibble {
                     0 => BLACK,
@@ -417,9 +418,9 @@ impl App for Charmap {
             GRAY,
         );
         // 4PLANE/RC_HIGH/COMBO.BMP, 7 x 9 bottom-up 1bpp.
-        let bits = include_bytes!("fonts/combo.bmp");
+        static COMBO: Asset<&'static [u8]> = Asset::new(|p| p.bytes("control/COMBO.BMP"));
         for row in 0..9 {
-            let mask = bits[62 + (8 - row) * 4];
+            let mask = COMBO[62 + (8 - row) * 4];
             for col in 0..7 {
                 if mask & (0x80 >> col) == 0 {
                     c.pixel(

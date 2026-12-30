@@ -1,0 +1,17 @@
+[package]
+name = "pdlnet"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The PDL Net bulletin board for PlausibleOS Terminal"
+
+[dependencies]
+argon2 = { version = "0.5", features = ["std"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+time = { version = "0.3", features = ["formatting", "macros"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+plausibleos = { path = ".." }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

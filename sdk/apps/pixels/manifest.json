@@ -1,0 +1,11 @@
+{
+  "abi": 1,
+  "id": "org.pdl.pixels",
+  "name": "Pixels",
+  "version": "1.0.0",
+  "author": "Dr. Josh C. Simmons",
+  "description": "Draw a 16 by 16 picture in the VGA palette.",
+  "window": { "width": 336, "height": 216, "min_width": 336, "min_height": 216 },
+  "capabilities": ["files", "clipboard"],
+  "extensions": ["pix"]
+}

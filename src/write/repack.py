@@ -1,6 +1,6 @@
 """Rebuild Write's Win16 glyph records from a private VGA reference session.
 
-Run the offline helper in assets/fonts/tools with the /WRITE argument.
+Run the offline helper in assets/classic/tooling/tools with the /WRITE argument.
 Then run python3 src/write/repack.py /path/to/GLYPHS on the Mac.
 """
 from pathlib import Path
@@ -57,4 +57,4 @@ def build(source: Path) -> bytes:
 
 
 if __name__ == '__main__':
-    Path(__file__).with_name('strikes.bin').write_bytes(build(Path(sys.argv[1])))
+    (Path(__file__).parents[2] / 'assets/classic/write/strikes.bin').write_bytes(build(Path(sys.argv[1])))

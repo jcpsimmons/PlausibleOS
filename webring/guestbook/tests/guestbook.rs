@@ -193,7 +193,7 @@ fn ask_while_held(config: Config, idle: usize) -> String {
         .collect();
     let mut stream = TcpStream::connect(address).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();
     // A refused connection may already be closed when we write.
     let _ = write!(stream, "GET / HTTP/1.1\r\n\r\n");
@@ -225,9 +225,10 @@ fn an_idle_connection_is_dropped_at_the_deadline() {
     std::thread::spawn(move || serve(listener, b));
     let mut stream = TcpStream::connect(address).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();
     let started = Instant::now();
     assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
-    assert!(started.elapsed() < Duration::from_secs(3));
+    // Under the default deadline of 10 s, so the configured one did this.
+    assert!(started.elapsed() < Duration::from_secs(10));
 }

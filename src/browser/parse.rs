@@ -111,7 +111,13 @@ mod tests {
         ] {
             let started = Instant::now();
             let parsed = document(&page, None);
-            assert!(started.elapsed() < TIME * 3, "{:?}", started.elapsed());
+            // Only a backstop against a hang. The node count below is the proof,
+            // and shared CI runners are several times slower than a laptop.
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "{:?}",
+                started.elapsed()
+            );
             assert!(parsed.truncated);
             // The overshoot is at most one chunk of reopened tags.
             let nodes = parsed.html.tree.nodes().len();

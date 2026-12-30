@@ -9,13 +9,13 @@ use super::{
     dialog::{Dialog, Modal},
     help_menu,
 };
+use crate::assets::Asset;
 use crate::{
     api::*,
     gdi::*,
     icons::{Icon, decode},
     notepad::scroll::{Bar, Part},
 };
-use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Applet {
@@ -38,17 +38,12 @@ struct Descriptor {
     label: &'static str,
     name: &'static str,
     info: &'static str,
-    icon: &'static LazyLock<Icon>,
+    icon: &'static Asset<Icon>,
 }
 macro_rules! entry {
     ($id:ident,$file:literal,$name:literal,$menu:literal,$info:literal) => {{
-        static ICON: LazyLock<Icon> = LazyLock::new(|| {
-            decode(include_bytes!(concat!(
-                "../../assets/control/",
-                $file,
-                ".ICO"
-            )))
-        });
+        static ICON: Asset<Icon> =
+            Asset::new(|p| decode(p.bytes(concat!("control/", $file, ".ICO"))));
         Descriptor {
             id: Applet::$id,
             label: concat!($menu, "..."),
@@ -151,7 +146,7 @@ static APPLETS: &[Descriptor] = &[
 
 /// CPL.C GetNameExtent / LoadAndSizeApplets and ItemHeight. At VGA
 /// the longest caption is 70 pixels, and the cells are 51 pixels tall.
-static WIDTH: LazyLock<i32> = LazyLock::new(|| {
+static WIDTH: Asset<i32> = Asset::new(|_| {
     APPLETS
         .iter()
         .map(|a| Font::Normal.width(a.name))

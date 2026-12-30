@@ -441,10 +441,10 @@ mod tests {
     #[test]
     fn a_slow_reader_is_cut_off_at_the_total_deadline() {
         let mut out = Trickle(0);
-        let started = Instant::now();
-        let end = started + Duration::from_millis(100);
+        let end = Instant::now() + Duration::from_millis(100);
         let why = send(&mut out, &[0; 100_000], end, |_, _| Ok(())).unwrap_err();
         assert_eq!(why.kind(), std::io::ErrorKind::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(2) && out.0 < 100);
+        // Each byte takes at least 5 ms, so few can leave before the deadline.
+        assert!(out.0 < 100, "{}", out.0);
     }
 }

@@ -1,0 +1,13 @@
+[package]
+name = "plausible-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Write windowed apps for PlausibleOS"
+
+# One feature per capability. A module may import only what its manifest
+# requests, so enable the same names here and there.
+[features]
+files = []
+clipboard = []
+clock = []

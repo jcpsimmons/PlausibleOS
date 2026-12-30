@@ -297,7 +297,12 @@ fn parse(s: &str) -> Option<(Settings, desktop::Profile, Presets)> {
     if presets.branded() && active != DEFAULT_COLORS {
         return None;
     }
-    let wall = Wallpaper::installed(name)?;
+    // A wallpaper from another asset pack is not damage. Start without one.
+    let wall = match Wallpaper::installed(name) {
+        Some(wall) => wall,
+        None if Wallpaper::plausible(name) => Wallpaper::default(),
+        None => return None,
+    };
     let settings = Settings {
         sound,
         swap,
@@ -569,11 +574,7 @@ mod tests {
             "AIRMAIL.BMP"
         );
         let imported = temp.0.join("private-example.bmp");
-        fs::write(
-            &imported,
-            include_bytes!("../../assets/control/wallpaper/CASTLE.BMP"),
-        )
-        .unwrap();
+        fs::write(&imported, crate::assets::current().wallpapers()[7].1).unwrap();
         let mut panel = Control::default();
         panel.event(Event::Command("Desktop"), 422, 194);
         panel.import("wallpaper", &imported).unwrap();
