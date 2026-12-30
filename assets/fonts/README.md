@@ -54,6 +54,12 @@ python3 assets/fonts/strikes.py /path/to/GLYPHS
 cargo test --lib gdi
 ```
 
+## Terminal calls
+
+`oem7x13.bin` is the public domain X11 misc-fixed 7 by 13 face, in code page
+437 order. Terminal uses it during a call so that 80 columns fit the VGA
+desktop. `oem.py` packs it again from the X11 BDF files.
+
 ## Write
 
 Run the exporter a second time with the `/WRITE` argument for the document

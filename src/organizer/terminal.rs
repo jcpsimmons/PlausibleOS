@@ -91,13 +91,19 @@ impl Terminal {
             (8, 15)
         }
     }
+    /// Rows on view. A page of a call always starts at the top of the window,
+    /// so taller windows leave room below it.
+    fn lines(&self, h: i32, ch: i32) -> usize {
+        let fit = ((h - 17) / ch).max(1) as usize;
+        if self.screen.oem {
+            fit.min(HEIGHT)
+        } else {
+            fit
+        }
+    }
     fn bars(&self, r: Rect) -> [Bar; 2] {
         let (cw, ch) = self.cell(r);
-        let max_y = self
-            .screen
-            .rows
-            .len()
-            .saturating_sub(((r.h - 17) / ch).max(1) as usize);
+        let max_y = self.screen.rows.len().saturating_sub(self.lines(r.h, ch));
         let max_x = WIDTH.saturating_sub(((r.w - 17) / cw).max(1) as usize);
         [
             Bar {

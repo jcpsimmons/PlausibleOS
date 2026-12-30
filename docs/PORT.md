@@ -40,6 +40,6 @@ The [print device](../src/printing.rs) adapts the PRNTCTL.C document and page bo
 ## Platform boundaries
 
 * No guest CPU, protected-mode kernel, segmented address space, legacy executable loader or emulated hardware runs as part of the app.
-* The original command prompt name opens a limited Rust command processor. The Terminal port takes local input. Recorder confines capture and playback to its own scratch area.
+* The original command prompt name opens a limited Rust command processor. The Terminal port replaces the serial driver with a [telnet and TLS connection](PDLNET.md) that runs off the desktop thread. Remote text can paint its window and raise a rate limited message box, and nothing else. Recorder confines capture and playback to its own scratch area.
 * Desktop settings are local to PlausibleOS. Bundled wallpaper choices persist. Imported pictures remain session-local. The regular Mac desktop stays unchanged.
 * The Janus mark is the Plausible Deniability Labs mosaic in [assets/brand](../assets/brand/Janus.png). The macOS icon builder, VGA About dialog and default dark wallpaper all read this asset. The original program icons and cursors are embedded as binary resources, so a copied app bundle is self-contained.

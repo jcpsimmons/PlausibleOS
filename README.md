@@ -35,6 +35,16 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ![Janus Navigator showing the bundled homepage](docs/screenshots/Navigator.png)
 
+## PDL Net
+
+Terminal can call a bulletin board now. PDL Net is one you run yourself, with message boards, private mail, a wall and net send.
+
+| Log in | Net send |
+|:---:|:---:|
+| ![PDL Net login screen in Terminal](docs/screenshots/PdlNetLogin.png) | ![A net send message box over Terminal](docs/screenshots/PdlNetSend.png) |
+
+Start it with `cargo run --release -p pdlnet -- serve`, then open **Accessories → Terminal** and choose **Phone → Dial**. There is no public node yet. [The PDL Net guide](docs/PDLNET.md) covers other boards, running your own and what a remote board can and cannot do to your desktop.
+
 ## Try it
 
 Build on an Apple Silicon Mac with the Apple command line tools and a recent Rust toolchain. The app targets macOS 12 or newer. Development and hardware verification used an M4 Max.
@@ -85,7 +95,7 @@ Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF
 | Calculator and organizers | Standard and scientific calculation, Calendar, Cardfile, analog and digital Clock, Character Map. Legacy formats keep their Windows text and color limits. |
 | Main | File Manager browses macOS directories and supports confirmed single-file operations. Clipboard Viewer exchanges text and bitmaps. Print Manager reads CUPS queues. Setup shows device information. PIF Editor reads and writes settings. |
 | Media | Media Player and Sound Recorder use PCM WAV and native audio services. Sound Recorder requests microphone access when recording. |
-| Other accessories | Terminal supports local echo and file input. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
+| Other accessories | Terminal [calls bulletin boards](docs/PDLNET.md) over telnet and TLS, with ANSI color and code page 437. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
 | Help | Search, topic links, glossary, history and bookmarks use the bundled Help projects. No Help macros run. |
 
 This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
