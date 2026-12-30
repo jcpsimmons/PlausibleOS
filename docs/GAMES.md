@@ -1,12 +1,14 @@
 # Games
 
-The Games group holds two PlausibleOS originals. Janus Patience plays Klondike. Declassify is a mine-clearing puzzle on a censored page. Both follow the public rules of their genre, and their code and art were written for this project.
+The Games group holds three PlausibleOS originals. Janus Patience plays Klondike. Declassify is a mine-clearing puzzle on a censored page. Plausible Ski is a downhill run through the cold aisle of a data center: Dario Amodei skis, server racks and GPU dies stand in for the trees and rocks, and at 2000 m Sam Altman wakes as the Thermal Yeti and gives chase. All follow the public rules of their genre, and their code and art were written for this project.
 
-| Janus Patience | Declassify |
-|:---:|:---:|
-| ![Janus Patience in the middle of a deal](screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](screenshots/games/declassify-marked.png) |
+| Janus Patience | Declassify | Plausible Ski |
+|:---:|:---:|:---:|
+| ![Janus Patience in the middle of a deal](screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](screenshots/games/declassify-marked.png) | ![The Thermal Yeti chasing Dario down the cold aisle](screenshots/games/skifree-descent.png) |
 
-Each has its own F1 Help with the rules, scoring and keys.
+Each has its own F1 Help with the rules, scoring and keys. Plausible Ski's rules are in [logic.rs](../src/games/skifree/logic.rs): a seeded aisle, tucking that heats the chip until it throttles, gates and tokens, the yeti at 2000 m and the exit at 3000 m.
+
+The company marks on the gate flags and tokens are pixel drawings of the OpenAI and Anthropic logos, used here for the parody.
 
 ## Add a game
 
@@ -28,7 +30,7 @@ A few things the existing two rely on:
 * Set `fixed` when the app sizes its own window with `Action::ResizeClient`.
 * [Panel](../src/games/panel.rs) is a small dialog for numbers and messages inside the window.
 
-A new game appears in the Games group of a fresh profile. A saved Program Manager layout keeps its own list, so existing users add it with File, New or start it with File, Run.
+A new game appears in the Games group of a fresh profile. A layout saved by an earlier build also gains the originals it is missing when the app opens it, in the order of `Game::ALL`.
 
 ## Tests and reference frames
 

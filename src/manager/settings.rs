@@ -50,7 +50,15 @@ impl Manager {
         manager.install(Kind::Shareware);
         manager.replace_dead_games();
         // The stock group has nothing left in it once the dead pair is gone.
-        if let Some(group) = manager.games_group() {
+        manager.add_originals();
+        manager.watch_apps();
+        manager
+    }
+
+    // Every original holds a place in the Games group, including one added
+    // by a later release to a layout an earlier build saved.
+    fn add_originals(&mut self) {
+        if let Some(group) = self.games_group() {
             for game in Game::ALL {
                 let target = Target::Native(Kind::Game(game));
                 if !group.items.iter().any(|item| item.target == target) {
@@ -61,8 +69,6 @@ impl Manager {
                 }
             }
         }
-        manager.watch_apps();
-        manager
     }
 
     fn games_group(&mut self) -> Option<&mut Group> {
@@ -156,6 +162,7 @@ impl Manager {
             None => Self::native(),
         };
         m.replace_dead_games();
+        m.add_originals();
         // Opening an old layout alone must not write a migrated profile.
         // With Save Settings off the saved group records pass through as is.
         let initial = if m.save_settings {
@@ -555,7 +562,14 @@ mod tests {
         drop(upgraded);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         std::fs::remove_file(path).unwrap();
-        for name in ["PATIENCE", "Janus Patience", "declass.exe", "Declassify"] {
+        for name in [
+            "PATIENCE",
+            "Janus Patience",
+            "declass.exe",
+            "Declassify",
+            "SKI.EXE",
+            "Plausible Ski",
+        ] {
             assert!(matches!(
                 run::command(name, false),
                 Some(Action::Launch(Kind::Game(_)))

@@ -10,6 +10,7 @@ use plausibleos::{
         Game,
         declassify::logic::{Board, Size, State},
         patience::logic::{Deal, Pile, Scoring},
+        skifree::logic::{Keys, Run, State as SkiState, YETI_AT},
     },
     gdi::{Canvas, Rect},
 };
@@ -400,7 +401,7 @@ fn declassify_pointer_leak_and_sizes() {
 
 #[test]
 fn f1_opens_each_game_help_book_and_about_names_it() {
-    for (right, game) in [(0, Game::Patience), (1, Game::Declassify)] {
+    for (right, game) in [(0, Game::Patience), (1, Game::Declassify), (2, Game::Ski)] {
         let mut d = launch(right);
         menu(&mut d, 'h', 'a');
         assert!(d.render().pixels.len() == 640 * 480);
@@ -416,4 +417,110 @@ fn f1_opens_each_game_help_book_and_about_names_it() {
         key(&mut d, Key::Enter);
         assert_ne!(d.render().pixels, contents);
     }
+}
+
+// Hold and release keys on the desktop to match the keys the shadow run sees.
+fn sync_keys(d: &mut Desktop, was: Keys, now: Keys) {
+    let pairs = [
+        (Key::Left, was.left, now.left),
+        (Key::Right, was.right, now.right),
+        (Key::Down, was.tuck, now.tuck),
+        (Key::Up, was.brake, now.brake),
+    ];
+    for (key, old, down) in pairs {
+        if !old && down {
+            d.event(Input::Key(key, Mods::default()));
+        } else if old && !down {
+            d.event(Input::KeyUp(key, Mods::default()));
+        }
+    }
+}
+
+// The corridor of the nearest row still ahead of the skier.
+fn target_lane(run: &Run) -> f32 {
+    run.ents
+        .iter()
+        .filter(|e| e.y + e.h() > run.y - 6.0 && !e.taken)
+        .min_by(|a, b| a.y.partial_cmp(&b.y).unwrap())
+        .map_or(run.x, |e| e.lane)
+}
+
+// Tuck in bursts: off the throttle at 85 on the gauge, back on below 30.
+fn autopilot(run: &Run, tucking: &mut bool) -> Keys {
+    if run.heat < 30.0 {
+        *tucking = true;
+    }
+    if run.heat > 85.0 || run.throttled() {
+        *tucking = false;
+    }
+    let lane = target_lane(run);
+    Keys {
+        left: lane < run.x - 3.0,
+        right: lane > run.x + 3.0,
+        tuck: *tucking,
+        brake: false,
+    }
+}
+
+#[test]
+fn skifree_from_program_manager_to_the_exit() {
+    let mut d = launch(2);
+    assert_eq!(d.active_kind(), Some(Kind::Game(Game::Ski)));
+    d.event(Input::Tick(1000));
+    frame(&mut d, "skifree-start");
+
+    // The headless game rides seed 1. The same rules pick the keys a player
+    // would: hold the corridor, tuck while the gauge has room, coast to cool.
+    let mut run = Run::new(1);
+    let mut held = Keys::default();
+    let mut tucking = false;
+    let mut ms = 1000u64;
+    let mut yeti_frame = false;
+    while run.state == SkiState::Playing {
+        let now = autopilot(&run, &mut tucking);
+        sync_keys(&mut d, held, now);
+        held = now;
+        run.step(now, 0.04);
+        ms += 40;
+        d.event(Input::Tick(ms));
+        if !yeti_frame && run.metres() >= YETI_AT as u32 && run.yeti.is_some() {
+            d.event(Input::Tick(ms));
+            frame(&mut d, "skifree-yeti");
+            yeti_frame = true;
+        }
+    }
+    assert_eq!(run.state, SkiState::Escaped);
+    for _ in 0..3 {
+        ms += 40;
+        d.event(Input::Tick(ms));
+    }
+    frame(&mut d, "skifree-exit");
+
+    // Enter starts another run on the same seeded aisle.
+    key(&mut d, Key::Enter);
+    d.event(Input::Tick(ms + 40));
+    frame(&mut d, "skifree-again");
+}
+
+#[test]
+fn skifree_a_standing_skier_is_caught_by_the_yeti() {
+    let mut d = launch(2);
+    let mut run = Run::new(1);
+    let mut ms = 1000u64;
+    d.event(Input::Tick(ms));
+    while run.state == SkiState::Playing {
+        run.step(Keys::default(), 0.04);
+        ms += 40;
+        d.event(Input::Tick(ms));
+    }
+    assert_eq!(run.state, SkiState::Caught);
+    frame(&mut d, "skifree-caught");
+    // The menu's best run is now a record, and Clear forgets it.
+    menu(&mut d, 'g', 'r');
+    frame(&mut d, "skifree-best");
+    key(&mut d, Key::Enter);
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Enter);
+    menu(&mut d, 'g', 'r');
+    frame(&mut d, "skifree-best-cleared");
 }

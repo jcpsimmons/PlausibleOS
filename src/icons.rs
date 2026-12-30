@@ -185,6 +185,7 @@ mod tests {
             Kind::Browser,
             Kind::Game(crate::games::Game::Patience),
             Kind::Game(crate::games::Game::Declassify),
+            Kind::Game(crate::games::Game::Ski),
         ] {
             let p = program(kind);
             assert!(seen.insert(p), "duplicate icon for {kind:?}");

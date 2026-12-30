@@ -49,13 +49,13 @@ Terminal can call a bulletin board now. PDL Net is one you run yourself, with me
 
 Start it with `cargo run --release -p pdlnet -- serve`, then open **Accessories → Terminal** and choose **Phone → Dial**. There is no public node yet. [The PDL Net guide](docs/PDLNET.md) covers other boards, running your own and what a remote board can and cannot do to your desktop.
 
-## Two new games
+## Three new games
 
-The Games group now holds Janus Patience, a Klondike card game, and Declassify, a mine-clearing puzzle on a censored page. Both are PlausibleOS originals. [How to add a game](docs/GAMES.md).
+The Games group now holds Janus Patience, a Klondike card game, Declassify, a mine-clearing puzzle on a censored page, and Plausible Ski, a downhill run through a data center's cold aisle with the Thermal Yeti on your tail. All three are PlausibleOS originals. [How to add a game](docs/GAMES.md).
 
-| Janus Patience | Declassify |
-|:---:|:---:|
-| ![Janus Patience in the middle of a deal](docs/screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](docs/screenshots/games/declassify-marked.png) |
+| Janus Patience | Declassify | Plausible Ski |
+|:---:|:---:|:---:|
+| ![Janus Patience in the middle of a deal](docs/screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](docs/screenshots/games/declassify-marked.png) | ![The Thermal Yeti chasing Dario down the cold aisle](docs/screenshots/games/skifree-descent.png) |
 
 ## Try it
 
@@ -158,7 +158,7 @@ For the Finder, put the same folder at `~/Library/Application Support/PlausibleO
 | Other accessories | Terminal [calls bulletin boards](docs/PDLNET.md) over telnet and TLS, with ANSI color and code page 437. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
 | Help | Search, topic links, glossary, history and bookmarks use Help written for this app, or the original projects in a classic folder. No Help macros run. |
 
-This is a partial desktop and application port. Solitaire and Minesweeper are not ported. [Janus Patience and Declassify](docs/GAMES.md) take their places in the Games group. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches the built-in Rust programs and installed [`.pos` apps](docs/APPS.md). Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. Solitaire and Minesweeper are not ported. [Janus Patience, Declassify and Plausible Ski](docs/GAMES.md) take their places in the Games group. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches the built-in Rust programs and installed [`.pos` apps](docs/APPS.md). Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 

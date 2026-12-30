@@ -1203,9 +1203,7 @@
    "area": "Games",
    "name": "Original games",
    "guide": "docs/GAMES.md",
-   "open": [
-    "B45"
-   ]
+   "open": []
   },
   {
    "area": "Browser",
@@ -2699,27 +2697,6 @@
    "commands": []
   },
   {
-   "id": "B45",
-   "area": "Games",
-   "title": "Make a third original game",
-   "why": "The Games group has a card game and a mine puzzle. It has room for another. Follow the public rules of a genre, or invent some, and draw your own art. The registry handles the icon, the window and Help, so most of the work is the game.",
-   "start": [
-    "docs/GAMES.md",
-    "src/games.rs",
-    "tests/games.rs"
-   ],
-   "done": "it opens from Program Manager, its rules have unit tests, and a test in tests/games.rs plays it to a win.",
-   "size": "M",
-   "level": 2,
-   "source": false,
-   "areas": [
-    "Games"
-   ],
-   "first": false,
-   "original": [],
-   "commands": []
-  },
-  {
    "id": "B46",
    "area": "Browser",
    "title": "Number ordered lists in Navigator",
@@ -2866,7 +2843,12 @@
    "commands": []
   }
  ],
- "closed": [],
+ "closed": [
+  {
+   "id": "B45",
+   "title": "Make a third original game"
+  }
+ ],
  "not_planned": [
   {
    "area": "Terminal",
