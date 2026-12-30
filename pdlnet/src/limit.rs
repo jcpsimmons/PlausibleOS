@@ -36,14 +36,13 @@ impl Limiter {
     }
     /// True while the key is under its limit. Does not count an event.
     pub fn open(&self, key: &str) -> bool {
-        self.check(key, false)
+        self.check(key, false, Instant::now())
     }
     /// Count an event, or return false and count nothing.
     pub fn take(&self, key: &str) -> bool {
-        self.check(key, true)
+        self.check(key, true, Instant::now())
     }
-    fn check(&self, key: &str, count: bool) -> bool {
-        let now = Instant::now();
+    fn check(&self, key: &str, count: bool, now: Instant) -> bool {
         let mut seen = self.seen.lock().unwrap();
         let live = |t: &Instant| now.duration_since(*t) < self.rate.window;
         if count && seen.len() >= MAX_KEYS && !seen.contains_key(key) {
@@ -189,12 +188,14 @@ mod tests {
     fn window_slides_and_keys_are_separate() {
         let l = Limiter::new(Rate {
             count: 2,
-            window: Duration::from_millis(60),
+            window: Duration::from_secs(60),
         });
-        assert!(l.take("a") && l.take("a") && !l.take("a"));
-        assert!(!l.open("a") && l.open("b"));
-        std::thread::sleep(Duration::from_millis(70));
-        assert!(l.take("a"));
+        let start = Instant::now();
+        let at = |key, count, s| l.check(key, count, start + Duration::from_secs(s));
+        assert!(at("a", true, 0) && at("a", true, 10) && !at("a", true, 59));
+        assert!(!at("a", false, 59) && at("b", false, 59));
+        // The first event has left the window and the second has not.
+        assert!(at("a", true, 61) && !at("a", true, 62));
     }
     #[test]
     fn rotating_through_a_48_hits_a_second_cap() {

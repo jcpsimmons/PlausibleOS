@@ -447,9 +447,18 @@ impl Store {
     /// Part of a thread. Everybody shares the lock, so it covers the query and
     /// nothing else.
     pub fn posts(&self, thread: i64, skip: usize, count: usize) -> Result<Vec<Post>> {
+        self.posts_with(thread, skip, count, body)
+    }
+    fn posts_with(
+        &self,
+        thread: i64,
+        skip: usize,
+        count: usize,
+        mut clean: impl FnMut(&str) -> String,
+    ) -> Result<Vec<Post>> {
         let mut posts = self.raw_posts(thread, skip, count)?;
         for p in &mut posts {
-            p.body = body(&p.body)
+            p.body = clean(&p.body)
         }
         Ok(posts)
     }
@@ -558,6 +567,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
     pub fn letter(&self, owner: i64, id: i64) -> Result<Option<String>> {
+        self.letter_with(owner, id, body)
+    }
+    fn letter_with(
+        &self,
+        owner: i64,
+        id: i64,
+        clean: impl FnOnce(&str) -> String,
+    ) -> Result<Option<String>> {
         let text: Option<String> = self
             .db()
             .query_row(
@@ -566,7 +583,7 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(text.map(|t| body(&t)))
+        Ok(text.map(|t| clean(&t)))
     }
     pub fn new_mail(&self, owner: i64) -> Result<i64> {
         Ok(self.db().query_row(
@@ -760,25 +777,26 @@ mod tests {
         let page = s.posts(thread, 490, 20).unwrap();
         assert_eq!((page.len(), page[9].body.chars().count()), (10, BODY));
 
-        let done = std::sync::atomic::AtomicBool::new(false);
-        std::thread::scope(|scope| {
-            for _ in 0..3 {
-                scope.spawn(|| {
-                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                        s.posts(thread, 480, 10).unwrap();
-                    }
-                });
-            }
-            let mut worst = std::time::Duration::ZERO;
-            for _ in 0..100 {
-                let start = std::time::Instant::now();
-                s.blocked("10.0.0.1").unwrap();
-                worst = worst.max(start.elapsed());
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            done.store(true, std::sync::atomic::Ordering::Relaxed);
-            assert!(worst < std::time::Duration::from_millis(500), "{worst:?}");
+        // The slow part runs once per post on the page, and somebody else can
+        // use the database every time.
+        let mut cleaned = 0;
+        let page = s
+            .posts_with(thread, 480, 10, |text| {
+                cleaned += 1;
+                assert!(s.db.try_lock().is_ok(), "locked while cleaning");
+                assert!(!s.blocked("10.0.0.1").unwrap());
+                body(text)
+            })
+            .unwrap();
+        assert_eq!((page.len(), cleaned), (10, 10));
+
+        s.send_mail(1, 2, "Long", &text).unwrap();
+        let letter = s.mail(2).unwrap()[0].id;
+        let read = s.letter_with(2, letter, |text| {
+            assert!(s.db.try_lock().is_ok(), "locked while cleaning");
+            body(text)
         });
+        assert_eq!(read.unwrap().unwrap().chars().count(), BODY);
     }
 
     #[test]

@@ -650,9 +650,8 @@ mod tests {
             thread::sleep(Duration::from_millis(200));
             tx.send(Notice::Dismiss("Banned.")).unwrap();
         });
-        let start = Instant::now();
+        // The stall limit would end this with Closed.
         assert!(matches!(c.flush(), Err(End::Dismissed("Banned."))));
-        assert!(start.elapsed() < Duration::from_secs(5));
     }
     #[test]
     fn a_slow_reader_cannot_outlast_the_timeouts() {
@@ -662,13 +661,14 @@ mod tests {
         c.stall = Duration::from_millis(300);
         let start = Instant::now();
         assert!(matches!(c.flush(), Err(End::Closed)));
+        assert!(start.elapsed() < STALL);
+        // From here on a call that outlasts its own limit ends with Closed.
         c.stall = STALL;
         c.deadline = Some(Instant::now() + Duration::from_millis(300));
         assert!(matches!(c.flush(), Err(End::Idle)));
         c.deadline = None;
         c.idle = Duration::from_millis(300);
         assert!(matches!(c.flush(), Err(End::Idle)));
-        assert!(start.elapsed() < Duration::from_secs(8));
     }
     #[test]
     fn queued_keys_cannot_pile_up_output() {

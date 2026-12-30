@@ -55,6 +55,9 @@ pub struct Terminal {
     now: u64,
     boxed: Option<u64>,
     stale: bool,
+    /// Remote bytes accepted in the last tick.
+    #[cfg(test)]
+    taken: usize,
 }
 /// Settings that apply with no call in progress.
 struct Local {
@@ -225,6 +228,10 @@ impl Terminal {
         let bar = self.bars(Rect::new(0, 0, w, h))[1];
         let follow = bar.position == bar.max;
         let mut budget = TICK_BYTES;
+        #[cfg(test)]
+        {
+            self.taken = 0
+        }
         while budget > 0
             && let Some(call) = &mut self.call
         {
@@ -247,6 +254,10 @@ impl Terminal {
                 }
                 net::Event::Data(bytes) => {
                     budget = budget.saturating_sub(bytes.len());
+                    #[cfg(test)]
+                    {
+                        self.taken += bytes.len()
+                    }
                     self.selected = false;
                     self.screen.feed(&bytes);
                     let reply = std::mem::take(&mut self.screen.reply);
@@ -636,5 +647,49 @@ impl App for Terminal {
         for bar in bars {
             bar.draw(c, None)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::Write,
+        net::TcpListener,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn a_flood_gets_a_fixed_share_of_each_tick() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = server.local_addr().unwrap().to_string();
+        thread::spawn(move || {
+            let (mut peer, _) = server.accept().unwrap();
+            let block = b"\x1b[31mnoise\x1b[2J\x1b[6n\x1b[5L".repeat(2000);
+            while peer.write_all(&block).is_ok() {}
+        });
+        let mut t = Terminal {
+            call: Some(Call {
+                link: net::Link::dial(net::Address::parse(&at).unwrap(), net::Trust::default()),
+                name: "Flood".into(),
+                started: 0,
+                connected: false,
+                secure: false,
+                remote_echo: false,
+            }),
+            ..Terminal::default()
+        };
+        let (start, mut total, mut most) = (Instant::now(), 0, 0);
+        while total < 1 << 20 {
+            // Let the queue fill, so that the limit is what stops each tick.
+            thread::sleep(Duration::from_millis(5));
+            t.event(Event::Tick(1), 600, 400);
+            assert!(t.taken < TICK_BYTES + net::CHUNK, "{}", t.taken);
+            assert!(start.elapsed() < Duration::from_secs(60), "{total}");
+            total += t.taken;
+            most = most.max(t.taken);
+        }
+        assert!(most > 0);
     }
 }

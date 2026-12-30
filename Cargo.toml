@@ -58,6 +58,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.wasmi_ir]
 opt-level = 3
+# The same for PDL Net's password hashing.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 strip = true
