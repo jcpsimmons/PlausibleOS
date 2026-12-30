@@ -1609,6 +1609,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "guestbook",
+ "html5ever",
  "image",
  "libc",
  "metal",

@@ -30,6 +30,14 @@ fn click_link(b: &mut Browser, want: impl Fn(&Url) -> bool) -> Action {
     }
     panic!("link not found on {}", b.url());
 }
+fn loaded(at: &str, html: &str) -> Result<Box<Loaded>, String> {
+    Ok(Box::new(Loaded {
+        url: url(at),
+        html: html.into(),
+        document: parse::document(html, None),
+        public: true,
+    }))
+}
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("plausible-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -92,7 +100,7 @@ fn committed_ring_page_matches_the_registry() {
         ring::render(&sites),
         "run: cargo run --locked --example webring -- generate"
     );
-    let read = ring::members(committed);
+    let read = ring::members(&parse::document(committed, None).html);
     let pairs = |s: &[ring::Site]| {
         s.iter()
             .map(|s| (s.id.clone(), s.title.clone(), s.url.clone()))
@@ -247,6 +255,11 @@ fn links_stay_in_navigator_for_the_ring_and_other_sites() {
         Action::None
     ));
     assert_eq!(b.url().host_str(), Some("friend.example"));
+    // A page led there, so it must resolve to a public host. Typing it lifts that.
+    assert!(b.from_public.contains(b.url()));
+    let friend = b.url().clone();
+    b.go(friend.as_str());
+    assert!(!b.from_public.contains(&friend));
     assert!(matches!(
         b.follow(url("http://plain.example/")),
         Action::Browse(_)
@@ -312,17 +325,16 @@ fn a_downloaded_ring_list_is_used_and_kept() {
     let html = ring::render(&sites);
     let mut b = Browser::with_settings(false, &profile);
     b.command("ring");
-    b.arrived(Ok((url(ring::DIRECTORY), html.clone())));
+    b.arrived(loaded(ring::DIRECTORY, &html));
     b.command("ring_prev");
     assert_eq!(b.url().as_str(), "https://member.example/");
     // Only the real directory address can replace the list.
-    b.arrived(Ok((
-        url("https://member.example/"),
-        ring::render(&ring::bundled()),
-    )));
+    let all = ring::render(&ring::bundled());
+    b.arrived(loaded("https://member.example/", &all));
     assert_eq!(b.ring.len(), 2);
     // A 404 page or an empty list changes nothing.
-    b.refresh_ring("<title>Not found</title>");
+    let empty = "<title>Not found</title>";
+    b.refresh_ring(empty, &parse::document(empty, None));
     assert_eq!(b.ring.len(), 2);
     let again = Browser::with_settings(false, &profile);
     assert_eq!(again.ring.len(), 2);

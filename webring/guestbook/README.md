@@ -17,6 +17,8 @@ Then type `http://127.0.0.1:8094/` into Janus Navigator. Include the `http://`, 
 | `--keep` | `500` | Entries kept. The newest 50 are shown |
 | `--trust-proxy` | off | Take the client address from `X-Forwarded-For` |
 
+A whole IPv6 `/48` gets four times one visitor's budget. Without `--trust-proxy`, one address can hold four connections at once. Each connection gets ten seconds in all.
+
 Names stop at 32 characters and messages at 280. Everything a visitor types is escaped before it reaches a page.
 
 ## Putting it online

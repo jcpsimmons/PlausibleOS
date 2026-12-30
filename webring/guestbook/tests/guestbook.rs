@@ -165,3 +165,69 @@ fn serves_over_localhost() {
     assert!(signed.starts_with("HTTP/1.1 303 See Other\r\n") && signed.contains("Location: ./"));
     assert!(ask("/").contains("<B>Ada</B><BR>hello"));
 }
+
+#[test]
+fn one_ipv6_48_cannot_rotate_past_the_limit() {
+    let mut b = book(Config::default());
+    let now = Instant::now();
+    let mut signed = 0;
+    for n in 0..20_000 {
+        let from = format!("2001:db8:0:{n:x}::1");
+        signed += usize::from(get(&mut b, "/sign?name=a&message=b", &from, now).0 == 303);
+    }
+    assert_eq!(signed, 12);
+    // The limiter table is not full, so others can still sign.
+    for from in ["2001:db8:1::1", "10.0.0.1"] {
+        assert_eq!(get(&mut b, "/sign?name=a&message=b", from, now).0, 303);
+    }
+}
+
+/// Start a server, park `idle` silent connections, then ask for the page.
+fn ask_while_held(config: Config, idle: usize) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let b = book(config);
+    std::thread::spawn(move || serve(listener, b));
+    let held: Vec<_> = (0..idle)
+        .map(|_| TcpStream::connect(address).unwrap())
+        .collect();
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    // A refused connection may already be closed when we write.
+    let _ = write!(stream, "GET / HTTP/1.1\r\n\r\n");
+    let mut reply = String::new();
+    let _ = stream.read_to_string(&mut reply);
+    drop(held);
+    reply
+}
+
+#[test]
+fn one_address_cannot_hold_every_connection() {
+    assert!(ask_while_held(Config::default(), 3).starts_with("HTTP/1.1 200"));
+    assert_eq!(ask_while_held(Config::default(), 4), "");
+    let proxied = Config {
+        trust_proxy: true,
+        ..Config::default()
+    };
+    assert!(ask_while_held(proxied, 10).starts_with("HTTP/1.1 200"));
+}
+
+#[test]
+fn an_idle_connection_is_dropped_at_the_deadline() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let b = book(Config {
+        deadline: Duration::from_millis(200),
+        ..Config::default()
+    });
+    std::thread::spawn(move || serve(listener, b));
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let started = Instant::now();
+    assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
+    assert!(started.elapsed() < Duration::from_secs(3));
+}

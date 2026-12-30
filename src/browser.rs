@@ -5,6 +5,7 @@ mod assets;
 mod hotlist;
 mod net;
 mod page;
+mod parse;
 pub mod ring;
 use crate::{
     api::*,
@@ -16,8 +17,10 @@ use crate::{
 };
 use hotlist::Hotlist;
 use page::{Entry, Images, Page};
+use parse::Document;
 use std::{
     cell::RefCell,
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc,
@@ -43,8 +46,15 @@ pub(crate) fn external_url(raw: &str) -> Option<String> {
     .then(|| url.into())
 }
 
+/// A page as the worker hands it over: fetched, parsed and classified.
+struct Loaded {
+    url: Url,
+    html: String,
+    document: Document,
+    public: bool,
+}
 enum Reply {
-    Page(Result<(Url, String), String>),
+    Page(Result<Box<Loaded>, String>),
     Picture(Url, Canvas),
 }
 struct Transfer {
@@ -57,12 +67,22 @@ impl Drop for Transfer {
     }
 }
 
-/// Fetch a page, then the pictures it names that are not already bundled.
-fn retrieve(url: Url, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
-    let result = net::fetch(&url, cancel);
-    let wanted = result
-        .as_ref()
-        .map_or_else(|_| vec![], |(url, html)| pictures(url, html));
+/// Fetch and parse a page, then the pictures it names that are not bundled.
+/// `guarded` means a public page asked for it.
+fn retrieve(url: Url, guarded: bool, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
+    let mut wanted = vec![];
+    let mut public = true;
+    let result = net::fetch(&url, cancel, guarded).map(|page| {
+        let document = parse::document(&page.html, Some(cancel));
+        wanted = pictures(&page.url, &document.html);
+        public = page.public;
+        Box::new(Loaded {
+            url: page.url,
+            html: page.html,
+            document,
+            public,
+        })
+    });
     if tx.send(Reply::Page(result)).is_err() {
         return;
     }
@@ -72,7 +92,7 @@ fn retrieve(url: Url, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
         if limit == 0 || cancel.load(Ordering::Relaxed) {
             return;
         }
-        let Ok(data) = net::fetch_image(&url, cancel, limit) else {
+        let Ok(data) = net::fetch_image(&url, cancel, limit, public) else {
             continue;
         };
         budget = budget.saturating_sub(data.len());
@@ -84,8 +104,7 @@ fn retrieve(url: Url, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
     }
 }
 
-fn pictures(base: &Url, html: &str) -> Vec<Url> {
-    let doc = scraper::Html::parse_document(html);
+fn pictures(base: &Url, doc: &scraper::Html) -> Vec<Url> {
     let images = scraper::Selector::parse("img[src]").expect("selector");
     let mut found: Vec<Url> = vec![];
     for img in doc.select(&images) {
@@ -128,6 +147,11 @@ pub struct Browser {
     address: Field,
     focused: bool,
     html: String,
+    document: Document,
+    /// The page on screen came from the public web.
+    public: bool,
+    /// Addresses a public page led to. They must resolve to public hosts.
+    from_public: HashSet<Url>,
     layout: RefCell<(i32, Page)>,
     scroll: usize,
     grab: Option<i32>,
@@ -162,10 +186,10 @@ impl Browser {
             .as_deref()
             .and_then(|p| crate::kernel::read_file(p, 64 * 1024).ok())
             .and_then(|b| String::from_utf8(b).ok())
-            .filter(|html| !ring::members(html).is_empty());
-        let ring = ring_html
-            .as_deref()
-            .map_or_else(ring::bundled, ring::members);
+            .filter(|html| !ring::members(&parse::document(html, None).html).is_empty());
+        let ring = ring_html.as_deref().map_or_else(ring::bundled, |html| {
+            ring::members(&parse::document(html, None).html)
+        });
         let mut b = Self {
             images: Images::new(),
             values: RefCell::default(),
@@ -181,6 +205,9 @@ impl Browser {
             address: Field::default(),
             focused: false,
             html: String::new(),
+            document: Document::default(),
+            public: true,
+            from_public: HashSet::new(),
             layout: RefCell::default(),
             scroll: 0,
             grab: None,
@@ -195,8 +222,9 @@ impl Browser {
     fn url(&self) -> &Url {
         &self.history[self.at]
     }
-    fn set_html(&mut self, html: String, offline: bool) {
+    fn set_html(&mut self, html: String, document: Document, offline: bool) {
         self.html = html;
+        self.document = document;
         self.offline = offline;
         *self.layout.get_mut() = (0, Page::default());
         self.images.clear();
@@ -211,8 +239,11 @@ impl Browser {
         self.job = None;
         let url = self.url().clone();
         self.address.set_text(url.as_str());
+        self.public = true;
         if url.as_str() == hotlist::PAGE {
-            self.set_html(self.hotlist.html(), true);
+            let html = self.hotlist.html();
+            let document = parse::document(&html, None);
+            self.set_html(html, document, true);
             self.status = "Done".into();
             return;
         }
@@ -221,12 +252,16 @@ impl Browser {
             _ => assets::local(&url).map(str::to_owned),
         };
         let saved = local.is_some();
-        self.set_html(local.unwrap_or_default(), saved);
+        // Saved pages ship with the app, or are a ring list of at most 64 KB.
+        let html = local.unwrap_or_default();
+        let document = parse::document(&html, None);
+        self.set_html(html, document, saved);
         if self.live {
             let cancel = Arc::new(AtomicBool::new(false));
             let flag = cancel.clone();
             let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || retrieve(url, &flag, &tx));
+            let guarded = self.from_public.contains(&url);
+            std::thread::spawn(move || retrieve(url, guarded, &flag, &tx));
             self.job = Some(Transfer { cancel, rx });
             self.status = "Connecting...".into();
         } else {
@@ -262,28 +297,45 @@ impl Browser {
             msg
         };
     }
-    fn arrived(&mut self, result: Result<(Url, String), String>) {
+    fn arrived(&mut self, result: Result<Box<Loaded>, String>) {
         match result {
-            Ok((url, html)) => {
+            Ok(page) => {
+                let Loaded {
+                    url,
+                    html,
+                    document,
+                    public,
+                } = *page;
                 let same = html == self.html;
+                let cut = document.truncated;
                 if !self.focused {
                     self.address.set_text(url.as_str());
                 }
-                if url.as_str() == ring::DIRECTORY {
-                    self.refresh_ring(&html);
+                if url.as_str() == ring::DIRECTORY && !cut {
+                    self.refresh_ring(&html, &document);
+                }
+                // Reload and Back stay held to the public web.
+                if public {
+                    self.from_public.insert(url.clone());
                 }
                 self.history[self.at] = url;
+                self.public = public;
                 if !same {
-                    self.set_html(html, false);
+                    self.set_html(html, document, false);
                 }
                 self.offline = false;
-                self.status = "Done".into();
+                self.status = if cut {
+                    "Page too complex. Showing the start."
+                } else {
+                    "Done"
+                }
+                .into();
             }
             Err(msg) => self.failed(msg),
         }
     }
-    fn refresh_ring(&mut self, html: &str) {
-        let members = ring::members(html);
+    fn refresh_ring(&mut self, html: &str, document: &Document) {
+        let members = ring::members(&document.html);
         if members.is_empty() {
             return;
         }
@@ -308,10 +360,12 @@ impl Browser {
         }
         self.load();
     }
+    /// An address the person chose: typed, or picked from a menu.
     fn go(&mut self, raw: &str) {
         match net::address(raw) {
             Err(msg) => self.status = msg,
             Ok(url) => {
+                self.from_public.remove(&url);
                 if let Some((step, from)) = ring_request(&url) {
                     self.ring_step(step, from.as_deref());
                 } else {
@@ -325,8 +379,23 @@ impl Browser {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(self.now, |d| u64::from(d.subsec_nanos()) / 1000);
         match ring::step(&self.ring, self.url(), from, step, seed) {
-            Some(url) => self.visit(url),
+            Some(url) => {
+                // Members are other people's addresses.
+                self.from_public.insert(url.clone());
+                self.visit(url);
+            }
             None => self.status = "The ring is empty.".into(),
+        }
+    }
+    /// Follow an address that the page on screen supplied.
+    fn open_from_page(&mut self, raw: &str) {
+        let public = self.public;
+        match net::address(raw) {
+            Ok(url) if public && ring_request(&url).is_none() => {
+                self.from_public.insert(url.clone());
+                self.visit(url);
+            }
+            _ => self.go(raw),
         }
     }
     /// A clicked link. Bundled site pages hand modern sites to the Mac
@@ -351,8 +420,10 @@ impl Browser {
                 || (link.scheme() == "http" && !net::local(&link)))
         {
             return Action::Browse(raw);
-        } else {
+        } else if self.url().as_str() == hotlist::PAGE {
             self.go(&raw);
+        } else {
+            self.open_from_page(&raw);
         }
         Action::None
     }
@@ -367,7 +438,7 @@ impl Browser {
             self.status = "A web page cannot open an address on your network.".into();
         } else {
             self.input = None;
-            self.go(url.as_str());
+            self.open_from_page(url.as_str());
         }
     }
     /// Move typing to the next text box, or back out to the page.
@@ -461,7 +532,7 @@ impl Browser {
         if layout.0 != r.w {
             *layout = (
                 r.w,
-                Page::parse_with(self.url(), &self.html, r.w, &self.images),
+                Page::layout(self.url(), &self.document, r.w, &self.images),
             );
         }
         // One edit box per control, ready before the first paint.

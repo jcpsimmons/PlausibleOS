@@ -20,7 +20,8 @@ libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "ico", "gif", "jpeg", "tiff"] }
 time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 unicode-segmentation = "1.12"
-scraper = { version = "0.25", default-features = false }
+scraper = { version = "0.25", default-features = false, features = ["atomic"] }
+html5ever = "0.36"
 url = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]

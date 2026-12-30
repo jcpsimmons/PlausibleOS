@@ -2,6 +2,7 @@
 //! TLS verification. We follow redirects ourselves to recheck each address.
 use std::{
     io::{Read, Write},
+    net::{IpAddr, Ipv4Addr, ToSocketAddrs},
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -9,26 +10,57 @@ use std::{
 };
 use url::{Host, Url};
 
+const BLOCKED: &str = "A web page cannot open an address on your network.";
 const INVALID: &str = "Enter an HTTPS address without a username or password.";
 const STOPPED: &str = "Stopped.";
 const TOO_BIG: &str = "Page too large. Open it in your Mac browser.";
 const LIMIT: usize = 512 * 1024;
 const MAX_OUTPUT: usize = LIMIT + 96 * 1024;
 
-/// This Mac or the network it sits on, judged by the address as written.
+/// Loopback, private, link-local, carrier NAT (which Tailscale uses) and
+/// other ranges that are not the public internet.
+fn internal(ip: IpAddr) -> bool {
+    fn v4(ip: Ipv4Addr) -> bool {
+        let [a, b, c, _] = ip.octets();
+        ip.is_loopback()
+            || ip.is_private()
+            || ip.is_link_local()
+            || ip.is_broadcast()
+            || a == 0
+            || a >= 224
+            || (a == 100 && (64..128).contains(&b))
+            || (a == 192 && b == 0 && c == 0)
+            || (a == 198 && (b == 18 || b == 19))
+    }
+    match ip {
+        IpAddr::V4(ip) => v4(ip),
+        IpAddr::V6(ip) => {
+            let s = ip.segments();
+            let embedded = |hi: u16, lo: u16| {
+                let ([a, b], [c, d]) = (hi.to_be_bytes(), lo.to_be_bytes());
+                v4(Ipv4Addr::new(a, b, c, d))
+            };
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local()
+                || (s[0] & 0xffc0) == 0xfec0
+                // IPv4 inside IPv6: mapped, compatible, NAT64 and 6to4.
+                || (s[..5] == [0; 5] && (s[5] == 0 || s[5] == 0xffff) && embedded(s[6], s[7]))
+                || (s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] && embedded(s[6], s[7]))
+                || (s[0] == 0x2002 && embedded(s[1], s[2]))
+        }
+    }
+}
+
+/// Judged by the address as written, before anything is looked up.
 fn private(url: &Url) -> bool {
     local(url)
         || match url.host() {
             Some(Host::Domain(name)) => name.ends_with(".local") || name.ends_with(".localhost"),
-            Some(Host::Ipv4(ip)) => ip.is_private() || ip.is_link_local() || ip.is_unspecified(),
-            Some(Host::Ipv6(ip)) => {
-                ip.is_unspecified()
-                    || ip.is_unique_local()
-                    || ip.is_unicast_link_local()
-                    || ip
-                        .to_ipv4_mapped()
-                        .is_some_and(|v4| v4.is_loopback() || v4.is_private())
-            }
+            Some(Host::Ipv4(ip)) => internal(ip.into()),
+            Some(Host::Ipv6(ip)) => internal(ip.into()),
             None => false,
         }
 }
@@ -70,9 +102,76 @@ pub(super) fn address(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), String> {
+type Resolve<'a> = &'a dyn Fn(&str, u16) -> std::io::Result<Vec<IpAddr>>;
+type Transport<'a> = &'a dyn Fn(&Url, Option<&str>, &str, usize) -> Result<Vec<u8>, String>;
+
+/// Name lookup and transfer, replaceable in tests.
+struct Net<'a> {
+    resolve: Resolve<'a>,
+    send: Transport<'a>,
+}
+
+fn lookup(host: &str, port: u16) -> std::io::Result<Vec<IpAddr>> {
+    Ok((host, port).to_socket_addrs()?.map(|a| a.ip()).collect())
+}
+
+/// Where one request may connect.
+#[derive(Debug, PartialEq, Eq)]
+struct Target {
+    /// A curl `resolve` entry, so the connection uses the checked addresses.
+    pin: Option<String>,
+    public: bool,
+}
+
+/// Look the name up once. A guarded request is refused if any answer is
+/// inside this network, and an unguarded one reports which side it landed on.
+fn target(url: &Url, guarded: bool, net: &Net<'_>) -> Result<Target, String> {
+    const UNREACHABLE: &str = "Could not connect to the server.";
+    let (addresses, name) = match url.host() {
+        Some(Host::Ipv4(ip)) => (vec![ip.into()], None),
+        Some(Host::Ipv6(ip)) => (vec![ip.into()], None),
+        Some(Host::Domain(name)) => {
+            let port = url.port_or_known_default().ok_or(INVALID)?;
+            let found = (net.resolve)(name, port).map_err(|_| UNREACHABLE)?;
+            (found, Some((name, port)))
+        }
+        None => return Err(INVALID.into()),
+    };
+    if addresses.is_empty() {
+        return Err(UNREACHABLE.into());
+    }
+    let inside = addresses.iter().any(|&ip| internal(ip));
+    if guarded && (inside || private(url)) {
+        return Err(BLOCKED.into());
+    }
+    let pin = name.map(|(name, port)| {
+        let list: Vec<_> = addresses
+            .iter()
+            .take(8)
+            .map(|ip| match ip {
+                IpAddr::V4(ip) => ip.to_string(),
+                IpAddr::V6(ip) => format!("[{ip}]"),
+            })
+            .collect();
+        format!("{name}:{port}:{}", list.join(","))
+    });
+    Ok(Target {
+        pin,
+        public: !inside && !private(url),
+    })
+}
+
+pub(super) struct Fetched {
+    pub url: Url,
+    pub html: String,
+    /// The answer came from the public internet.
+    pub public: bool,
+}
+
+/// `guarded` is true when a public page supplied the address.
+pub(super) fn fetch(url: &Url, cancel: &AtomicBool, guarded: bool) -> Result<Fetched, String> {
     const ACCEPT: &str = "text/html, application/xhtml+xml, text/plain";
-    let (current, mime, page) = download(url, cancel, ACCEPT, LIMIT)?;
+    let (current, public, mime, page) = download(url, cancel, ACCEPT, LIMIT, guarded)?;
     if !matches!(
         mime.as_str(),
         "" | "text/html" | "application/xhtml+xml" | "text/plain"
@@ -94,31 +193,62 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
     } else {
         text
     };
-    Ok((current, html))
+    Ok(Fetched {
+        url: current,
+        html,
+        public,
+    })
 }
 
 /// One picture for a page, no larger than `limit` bytes.
-pub(super) fn fetch_image(url: &Url, cancel: &AtomicBool, limit: usize) -> Result<Vec<u8>, String> {
-    let limit = limit.min(LIMIT);
-    let (_, mime, data) = download(url, cancel, "image/gif, image/png, image/bmp", limit)?;
+pub(super) fn fetch_image(
+    url: &Url,
+    cancel: &AtomicBool,
+    limit: usize,
+    guarded: bool,
+) -> Result<Vec<u8>, String> {
+    const ACCEPT: &str = "image/gif, image/png, image/bmp";
+    let (_, _, mime, data) = download(url, cancel, ACCEPT, limit.min(LIMIT), guarded)?;
     if !mime.is_empty() && !mime.starts_with("image/") {
         return Err("Not a picture.".into());
     }
     Ok(data)
 }
 
+type Download = (Url, bool, String, Vec<u8>);
+
 fn download(
     url: &Url,
     cancel: &AtomicBool,
     accept: &str,
     limit: usize,
-) -> Result<(Url, String, Vec<u8>), String> {
+    guarded: bool,
+) -> Result<Download, String> {
+    let send = |url: &Url, pin: Option<&str>, accept: &str, limit: usize| {
+        request(url, pin, cancel, accept, limit)
+    };
+    let net = Net {
+        resolve: &lookup,
+        send: &send,
+    };
+    follow(url, cancel, accept, limit, guarded, &net)
+}
+
+fn follow(
+    url: &Url,
+    cancel: &AtomicBool,
+    accept: &str,
+    limit: usize,
+    mut guarded: bool,
+    net: &Net<'_>,
+) -> Result<Download, String> {
     let mut current = address(url.as_str())?;
     for _ in 0..=5 {
         if cancel.load(Ordering::Relaxed) {
             return Err(STOPPED.into());
         }
-        let mut data = request(&current, cancel, accept, limit)?;
+        let hop = target(&current, guarded, net)?;
+        let mut data = (net.send)(&current, hop.pin.as_deref(), accept, limit)?;
         // Metadata is a single JSON line appended by curl, never supplied
         // by the document. A bounded reader also covers chunked responses.
         let end = data
@@ -141,7 +271,7 @@ fn download(
                     .unwrap_or_default()
                     .trim()
                     .to_ascii_lowercase();
-                return Ok((current, mime, data));
+                return Ok((current, hop.public, mime, data));
             }
             301 | 302 | 303 | 307 | 308 => {
                 let next = address(
@@ -154,6 +284,8 @@ fn download(
                 {
                     return Err("Unsafe redirect blocked.".into());
                 }
+                // Once the chain touches the public web, it stays there.
+                guarded |= hop.public;
                 current = next;
             }
             code => return Err(format!("HTTP {code}. Could not load the page.")),
@@ -162,7 +294,13 @@ fn download(
     Err("Too many redirects.".into())
 }
 
-fn request(url: &Url, cancel: &AtomicBool, accept: &str, limit: usize) -> Result<Vec<u8>, String> {
+fn request(
+    url: &Url,
+    pin: Option<&str>,
+    cancel: &AtomicBool,
+    accept: &str,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
     // Keep URLs out of process arguments. Disable personal curl configs,
     // proxies and URL globbing. No cookies, credentials or referrer.
     let mut child = Command::new("/usr/bin/curl")
@@ -191,11 +329,11 @@ fn request(url: &Url, cancel: &AtomicBool, accept: &str, limit: usize) -> Result
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| "Could not launch the system HTTP client.")?;
-    let write = writeln!(
-        child.stdin.take().unwrap(),
-        "url = {}",
-        serde_json::json!(url.as_str())
-    );
+    let mut config = format!("url = {}\n", serde_json::json!(url.as_str()));
+    if let Some(pin) = pin {
+        config += &format!("resolve = {}\n", serde_json::json!(pin));
+    }
+    let write = child.stdin.take().unwrap().write_all(config.as_bytes());
     let pipe = child.stdout.take().unwrap();
     let reader = thread::spawn(move || {
         let mut data = Vec::new();
@@ -264,7 +402,10 @@ mod tests {
             assert!(address(invalid).is_err(), "{invalid}");
         }
         let url = address("https://win.pdl.wtf/").unwrap();
-        assert_eq!(fetch(&url, &AtomicBool::new(true)).unwrap_err(), STOPPED);
+        assert_eq!(
+            fetch(&url, &AtomicBool::new(true), false).err().unwrap(),
+            STOPPED
+        );
     }
 
     #[test]
@@ -303,16 +444,129 @@ mod tests {
             }
         });
         let cancel = AtomicBool::new(false);
-        let (final_url, html) = fetch(&url, &cancel).unwrap();
+        let get = |url: &Url| fetch(url, &cancel, false).map(|p| (p.url, p.html));
+        let (final_url, html) = get(&url).unwrap();
         assert_eq!(final_url, url.join("/index.htm").unwrap());
         assert_eq!(html, "<b>Hello</b>");
-        assert_eq!(fetch(&url, &cancel).unwrap_err(), INVALID);
+        assert_eq!(get(&url).unwrap_err(), INVALID);
+        assert_eq!(get(&url).unwrap().1, "<pre>&lt;b&gt;Plain&lt;/b&gt;</pre>");
+        assert!(get(&url).is_err());
+        assert_eq!(get(&url).unwrap_err(), TOO_BIG);
+        worker.join().unwrap();
+    }
+
+    fn url(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+    fn names(host: &str, _: u16) -> std::io::Result<Vec<IpAddr>> {
+        let list: &[&str] = match host {
+            "public.test" => &["93.184.216.34", "2606:2800:220:1::1"],
+            "router.test" => &["192.168.1.1"],
+            "tailnet.test" => &["100.101.102.103"],
+            "loop.test" => &["127.0.0.1"],
+            "metadata.test" => &["169.254.169.254"],
+            "mapped.test" => &["::ffff:10.0.0.1"],
+            "nat64.test" => &["64:ff9b::a00:1"],
+            "mixed.test" => &["93.184.216.34", "10.0.0.1"],
+            _ => &[],
+        };
+        Ok(list.iter().map(|a| a.parse().unwrap()).collect())
+    }
+    fn unused(_: &Url, _: Option<&str>, _: &str, _: usize) -> Result<Vec<u8>, String> {
+        panic!("nothing may be sent")
+    }
+
+    #[test]
+    fn public_pages_cannot_reach_names_that_resolve_inside() {
+        let net = Net {
+            resolve: &names,
+            send: &unused,
+        };
+        for name in [
+            "router", "tailnet", "loop", "metadata", "mapped", "nat64", "mixed",
+        ] {
+            let at = url(&format!("https://{name}.test/a.gif"));
+            assert_eq!(target(&at, true, &net).unwrap_err(), BLOCKED, "{name}");
+            // Typed by hand it loads, and is remembered as not public.
+            assert!(!target(&at, false, &net).unwrap().public, "{name}");
+        }
+        for literal in ["https://100.64.0.1/", "https://[::1]/"] {
+            assert_eq!(target(&url(literal), true, &net).unwrap_err(), BLOCKED);
+        }
+        let open = target(&url("https://public.test/"), true, &net).unwrap();
+        assert!(open.public);
         assert_eq!(
-            fetch(&url, &cancel).unwrap().1,
-            "<pre>&lt;b&gt;Plain&lt;/b&gt;</pre>"
+            open.pin.as_deref(),
+            Some("public.test:443:93.184.216.34,[2606:2800:220:1::1]")
         );
-        assert!(fetch(&url, &cancel).is_err());
-        assert_eq!(fetch(&url, &cancel).unwrap_err(), TOO_BIG);
+        assert!(target(&url("https://nowhere.test/"), true, &net).is_err());
+    }
+
+    #[test]
+    fn every_redirect_hop_is_looked_up_and_pinned() {
+        use std::cell::RefCell;
+        let sent = RefCell::new(vec![]);
+        let send = |at: &Url, pin: Option<&str>, _: &str, _: usize| {
+            sent.borrow_mut()
+                .push((at.to_string(), pin.map(str::to_owned)));
+            let reply = match at.path() {
+                "/inside" => r#"{"http_code":302,"redirect_url":"https://router.test/"}"#,
+                "/onward" => r#"{"http_code":302,"redirect_url":"https://public.test/inside"}"#,
+                _ => r#"{"http_code":200,"content_type":"text/html"}"#,
+            };
+            Ok(format!("page\n{reply}").into_bytes())
+        };
+        let net = Net {
+            resolve: &names,
+            send: &send,
+        };
+        let go = |from: &str, guarded| {
+            let cancel = AtomicBool::new(false);
+            follow(&url(from), &cancel, "text/html", LIMIT, guarded, &net)
+        };
+        // Even a typed public address may not be bounced inside.
+        for guarded in [false, true] {
+            sent.borrow_mut().clear();
+            let why = go("https://public.test/onward", guarded).unwrap_err();
+            assert_eq!(why, BLOCKED);
+            assert_eq!(sent.borrow().len(), 2);
+            assert!(sent.borrow().iter().all(|(_, pin)| {
+                pin.as_deref()
+                    .is_some_and(|p| p.starts_with("public.test:443:93."))
+            }));
+        }
+        assert!(go("https://public.test/", true).unwrap().1);
+        assert!(!go("https://router.test/", false).unwrap().1);
+    }
+
+    #[test]
+    fn curl_connects_to_the_pinned_address() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let worker = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                while line != "\r\n" {
+                    line.clear();
+                    assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                }
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\npinned",
+                    )
+                    .unwrap();
+            }
+        });
+        // .invalid never resolves, so only the pin can reach the server.
+        for host in ["pinned.invalid", "pinned.invalid."] {
+            let at = url(&format!("http://{host}:{port}/"));
+            let pin = format!("{host}:{port}:127.0.0.1");
+            let cancel = AtomicBool::new(false);
+            let data = request(&at, Some(&pin), &cancel, "text/html", LIMIT).unwrap();
+            assert!(data.starts_with(b"pinned"), "{host}");
+        }
         worker.join().unwrap();
     }
 }

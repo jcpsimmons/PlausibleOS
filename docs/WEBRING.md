@@ -43,7 +43,8 @@ A few things that will bite you:
 * A downloaded picture can be at most 1024 pixels on a side.
 * Animated GIFs show their first frame.
 * Forms are GET only. There are no cookies.
-* A page on the public web can't link to, submit to or load pictures from an address on your own network.
+* A page on the public web can't link to, submit to, redirect to or load pictures from an address on your own network, even by a name that points there.
+* Navigator stops reading a page that's too complex and shows the start of it.
 
 ## Link to the ring
 

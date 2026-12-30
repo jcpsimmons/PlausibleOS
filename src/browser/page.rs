@@ -1,8 +1,8 @@
 //! JPAGE.C: flow text into lines, arrange cells in rows and retain placed
 //! items for painting and link hit-testing. HTML5 tokenization replaces the
 //! original segment scanner. The rasterizer never executes page scripts.
-use super::*;
-use scraper::{ElementRef, Html};
+use super::{parse::Document, *};
+use scraper::ElementRef;
 use std::collections::HashMap;
 
 /// What Navigator does with a tag.
@@ -532,11 +532,17 @@ impl Reader<'_> {
     }
 }
 impl Page {
+    #[cfg(test)]
     pub fn parse(base: &Url, html: &str, width: i32) -> Self {
         Self::parse_with(base, html, width, &Images::new())
     }
+    #[cfg(test)]
     pub fn parse_with(base: &Url, html: &str, width: i32, images: &Images) -> Self {
-        let doc = Html::parse_document(html);
+        Self::layout(base, &parse::document(html, None), width, images)
+    }
+    /// Lay out a parsed tree. Downloaded pages are parsed once, off the UI.
+    pub fn layout(base: &Url, document: &Document, width: i32, images: &Images) -> Self {
+        let doc = &document.html;
         let title = doc
             .root_element()
             .descendent_elements()
@@ -555,6 +561,7 @@ impl Page {
             images,
             page: Page {
                 title,
+                truncated: document.truncated,
                 ..Default::default()
             },
             budget: 16384,

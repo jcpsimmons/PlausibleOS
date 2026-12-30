@@ -1,7 +1,7 @@
 //! The PlausibleOS webring: the member registry in webring/sites.json, the
 //! directory page built from it, ring order, and the rules a member page has
 //! to pass. Validation uses the same parser that paints the page.
-use super::{assets, net, page, page::Support};
+use super::{assets, net, page, page::Support, parse};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use std::{collections::BTreeSet, sync::atomic::AtomicBool};
@@ -146,8 +146,7 @@ pub fn render(sites: &[Site]) -> String {
 }
 
 /// Members named by a downloaded directory page. Only https links count.
-pub(super) fn members(html: &str) -> Vec<Site> {
-    let doc = Html::parse_document(html);
+pub(super) fn members(doc: &Html) -> Vec<Site> {
     let anchors = Selector::parse("a[name][href]").expect("selector");
     let mut found: Vec<Site> = vec![];
     for a in doc.select(&anchors).take(1024) {
@@ -248,7 +247,8 @@ pub fn validate(url: &Url, html: &str, picture: &dyn Fn(&Url) -> Option<Vec<u8>>
         ));
         return report;
     }
-    let doc = Html::parse_document(html);
+    let parsed = parse::document(html, None);
+    let doc = &parsed.html;
     let (mut images, mut ring_link) = (BTreeSet::new(), false);
     let (mut broken, mut unknown) = (BTreeSet::new(), BTreeSet::new());
     for el in doc.root_element().descendent_elements() {
@@ -337,7 +337,7 @@ pub fn validate(url: &Url, html: &str, picture: &dyn Fn(&Url) -> Option<Vec<u8>>
         ));
     }
 
-    let laid = page::Page::parse(url, html, NARROW);
+    let laid = page::Page::layout(url, &parsed, NARROW, &page::Images::new());
     if laid.title.is_empty() {
         report.error("The page needs a <title>.");
     }
@@ -375,10 +375,10 @@ pub fn saved_picture(url: &Url) -> Option<&'static [u8]> {
 
 /// Download a page or picture with the same client Navigator uses.
 pub fn download_page(url: &Url) -> Result<(Url, String), String> {
-    net::fetch(url, &AtomicBool::new(false))
+    net::fetch(url, &AtomicBool::new(false), false).map(|page| (page.url, page.html))
 }
 pub fn download_picture(url: &Url) -> Result<Vec<u8>, String> {
-    net::fetch_image(url, &AtomicBool::new(false), IMAGE_LIMIT + 1)
+    net::fetch_image(url, &AtomicBool::new(false), IMAGE_LIMIT + 1, true)
 }
 
 /// The supported-tags table in docs/WEBRING.md.

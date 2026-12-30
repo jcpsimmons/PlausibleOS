@@ -6,10 +6,7 @@ use std::{
     io::{Read, Write},
     net::{IpAddr, Ipv6Addr, TcpListener, TcpStream},
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -19,6 +16,10 @@ pub const MESSAGE_LIMIT: usize = 280;
 const REQUEST_LIMIT: usize = 8 * 1024;
 const SHOWN: usize = 50;
 const CONNECTIONS: usize = 32;
+/// Connections one address may hold at once.
+const PER_PEER: usize = 4;
+/// Signatures for a whole IPv6 /48, as a multiple of one visitor's.
+const SITE_SHARE: usize = 4;
 const TRACKED: usize = 10_000;
 
 pub struct Config {
@@ -31,6 +32,8 @@ pub struct Config {
     pub keep: usize,
     /// Read the client address from X-Forwarded-For. Only behind your proxy.
     pub trust_proxy: bool,
+    /// Total time for one connection, request and response together.
+    pub deadline: Duration,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -40,6 +43,7 @@ impl Default for Config {
             window: Duration::from_secs(600),
             keep: 500,
             trust_proxy: false,
+            deadline: Duration::from_secs(10),
         }
     }
 }
@@ -59,7 +63,8 @@ pub struct Response {
 pub struct Book {
     config: Config,
     entries: VecDeque<Entry>,
-    hits: HashMap<IpAddr, Vec<Instant>>,
+    /// Recent signatures by address and prefix length.
+    hits: HashMap<(IpAddr, u8), Vec<Instant>>,
 }
 
 pub fn escape(text: &str) -> String {
@@ -116,8 +121,13 @@ fn clean(text: &str) -> String {
 
 /// An IPv6 household usually holds a whole /64, so count it as one visitor.
 fn visitor(ip: IpAddr) -> IpAddr {
+    prefix(ip, 64)
+}
+
+/// The first `bits` of an IPv6 address. IPv4 is left whole.
+fn prefix(ip: IpAddr, bits: u32) -> IpAddr {
     match ip.to_canonical() {
-        IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() & (!0u128 << 64))),
+        IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() & (!0u128 << (128 - bits)))),
         ip => ip,
     }
 }
@@ -201,12 +211,28 @@ impl Book {
                 return false;
             }
         }
-        let times = self.hits.entry(visitor(ip)).or_default();
-        times.retain(&fresh);
-        if times.len() >= self.config.rate {
+        // Whoever holds an IPv6 /48 has 65,536 of the /64s inside it.
+        let mut budgets = vec![((visitor(ip), 64), self.config.rate)];
+        if ip.to_canonical().is_ipv6() {
+            let shared = self.config.rate.saturating_mul(SITE_SHARE);
+            budgets.push(((prefix(ip, 48), 48), shared));
+        }
+        // Check both before recording, so refusals add nothing to the table.
+        let spent = budgets.iter().any(|(key, limit)| {
+            let used = self
+                .hits
+                .get(key)
+                .map_or(0, |times| times.iter().filter(|t| fresh(t)).count());
+            used >= *limit
+        });
+        if spent {
             return false;
         }
-        times.push(now);
+        for (key, _) in budgets {
+            let times = self.hits.entry(key).or_default();
+            times.retain(&fresh);
+            times.push(now);
+        }
         true
     }
 
@@ -290,16 +316,39 @@ impl Book {
     }
 }
 
-fn handle(mut stream: TcpStream, book: &Mutex<Book>) -> std::io::Result<()> {
+/// Time left before `end`, or an error once it has passed.
+fn remaining(end: Instant) -> std::io::Result<Duration> {
+    end.checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+        .ok_or_else(|| std::io::ErrorKind::TimedOut.into())
+}
+
+/// Write all of `bytes` by `end`. A per-write timeout alone would let a
+/// reader that takes a few bytes at a time hold its slot for hours.
+fn send<W: Write>(
+    out: &mut W,
+    mut bytes: &[u8],
+    end: Instant,
+    arm: impl Fn(&W, Duration) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    while !bytes.is_empty() {
+        arm(out, remaining(end)?)?;
+        match out.write(&bytes[..bytes.len().min(4096)])? {
+            0 => return Err(std::io::ErrorKind::WriteZero.into()),
+            n => bytes = &bytes[n..],
+        }
+    }
+    Ok(())
+}
+
+fn handle(mut stream: TcpStream, book: &Mutex<Book>, end: Instant) -> std::io::Result<()> {
     let peer = stream.peer_addr()?.ip();
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    let started = Instant::now();
     let (mut head, mut chunk) = (Vec::new(), [0; 1024]);
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        stream.set_read_timeout(Some(remaining(end)?))?;
         let n = stream.read(&mut chunk)?;
         head.extend_from_slice(&chunk[..n]);
-        if n == 0 || head.len() > REQUEST_LIMIT || started.elapsed() > Duration::from_secs(10) {
+        if n == 0 || head.len() > REQUEST_LIMIT {
             return Ok(());
         }
     }
@@ -321,35 +370,81 @@ fn handle(mut stream: TcpStream, book: &Mutex<Book>) -> std::io::Result<()> {
     } else {
         ""
     };
-    write!(
-        stream,
+    let reply = format!(
         "HTTP/1.1 {} {reason}\r\nContent-Type: text/html; charset=utf-8\r\n{location}\
          Content-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
          Content-Security-Policy: default-src 'none'; form-action 'self'\r\nConnection: close\r\n\r\n{}",
         response.status,
         response.body.len(),
         response.body
-    )
+    );
+    send(&mut stream, reply.as_bytes(), end, |s, left| {
+        s.set_write_timeout(Some(left))
+    })
 }
 
 /// Serve until the process ends.
 pub fn serve(listener: TcpListener, book: Book) -> std::io::Result<()> {
+    // Behind a proxy every connection comes from the proxy's address.
+    let (proxied, deadline) = (book.config.trust_proxy, book.config.deadline);
     let book = Arc::new(Mutex::new(book));
-    let open = Arc::new(AtomicUsize::new(0));
+    let open = Arc::new(Mutex::new(HashMap::<IpAddr, usize>::new()));
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
             thread::sleep(Duration::from_millis(50));
             continue;
         };
-        if open.fetch_add(1, Ordering::SeqCst) >= CONNECTIONS {
-            open.fetch_sub(1, Ordering::SeqCst);
+        let Ok(peer) = stream.peer_addr().map(|a| visitor(a.ip())) else {
             continue;
+        };
+        {
+            let mut open = open.lock().unwrap_or_else(|p| p.into_inner());
+            let total: usize = open.values().sum();
+            let held = open.get(&peer).copied().unwrap_or(0);
+            if total >= CONNECTIONS || (!proxied && held >= PER_PEER) {
+                continue;
+            }
+            open.insert(peer, held + 1);
         }
         let (book, open) = (book.clone(), open.clone());
         thread::spawn(move || {
-            let _ = handle(stream, &book);
-            open.fetch_sub(1, Ordering::SeqCst);
+            let _ = handle(stream, &book, Instant::now() + deadline);
+            let mut open = open.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(held) = open.get_mut(&peer) {
+                *held -= 1;
+                if *held == 0 {
+                    open.remove(&peer);
+                }
+            }
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Accepts one byte at a time, slowly.
+    struct Trickle(usize);
+    impl Write for Trickle {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            thread::sleep(Duration::from_millis(5));
+            self.0 += 1;
+            Ok(1)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_slow_reader_is_cut_off_at_the_total_deadline() {
+        let mut out = Trickle(0);
+        let started = Instant::now();
+        let end = started + Duration::from_millis(100);
+        let why = send(&mut out, &[0; 100_000], end, |_, _| Ok(())).unwrap_err();
+        assert_eq!(why.kind(), std::io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(2) && out.0 < 100);
+    }
 }
