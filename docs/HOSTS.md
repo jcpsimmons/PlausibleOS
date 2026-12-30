@@ -2,6 +2,37 @@
 
 PlausibleOS started as a Mac app. The desktop inside it draws into a Rust pixel buffer and asks its host for files, windows and sound. The Mac host uses AppKit and Metal. A browser tab, Linux and Windows have hosts of their own around the same desktop.
 
+## What works where
+
+Every feature works or says why it cannot. "Tab" is any browser tab.
+
+| Feature | Mac app | Linux and Windows | Tab |
+|---|---|---|---|
+| Update check | Yes. It checks the signature and installs. | Says to build the newest source. Releases hold only the Mac app. | Says to reload the page, which updates with its site. |
+| Janus Patience and Declassify | Yes | Yes | Yes. Options and records stay in this browser. |
+| PDL artwork, fonts and Help | Yes | Yes | Yes |
+| Your own asset folder (`--assets`) | Yes | Yes. The `Assets` folder goes beside the settings files. | No. A tab has no command line or folder to read at start. |
+| `.pos` apps | Yes | Yes | Yes. An interpreter inside the page runs them, with the same limits. |
+| Install questions and file type checks | Yes | Yes | Yes. Drop the package on the page. |
+| `--app` package tools | Yes | Yes | No command line |
+| Calling PDL Net from Terminal | Yes | Yes | No. A web page cannot open a telnet or TLS socket. Dial says so. The phone book still saves entries. |
+| Webring, Hotlist and GET forms | Yes | Yes | Only for sites that allow requests from web pages. The bundled ring list always opens. |
+| Private address checks in Janus | Yes | Yes | Partly. See below. |
+| `pdlnet` and `guestbook` servers | Yes | Linux yes. Windows compiles and has not run. | No. They are servers, so run them on a computer. |
+
+Settings live in `~/.config/PlausibleOS` on Linux, or under `XDG_CONFIG_HOME` if you set it. Windows uses `%APPDATA%\PlausibleOS`. Installed apps go in the `Apps` folder there.
+
+### Private addresses in Janus
+
+A page on the public web must not send Janus to your router or to a server on your machine. The Mac, Linux and Windows apps look up each name themselves, refuse the request if any answer is a private address, and connect only to the address they checked. They repeat this at every redirect.
+
+A tab cannot do all of that, because the browser never tells a page which address a name has. The tab refuses private addresses that are written out, `localhost`, and names that end in `.local` or `.localhost`. It checks the address again after the redirects. These gaps remain:
+
+* A public name that resolves to a private address gets the request. Janus can show the answer only if that server allows requests from web pages.
+* A redirect into your network is followed before Janus sees it. Janus then throws the answer away.
+
+Some browsers block or ask about such requests themselves. PlausibleOS does not depend on that.
+
 ## Browser
 
 ```sh
@@ -56,7 +87,7 @@ The window uses winit and softbuffer. On Linux, winit loads the X11 or Wayland l
 
 On Windows, Pi's file tools also refuse junctions, hard links, hidden files and short names such as `GIT~1`. That code compiles and has not run on Windows.
 
-These builds have no sound, saved API keys or print queue viewer. The Linux test suite passes, and the Linux window opens and takes keyboard input under Xvfb on ARM64. Wayland, the clipboard and the file dialog still need a person at a real Linux desktop. Nobody has run the Windows build yet. It passes `cargo check` and Clippy for the MSVC target.
+These builds have no sound, saved API keys or print queue viewer. The Linux test suite passes, and the Linux window opens and takes keyboard input under Xvfb on ARM64. Under Xvfb it also ran a `.pos` app and called a PDL Net board from Terminal. Wayland, the clipboard and the file dialog still need a person at a real Linux desktop. Nobody has run the Windows build yet. The Rust code passes Clippy for both Windows targets. Its C libraries compile with MinGW and nobody has tried them with MSVC.
 
 ## How the boundary works
 
@@ -74,4 +105,4 @@ The browser draws with a 2D canvas. At 640 x 480 the desktop is one 1.2 MB image
 scripts/build-web.sh && node scripts/test-web.mjs
 ```
 
-This needs Node 22 or newer and a Chromium. It opens no window, installs no packages and blocks outside sites. It compares every canvas pixel with the original VGA capture and with a native snapshot, then repeats the comparison at 2x and 3x with black bars. It opens every program, then saves files with storage full, blocked and shared between two tabs. Pi talks to a local test server that also tries to redirect it. Set `CHROME` to choose a browser and `SAVE_WEB=dir` to keep the screenshots.
+This needs Node 22 or newer and a Chromium. It opens no window, installs no packages and blocks outside sites. It compares every canvas pixel with the stock frame in `tests/pdl` and with a native snapshot, then repeats the comparison at 2x and 3x with black bars. It opens every program, installs and runs a `.pos` app, and walks a made-up webring that tries to reach a server on this machine. It also dials from Terminal and checks for updates, then saves files with storage full, blocked and shared between two tabs. Pi talks to a local test server that also tries to redirect it. Set `CHROME` to choose a browser and `SAVE_WEB=dir` to keep the screenshots.

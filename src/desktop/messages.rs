@@ -60,7 +60,9 @@ impl Desktop {
                         continue;
                     }
                     let kind = self.win(id).kind;
-                    if kind == Kind::Calendar
+                    // All three can raise a message box, which must not replace
+                    // a dialog that is waiting for an answer.
+                    if matches!(kind, Kind::Calendar | Kind::Terminal | Kind::App(_))
                         && (self.picker.is_some()
                             || self.dialog.is_some()
                             || self.task_list.is_some())
@@ -75,6 +77,7 @@ impl Desktop {
                                 | Kind::SoundRecorder
                                 | Kind::Pi
                                 | Kind::Browser
+                                | Kind::Terminal
                         )
                     {
                         self.dispatch(id, Event::Tick(ms));
@@ -86,10 +89,17 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
+                            Kind::App(_) | Kind::Manager | Kind::Terminal
+                                if self.win(id).app.needs_paint() =>
+                            {
+                                true
+                            }
+                            Kind::Game(_) if self.win(id).app.animating() => old / 40 != ms / 40,
                             _ => self.active() == Some(id) && old / 500 != ms / 500,
                         }
                     }
                 }
+                redraw |= self.poll_updates();
                 if redraw {
                     self.host.push(HostAction::Redraw)
                 }
@@ -153,6 +163,7 @@ impl Desktop {
                 self.quit()
             }
             Input::About => self.about("Program Manager".into()),
+            Input::CheckUpdates => self.check_updates(),
             Input::Drop(p) => self.open_path(p),
             Input::PasteBitmap(c) => {
                 if let Some(id) = self.paste_to.take() {
@@ -254,7 +265,8 @@ impl Desktop {
         }
         // HELP_INDEX, HELP_PARTIALKEY and HELP_HELPONHELP are common to
         // the Win16 programs, even where their local resource IDs differ.
-        if win.kind != Kind::Help && menu::plain(title) == "Help" {
+        // Installed apps answer for their own Help menu.
+        if !matches!(win.kind, Kind::Help | Kind::App(_)) && menu::plain(title) == "Help" {
             for item in &mut items {
                 match item
                     .label
@@ -345,7 +357,7 @@ impl Desktop {
         };
         self.clear_menu();
         // Native additions have their own instructions outside the WinHelp archive.
-        if matches!(kind, Kind::Pi | Kind::Browser) && command == "contents" {
+        if matches!(kind, Kind::Pi | Kind::Browser | Kind::App(_)) && command == "contents" {
             self.dispatch(caller, Event::Command("help"));
             return;
         }

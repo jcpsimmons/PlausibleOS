@@ -4,7 +4,19 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# PDL Net is a separate server. Plain cargo build and cargo run skip it.
+[workspace]
+members = ["pdlnet", "webring/guestbook"]
+
+[features]
+default = ["apps"]
+# Runs third-party WebAssembly apps. Without it the package tools still work
+# and installed apps report that this build cannot run them.
+apps = ["dep:wasmi"]
+
 [dependencies]
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"], optional = true }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 flate2 = "1"
@@ -14,9 +26,17 @@ libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "ico", "gif", "jpeg"] }
 time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 unicode-segmentation = "1.12"
-scraper = { version = "0.25", default-features = false }
+scraper = { version = "0.25", default-features = false, features = ["atomic"] }
+html5ever = "0.36"
 url = "2"
 dpi = "0.1"
+ed25519-dalek = "2"
+sha2 = "0.10"
+
+# Terminal's encrypted calls. A browser tab has no sockets to encrypt.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The Mac pasteboard also exchanges TIFF.
@@ -41,8 +61,29 @@ softbuffer = "0.4"
 arboard = "3.7"
 rfd = "0.18"
 
+# The app package reader asks for random bytes. web.rs answers from the page.
+[target.'cfg(target_family = "wasm")'.dependencies]
+getrandom = { version = "0.4", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+guestbook = { path = "webring/guestbook" }
+wat = { version = "1", default-features = false }
+
+# An unoptimized interpreter makes the runaway-app tests take minutes.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+# The same for PDL Net's password hashing.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 strip = true

@@ -1,0 +1,12 @@
+name	color	description
+bug	d73a4a	Something is broken or looks different from Windows 3.1
+port	000080	A missing piece of the original
+app idea	f5bb06	Something Windows 3.1 never had
+good first issue	7057ff	Fits in an evening and needs nothing outside this repo
+help wanted	008672	Nobody is working on this yet
+size: S	c0c0c0	About an evening
+size: M	a0a0a0	About a weekend
+size: L	808080	Longer than a weekend
+needs source	c72b15	You need your own copy of the original source
+needs capture	10824d	Needs a frame from the original at 640 by 480
+data loss	b60205	Someone's file was lost or damaged

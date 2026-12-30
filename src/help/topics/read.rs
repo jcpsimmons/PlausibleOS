@@ -1,28 +1,43 @@
-//! Reader for the immutable data emitted by pack.rs. Only the compile-time
-//! resource is accepted here. Bitmap contents remain in the static slice.
+//! Reader for the immutable data emitted by pack.rs. A pack folder can supply
+//! this file, so a short or inconsistent library is an error and not a panic.
+//! Bitmap contents remain in the static slice.
 use super::model::*;
 
-pub(super) struct Library {
+pub(crate) struct Library {
     pub books: Vec<Book>,
     pub images: Vec<(String, &'static [u8])>,
 }
 
+static ZERO: [u8; 65536] = [0; 65536];
+
 impl Library {
-    pub(super) fn embedded() -> Self {
-        let bytes = include_bytes!("../../../assets/help/topics.bin");
-        let mut r = Reader(bytes.strip_prefix(MAGIC).expect("invalid help pack"));
+    pub(crate) fn parse(bytes: &'static [u8]) -> Result<Self, String> {
+        let mut r = Reader {
+            rest: bytes.strip_prefix(MAGIC).ok_or("not a Help library")?,
+            damaged: false,
+        };
         let books = r.list(Reader::book);
         let images = r.list(|r| (r.string(), r.bytes()));
-        assert!(r.0.is_empty(), "unexpected data after help pack");
-        Self { books, images }
+        if r.damaged || !r.rest.is_empty() {
+            return Err("damaged Help library".into());
+        }
+        Ok(Self { books, images })
     }
 }
 
-struct Reader(&'static [u8]);
+struct Reader {
+    rest: &'static [u8],
+    damaged: bool,
+}
 impl Reader {
+    // After damage every count reads as zero, so parsing ends promptly.
     fn take(&mut self, len: usize) -> &'static [u8] {
-        let (part, rest) = self.0.split_at(len);
-        self.0 = rest;
+        if self.damaged || len > self.rest.len() {
+            self.damaged = true;
+            return &ZERO[..len];
+        }
+        let (part, rest) = self.rest.split_at(len);
+        self.rest = rest;
         part
     }
     fn count(&mut self) -> usize {
@@ -36,7 +51,10 @@ impl Reader {
         self.take(n)
     }
     fn string(&mut self) -> String {
-        std::str::from_utf8(self.bytes()).unwrap().to_owned()
+        std::str::from_utf8(self.bytes())
+            .inspect_err(|_| self.damaged = true)
+            .unwrap_or_default()
+            .to_owned()
     }
     fn list<T>(&mut self, read: impl Fn(&mut Self) -> T) -> Vec<T> {
         (0..self.count()).map(|_| read(self)).collect()

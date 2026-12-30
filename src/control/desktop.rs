@@ -4,6 +4,7 @@
 mod pattern;
 mod wallpaper;
 use self::pattern::Editor;
+pub(crate) use self::wallpaper::check as check_wallpaper;
 pub(super) use self::{pattern::Patterns, wallpaper::Wallpaper};
 use super::{
     SETTINGS, Settings,
@@ -828,7 +829,10 @@ mod tests {
         assert_eq!(d.profile.wall.index, 1);
         d.select(d.profile.wall.browse_index());
         assert!(matches!(d.take_request(), Action::Import("wallpaper")));
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/control");
+        let root = crate::assets::classic_for_tests()
+            .folder()
+            .unwrap()
+            .join("control");
         assert!(d.import(&root.join("PATTERNS.INI")).is_err());
         assert_eq!(d.profile.wall.index, 1);
         d.import(&root.join("wallpaper/ARCADE.BMP")).unwrap();

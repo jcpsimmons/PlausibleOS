@@ -38,6 +38,7 @@ pub mod words {
         pub const SYSTEM: &str = "macOS";
         pub const KEYBOARD_DRIVER: &str = "macOS keyboard and text input";
         pub const MOUSE_DRIVER: &str = "macOS pointer and trackpad";
+        pub const NO_UPDATES: &str = "Updates are unavailable in this session.";
     }
     #[cfg(target_family = "wasm")]
     mod host {
@@ -58,6 +59,8 @@ pub mod words {
         pub const SYSTEM: &str = "Browser";
         pub const KEYBOARD_DRIVER: &str = "Browser keyboard and text input";
         pub const MOUSE_DRIVER: &str = "Browser pointer and touch";
+        pub const NO_UPDATES: &str =
+            "This page updates when its site does.\nReload it to get the newest version.";
     }
     #[cfg(not(any(target_os = "macos", target_family = "wasm")))]
     mod host {
@@ -78,6 +81,7 @@ pub mod words {
         pub const SYSTEM: &str = "System";
         pub const KEYBOARD_DRIVER: &str = "System keyboard and text input";
         pub const MOUSE_DRIVER: &str = "System pointer";
+        pub const NO_UPDATES: &str = "Only the Mac app updates itself.\nTo update this copy, get the newest source and build it again.";
     }
     pub use host::*;
     #[cfg(not(target_family = "wasm"))]
@@ -95,6 +99,7 @@ pub mod words {
         [
             ("the Mac filesystem", DISK),
             ("Open in Mac Browser", &external),
+            ("from this Mac", "from PlausibleOS"),
             ("your Mac browser", "another browser"),
             ("your Mac", "the system clipboard"),
             ("copies Mac paths", "copies paths"),
@@ -204,6 +209,18 @@ pub fn utc_offset() -> UtcOffset {
     UtcOffset::from_whole_seconds(crate::web::offset_minutes() * 60).unwrap_or(UtcOffset::UTC)
 }
 
+/// Milliseconds from a fixed point, for measuring how long work takes.
+#[cfg(not(target_family = "wasm"))]
+pub fn elapsed_ms() -> u64 {
+    use std::{sync::OnceLock, time::Instant};
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+#[cfg(target_family = "wasm")]
+pub fn elapsed_ms() -> u64 {
+    crate::web::unix_ms() as u64
+}
+
 /// Run blocking work away from the event loop. A browser tab has one thread
 /// and its disk is memory, so the same work completes before this returns.
 #[cfg(not(target_family = "wasm"))]
@@ -240,7 +257,7 @@ pub fn random() -> io::Result<u128> {
     Ok(crate::web::random())
 }
 
-/// The system HTTP client. PlausibleOS never bundles a TLS stack.
+/// The system HTTP client, which loads pages and talks to Pi's providers.
 #[cfg(not(target_family = "wasm"))]
 pub fn curl() -> std::process::Command {
     #[cfg(windows)]

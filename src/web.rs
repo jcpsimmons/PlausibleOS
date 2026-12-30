@@ -61,6 +61,20 @@ pub(crate) fn random() -> u128 {
     (0..4).fold(0, |n, _| n << 32 | u128::from(entropy()))
 }
 
+/// Crates that want random bytes ask here. scripts/build-web.sh selects this
+/// function, because the crate's own version needs wasm-bindgen's glue.
+#[unsafe(no_mangle)]
+unsafe extern "Rust" fn __getrandom_v03_custom(
+    dest: *mut u8,
+    len: usize,
+) -> Result<(), getrandom::Error> {
+    for i in 0..len {
+        // SAFETY: getrandom passes a writable buffer of `len` bytes.
+        unsafe { dest.add(i).write(entropy() as u8) };
+    }
+    Ok(())
+}
+
 thread_local! {
     static STAGING: RefCell<Vec<u8>> = RefCell::default();
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };

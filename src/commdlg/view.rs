@@ -2,11 +2,11 @@
 //! templates (Helv 8). FILEOPEN.C::DrawItem supplies indentation, masks,
 //! current-folder glyphs, and disabled Save As list styling.
 use super::*;
+use crate::assets::Asset;
 use crate::{
     gdi::*,
     notepad::dialogs::{LABEL, button, frame, label},
 };
-use std::sync::LazyLock;
 use unicode_segmentation::UnicodeSegmentation;
 
 const WIDTH: i32 = 472;
@@ -25,9 +25,9 @@ pub(super) const fn controls(c: Control) -> Rect {
     }
 }
 
-static ICONS: LazyLock<Vec<Color>> = LazyLock::new(|| {
+static ICONS: Asset<Vec<Color>> = Asset::new(|p| {
     let im = image::load_from_memory_with_format(
-        include_bytes!("FILEBMPS.BMP"),
+        p.bytes("commdlg/FILEBMPS.BMP"),
         image::ImageFormat::Bmp,
     )
     .expect("FILEBMPS")
@@ -49,8 +49,8 @@ static ICONS: LazyLock<Vec<Color>> = LazyLock::new(|| {
     }
     pixels
 });
-static ARROW: LazyLock<Vec<Color>> = LazyLock::new(|| {
-    image::load_from_memory_with_format(include_bytes!("COMBO.BMP"), image::ImageFormat::Bmp)
+static ARROW: Asset<Vec<Color>> = Asset::new(|p| {
+    image::load_from_memory_with_format(p.bytes("control/COMBO.BMP"), image::ImageFormat::Bmp)
         .expect("COMBO")
         .to_rgb8()
         .pixels()

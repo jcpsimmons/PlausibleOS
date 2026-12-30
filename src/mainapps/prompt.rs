@@ -4,13 +4,14 @@
 //! not part of the Rust app. A bounded, read-only native command interpreter
 //! handles common commands and never forwards input to a shell.
 use super::*;
+use crate::assets::Asset;
 use crate::kernel::read_file;
 use crate::platform::fs;
 use std::{collections::VecDeque, path::PathBuf};
 
 // WIN386R/VMDOSAPP/FONTS/EGA12.FNT. The 8x12 strike's glyphs are
 // packed as twelve one-byte big-endian rows per OEM code, indexed by code.
-const GLYPHS: &[u8; 3072] = include_bytes!("prompt/ega12.bin");
+static GLYPHS: Asset<&'static [u8]> = Asset::new(|p| p.bytes("prompt/ega12.bin"));
 const LINE_LIMIT: usize = 2048;
 const BYTE_LIMIT: usize = 256 * 1024;
 const INPUT_LIMIT: usize = 255;

@@ -64,7 +64,13 @@ impl Dialog {
                 } else {
                     ("group", &group.name)
                 };
-                d.question = format!("Are you sure you want to delete the {object} '{name}'?");
+                d.question = if manager.last_shortcut().is_some() {
+                    crate::platform::words::adapt(format!(
+                        "Are you sure you want to delete '{name}'? This removes the app from this Mac."
+                    ))
+                } else {
+                    format!("Are you sure you want to delete the {object} '{name}'?")
+                };
             }
             Form::Group(false) => {
                 d.edits[0].set(&group.name);
@@ -239,7 +245,7 @@ impl Dialog {
     }
     fn list_len(&self, manager: &Manager) -> usize {
         if self.picker {
-            PROGRAMS.len()
+            programs().len()
         } else if let Some(t) = &self.targets {
             t.len()
         } else {
@@ -329,7 +335,7 @@ impl Dialog {
                     break;
                 }
                 let s = if self.picker {
-                    PROGRAMS[i].name
+                    programs()[i].name
                 } else {
                     &manager.groups[i].name
                 };
@@ -362,7 +368,7 @@ impl Dialog {
                 }
             }
             if self.icon_picker {
-                icons::draw(c, r.right() - 65, r.y + 157, PROGRAMS[self.selected].kind)
+                icons::draw(c, r.right() - 65, r.y + 157, programs()[self.selected].kind)
             }
         } else {
             match self.form {
@@ -385,10 +391,8 @@ impl Dialog {
                     }
                 }
                 Form::Delete => {
-                    static BANG: std::sync::LazyLock<icons::Icon> =
-                        std::sync::LazyLock::new(|| {
-                            icons::decode(include_bytes!("../../assets/vga/BANG.ICO"))
-                        });
+                    static BANG: crate::assets::Asset<icons::Icon> =
+                        crate::assets::Asset::new(|p| icons::decode(p.bytes("vga/BANG.ICO")));
                     c.blit(r.x + 23, r.y + 40, 32, 32, &*BANG);
                     let lines = self.question_lines(client.w);
                     let dy = if lines.len() == 1 { 8 } else { 0 };
@@ -480,7 +484,7 @@ impl Dialog {
         }
         if self.picker {
             self.picker = false;
-            let p = &PROGRAMS[self.selected];
+            let p = &programs()[self.selected];
             if self.icon_picker {
                 self.icon_kind = Some(p.kind);
                 self.icon_picker = false;
@@ -631,24 +635,26 @@ impl Dialog {
             }
             Form::Windows => m.restore(self.selected),
             Form::Delete => {
-                if m.has_item() {
+                if let Some(app) = m.last_shortcut()
+                    && crate::apps::find(app.as_str()).is_some()
+                {
+                    // The catalog change removes the shortcut.
+                    if let Err(e) = crate::apps::uninstall(app) {
+                        return (Action::Message("Delete".into(), e), false);
+                    }
+                    m.sync_apps();
+                } else if m.has_item() {
                     m.groups[id].items.remove(0);
                     if m.auto_arrange {
                         m.groups[id].arrange(win)
                     }
                 } else if m.groups.len() > 1 {
-                    m.groups.remove(id);
-                    m.stack.retain(|&index| index != id);
-                    for index in &mut m.stack {
-                        if *index > id {
-                            *index -= 1
-                        }
-                    }
+                    m.remove_group(id);
                 }
             }
             Form::Search => {
                 let q = name.to_ascii_lowercase();
-                let text = if let Some(p) = PROGRAMS
+                let text = if let Some(p) = programs()
                     .iter()
                     .find(|p| p.name.to_ascii_lowercase().contains(&q))
                 {
@@ -775,7 +781,7 @@ impl Dialog {
                 let q = text.to_ascii_lowercase();
                 if let Some(i) = (1..=count).map(|i| (self.selected + i) % count).find(|&i| {
                     let name = if self.picker {
-                        PROGRAMS[i].name
+                        programs()[i].name
                     } else {
                         let id = self.targets.as_ref().map_or(i, |t| t.id(i));
                         &m.groups[id].name

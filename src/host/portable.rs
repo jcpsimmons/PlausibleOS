@@ -62,6 +62,9 @@ impl ApplicationHandler for Host {
                 for path in self.files.drain(..) {
                     session.dispatch(el, Input::Drop(path));
                 }
+                if let Some(error) = crate::assets::take_problem() {
+                    session.desktop.asset_error(error);
+                }
                 self.session = Some(session);
             }
             Err(error) => {

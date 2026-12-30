@@ -28,6 +28,8 @@ execFileSync("cargo", ["run", "--quiet", "--locked", "--", "--snapshot", "dark-d
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png" };
 let stolen = 0; // requests that followed a redirect to another origin
+let inside = 0; // requests that a public page aimed at this machine
+let onFetch; // answers requests to other sites while a test runs
 let provider; // what Pi's fake server last received
 const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
@@ -44,13 +46,17 @@ const server = createServer((req, res) => {
     const other = `http://127.0.0.1:${server.address().port}/stolen`;
     return res.writeHead(307, { location: other, "access-control-allow-origin": "*" }).end();
   }
+  if (path.startsWith("/inside")) {
+    inside++;
+    return res.writeHead(200, { "content-type": "text/html", "access-control-allow-origin": "*" }).end("<p>Private page");
+  }
   if (path === "/stolen") {
     stolen++;
     res.writeHead(200, { "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
     return res.end(JSON.stringify({ choices: [{ message: { content: "From elsewhere" } }] }));
   }
   const file = path === "/native.png" ? native
-    : path === "/stock.png" ? join(root, "tests/vga/stockvga_clean.png")
+    : path === "/stock.png" ? join(root, "tests/pdl/desktop.png")
     : path === "/docs.png" ? join(root, "docs/screenshots/PlausibleOS.png")
     : join(root, "dist/web", path === "/" ? "index.html" : basename(path));
   if (!existsSync(file)) return res.writeHead(404).end();
@@ -81,6 +87,7 @@ socket.onmessage = ({ data }) => {
   if (m.id) { const [ok, no] = waiting.get(m.id); waiting.delete(m.id); m.error ? no(new Error(m.error.message)) : ok(m.result); }
   // The unsaved-document prompt. The next test always starts over.
   if (m.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true });
+  if (m.method === "Fetch.requestPaused") onFetch(m.params);
   if (m.method === "Runtime.exceptionThrown") problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") problems.push(JSON.stringify(m.params.args.map((a) => a.value ?? a.description)));
 };
@@ -138,8 +145,9 @@ const hash = () => evaluate(`(async () => {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", d))).join();
 })()`);
 const ALT = 1, CTRL = 2;
+const LINK = [22, 98]; // the first line of a page in Janus
 const PROGRAMS = ["write", "pbrush", "calc", "winfile", "winhelp", "control", "printman", "clipbrd", "setup", "pifedit",
-  "calendar", "cardfile", "clock", "charmap", "terminal", "recorder", "packager", "soundrec", "mplayer"];
+  "calendar", "cardfile", "clock", "charmap", "terminal", "recorder", "packager", "soundrec", "mplayer", "patience", "declass", "janus", "webring"];
 const press = async (key, code = "", modifiers = 0) => {
   const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9 }[key] ?? key.toUpperCase().charCodeAt(0);
   const event = { key, code, modifiers, windowsVirtualKeyCode };
@@ -175,7 +183,7 @@ try {
   await send("Network.enable");
   await send("Network.setBlockedURLs", { urls: ["https://*"] });
 
-  await check("stock VGA desktop equals the original Windows 3.1 capture, 0 pixels differ", async () => {
+  await check("stock desktop equals the reference frame that native tests check, 0 pixels differ", async () => {
     await open("?reference");
     assert.equal(await compare("/stock.png", 1, 0, 0), 0);
     await shot("stock");
@@ -353,6 +361,8 @@ try {
       await run(name); await sleep(250);
       assert.notEqual(await hash(), before, name);
       assert.equal(await evaluate(`document.getElementById("note").textContent`), "", name);
+      // Chromium logs the request that Janus makes and this test blocks.
+      if (["janus", "webring"].includes(name)) problems.length = 0;
       assert.deepEqual(problems, [], name);
       await shot(`run-${name}`);
     }
@@ -419,6 +429,105 @@ try {
     await shot("janus");
     await run("notepad"); // still responsive after the refusal
     problems.length = 0; // Chromium logs the refused request itself.
+  });
+  await check("the webring loads pages and pictures, and keeps public pages off this network", async () => {
+    await send("Network.setBlockedURLs", { urls: [] });
+    await send("Fetch.enable", { patterns: [{ urlPattern: "https://*" }] });
+    const asked = [];
+    const html = (body) => ["text/html", Buffer.from(body).toString("base64")];
+    const gif = ["image/gif", "R0lGODlhAQABAIAAAP8AAP///ywAAAAAAQABAAACAkQBADs="];
+    const pages = {
+      "https://ring.test/": html(`<title>Member</title><h1>Hi</h1><img src="p.gif" width="40" height="40"><img src="${origin}/inside.gif">
+        <form action="sign"><input name="who"><input type="submit" value="Sign"></form>`),
+      "https://ring.test/p.gif": gif,
+      "https://ring.test/sign?who=me": html("<title>Signed</title><p>Thanks"),
+      "https://ring.test/lure": html(`<title>Lure</title><a href="${origin}/inside">open</a>`),
+    };
+    onFetch = ({ requestId, request }) => {
+      asked.push(request.url);
+      if (request.url === "https://ring.test/bounce") return send("Fetch.fulfillRequest", { requestId, responseCode: 302,
+        responseHeaders: [{ name: "location", value: `${origin}/inside` }, { name: "access-control-allow-origin", value: "*" }] });
+      const page = pages[request.url];
+      if (!page) return send("Fetch.failRequest", { requestId, errorReason: "ConnectionRefused" });
+      send("Fetch.fulfillRequest", { requestId, responseCode: 200, body: page[1],
+        responseHeaders: [{ name: "content-type", value: page[0] }, { name: "access-control-allow-origin", value: "*" }] });
+    };
+    const go = async (url) => { await press("l", "KeyL", CTRL); await type(url); await press("Enter"); await sleep(600); };
+    await open();
+    await run("janus");
+    await go("https://ring.test/");
+    await shot("ring");
+    assert.ok(asked.includes("https://ring.test/p.gif"), "the picture is requested");
+    await mouse("mousePressed", 80, 136); await mouse("mouseReleased", 80, 136); await type("me"); await press("Enter"); await sleep(600);
+    await shot("ring-form");
+    assert.ok(asked.includes("https://ring.test/sign?who=me"), asked.join());
+    assert.equal(inside, 0, "a picture on this network is not requested");
+    await go("https://ring.test/lure");
+    const before = await hash();
+    await mouse("mousePressed", LINK[0], LINK[1]); await mouse("mouseReleased", LINK[0], LINK[1]); await sleep(400);
+    await shot("ring-lure");
+    assert.notEqual(await hash(), before, "the refusal is shown");
+    assert.equal(inside, 0, "a link into this network is not requested");
+    await go("https://ring.test/bounce");
+    await shot("ring-bounce");
+    await send("Fetch.disable");
+    await send("Network.setBlockedURLs", { urls: ["https://*"] });
+    problems.length = 0; // The refusals above.
+  });
+  await check("Terminal says why a tab cannot dial and keeps running", async () => {
+    await open();
+    await run("terminal");
+    const before = await hash();
+    await press("p", "KeyP", ALT); await press("d", "KeyD"); await sleep(400);
+    await shot("dial");
+    assert.notEqual(await hash(), before);
+    await press("s", "KeyS", ALT); await press("n", "KeyN"); await frame();
+    await press("Tab", "Tab"); await type("x"); await press("s", "KeyS", ALT); await frame();
+    await shot("phone");
+    assert.match(await saved("/WINDOWS/TERMINAL.INI") ?? "", /localhost/, "the phone book is still saved");
+    await press("Escape"); await frame();
+  });
+  await check("Check for Updates explains how a page updates", async () => {
+    await open();
+    const before = await hash();
+    await press("h", "KeyH", ALT); await press("u", "KeyU"); await frame();
+    await shot("updates");
+    assert.notEqual(await hash(), before);
+    await press("Enter"); await frame();
+    assert.equal(await hash(), before);
+  });
+  await check("a dropped .pos app asks, installs, survives a reload and runs", async () => {
+    await open();
+    const app = readFileSync(join(root, "tests/apps/pixels.pos")).toString("base64");
+    const give = () => evaluate(`(() => { const d = new DataTransfer();
+      d.items.add(new File([Uint8Array.from(atob("${app}"), (c) => c.charCodeAt(0))], "pixels.pos"));
+      window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
+    const installed = () => evaluate(`Object.keys(localStorage).filter((k) => k.endsWith(".pos"))`);
+    await give(); await sleep(400);
+    await shot("app-question");
+    assert.deepEqual(await installed(), []);
+    await press("n", "KeyN"); await frame();
+    assert.deepEqual(await installed(), []);
+    await give(); await sleep(400);
+    await press("y", "KeyY"); await frame();
+    await shot("app-installed");
+    assert.equal((await installed()).length, 1);
+    await open();
+    const before = await hash();
+    await run("pixels"); await sleep(400);
+    await shot("app");
+    assert.notEqual(await hash(), before);
+    await mouse("mousePressed", 250, 200); await mouse("mouseReleased", 250, 200); await frame();
+    const blank = await hash();
+    await mouse("mousePressed", 60, 100); await mouse("mouseReleased", 60, 100); await frame();
+    await shot("app-drawn");
+    assert.notEqual(await hash(), blank, "the app draws");
+  });
+  await check("game options are saved in this browser", async () => {
+    await open();
+    await run("patience"); await sleep(300);
+    await press("F4", "F4", ALT); await frame();
+    assert.ok(await evaluate(`Object.keys(localStorage).some((k) => /PATIENCE/i.test(k))`), "the game profile");
   });
   await check("quitting ends the session cleanly", async () => {
     await open();

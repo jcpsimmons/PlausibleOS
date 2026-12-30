@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "id": "org.pdl.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "author": "Dr. Josh C. Simmons",
+  "description": "A window, a menu and a button.",
+  "window": { "width": 260, "height": 110, "resizable": false }
+}

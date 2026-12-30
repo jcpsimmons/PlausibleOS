@@ -1,5 +1,5 @@
 //! Glyphs that the original strikes lack, for hosts without CoreText.
-//! `assets/fonts/extended.bin` holds the masks that `unicode.rs` makes on
+//! `assets/extended.bin` holds the masks that `unicode.rs` makes on
 //! macOS: the later Windows ANSI characters in every face, then the DOS code
 //! page in the fixed face. The ignored test below rebuilds it.
 
@@ -43,7 +43,7 @@ const FACES: [Font; 34] = [
     Font::Times21,
     Font::Times29,
 ];
-static MASKS: &[u8] = include_bytes!("../../assets/fonts/extended.bin");
+static MASKS: &[u8] = include_bytes!("../../assets/extended.bin");
 
 fn record(face: Font) -> usize {
     1 + face.height() as usize * face.row_bytes()
@@ -88,7 +88,7 @@ mod tests {
         assert!(rasterize(Font::System, "日").is_none());
     }
 
-    /// EXTENDED_GLYPHS=assets/fonts/extended.bin cargo test --lib rebuild_extended -- --ignored
+    /// EXTENDED_GLYPHS=assets/extended.bin cargo test --lib rebuild_extended -- --ignored
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "writes a font asset from this Mac's CoreText"]

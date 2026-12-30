@@ -1,5 +1,7 @@
 pub mod accessories;
 pub mod api;
+pub mod apps;
+pub mod assets;
 mod brand;
 pub mod browser;
 pub mod calc;
@@ -8,6 +10,7 @@ pub mod commdlg;
 pub mod control;
 pub mod desktop;
 pub mod files;
+pub mod games;
 pub mod gdi;
 pub mod help;
 #[cfg(target_os = "macos")]
@@ -31,6 +34,7 @@ pub mod platform;
 pub mod pointer;
 mod present;
 pub mod printing;
+pub mod update;
 #[cfg(target_family = "wasm")]
 pub mod web;
 pub mod write;

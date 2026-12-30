@@ -1,0 +1,173 @@
+path	classic_bytes	classic_fnv1a64	loaded_by	replacement	replacement_source
+calendar/alarm.bmp	96	a2187071afb74aae	src/accessories/calendar/layout.rs	assets/pdl/calendar/alarm.bmp	parts.py, original art
+clock/arial-clock.ttf	2456	e9f0e5a27f452623	src/accessories/clock.rs	assets/pdl/clock/arial-clock.ttf	fonts.py, Liberation 2.1.5, OFL-1.1
+clock/courier-new-clock.ttf	2940	69020efc93b48450	src/accessories/clock.rs	assets/pdl/clock/courier-new-clock.ttf	fonts.py, Liberation 2.1.5, OFL-1.1
+clock/times-clock.ttf	2788	80dc49a840d782ee	src/accessories/clock.rs	assets/pdl/clock/times-clock.ttf	fonts.py, Liberation 2.1.5, OFL-1.1
+commdlg/FILEBMPS.BMP	1142	0ad117facf208baa	src/commdlg/view.rs	assets/pdl/commdlg/FILEBMPS.BMP	parts.py, original art
+control/COLOR.ICO	1086	0becebbfb11a6b7b	src/control/panel.rs	assets/pdl/control/COLOR.ICO	icons.py, original art
+control/COLORTAB.BIN	194	69db29e663efe5c2	src/control/color.rs	assets/pdl/control/COLORTAB.BIN	parts.py, original art
+control/COMBO.BMP	98	1e9beea2b7a28179	src/control/widgets.rs	assets/pdl/control/COMBO.BMP	parts.py, original art
+control/CONFIG.BIN	98	b9938057d616b715	src/control.rs (test only)	none	values written as constants, checked against this file
+control/CPWIN386.ICO	1086	8fd4a4b4f0064a0d	src/control/panel.rs	assets/pdl/control/CPWIN386.ICO	icons.py, original art
+control/DATE.ICO	1086	7828f300dceb70a9	src/control/panel.rs	assets/pdl/control/DATE.ICO	icons.py, original art
+control/DESKTOP.ICO	1086	2b8b3ec8a2110e94	src/control/panel.rs	assets/pdl/control/DESKTOP.ICO	icons.py, original art
+control/DRIVERS.ICO	1846	27f163f3c4116bc5	src/control/panel.rs	assets/pdl/control/DRIVERS.ICO	icons.py, original art
+control/FONT.ICO	1086	6d4fff61698ab5bd	src/control/panel.rs	assets/pdl/control/FONT.ICO	icons.py, original art
+control/INTL.ICO	1086	fe604d8abc2f7a99	src/control/panel.rs	assets/pdl/control/INTL.ICO	icons.py, original art
+control/KEYBD.ICO	1086	2bed371262072530	src/control/panel.rs	assets/pdl/control/KEYBD.ICO	icons.py, original art
+control/MOUSE.ICO	1086	4b0d7e500b7991ee	src/control/panel.rs	assets/pdl/control/MOUSE.ICO	icons.py, original art
+control/PATTERNS.INI	450	9cecaf2c824bf526	src/control/desktop/pattern.rs	assets/pdl/control/PATTERNS.INI	parts.py, original art
+control/PORTS.ICO	1086	01314966adea8d51	src/control/panel.rs	assets/pdl/control/PORTS.ICO	icons.py, original art
+control/PRINTER.ICO	1086	8b33761d29e9f938	src/control/panel.rs	assets/pdl/control/PRINTER.ICO	icons.py, original art
+control/SCHEMES.INI	2816	5e8fd075463ea0f2	src/control/color.rs	assets/pdl/control/SCHEMES.INI	parts.py, original art
+control/SND.ICO	1846	22381ffacd3886a1	src/control/panel.rs	assets/pdl/control/SND.ICO	icons.py, original art
+control/wallpaper/256COLOR.BMP	5078	50dba51113f5216e	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/AIRMAIL.BMP	19346	65709a20dda1bf64	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/ARCADE.BMP	630	db42a9c209c9b737	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/ARCHES.BMP	10358	f4e600d9d1ef87a5	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/ARGYLE.BMP	630	3bb5aed4dedfca4d	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/BARCODE.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/BARCODE.BMP	parts.py, original art
+control/wallpaper/BLINDS.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/BLINDS.BMP	parts.py, original art
+control/wallpaper/BOXES.BMP	630	3a1cfa6685c4c31b	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/CARS.BMP	630	ece5ae351472f1d9	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/CASTLE.BMP	778	4192da74fc3aa9ac	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/CHESS.BMP	153718	af3b9fd0b94a2645	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/CHITZ.BMP	19918	faec66950835850e	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/EGYPT.BMP	630	d1f477be246ac9e9	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/EYES.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/EYES.BMP	parts.py, original art
+control/wallpaper/FLOCK.BMP	1630	67da2bc63e6b323d	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/HALFTONE.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/HALFTONE.BMP	parts.py, original art
+control/wallpaper/HONEY.BMP	854	1d82efd47db17c32	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/LEAVES.BMP	15118	8ad8a03d7216b117	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/MARBLE.BMP	27646	201ed2542ce6ccbb	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/MOSAIC.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/MOSAIC.BMP	parts.py, original art
+control/wallpaper/PAPER.BMP	9662	fbbb3bc6af887c62	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/PARTY.BMP	38518	77fd6cf22036323c	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/PROFILES.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/PROFILES.BMP	parts.py, original art
+control/wallpaper/PYRAMID.BMP	630	55c4fe9e2b6cccd9	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/REDACTED.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/REDACTED.BMP	parts.py, original art
+control/wallpaper/REDBRICK.BMP	630	8e0a19f87e44a612	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/RIBBONS.BMP	38518	92436fc39da68986	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/RIVETS.BMP	630	539ce3d848ed17cd	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/ROSETTE.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/ROSETTE.BMP	parts.py, original art
+control/wallpaper/SHREDDER.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/SHREDDER.BMP	parts.py, original art
+control/wallpaper/SIGNAL.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/SIGNAL.BMP	parts.py, original art
+control/wallpaper/SLASH.BMP	2038	61e7391a765e42ac	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/SPOTS.BMP	4558	b4932838a107813a	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/SQUARES.BMP	630	3d55495b6c62ff8c	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/STATIC.BMP	-	-	src/control/desktop/wallpaper.rs	assets/pdl/control/wallpaper/STATIC.BMP	parts.py, original art
+control/wallpaper/STEEL.BMP	7174	eeb1882e86ec0d1a	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/TARTAN.BMP	32886	13eb95b2e7c8afb9	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/THATCH.BMP	598	671829604389301b	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/WEAVE.BMP	190	98996505af511619	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/WINLOGO.BMP	38518	e44e572c2b3454e4	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+control/wallpaper/ZIGZAG.BMP	630	118a17d90b70dea5	src/control/desktop/wallpaper.rs	none	the PDL pack has its own wallpaper list
+cursors/BRHAND.CUR	326	4c92728d9f55a42e	src/pointer.rs	assets/pdl/cursors/BRHAND.CUR	parts.py, original art
+cursors/CROSS.CUR	326	4a609647873e28f4	src/pointer.rs	assets/pdl/cursors/CROSS.CUR	parts.py, original art
+cursors/FLOOD.CUR	326	66d768062956f4c3	src/pointer.rs	assets/pdl/cursors/FLOOD.CUR	parts.py, original art
+cursors/IBEAM.CUR	326	840e29d4b098e95e	src/pointer.rs	assets/pdl/cursors/IBEAM.CUR	parts.py, original art
+cursors/NORMAL.CUR	326	e245057cc8be2f2c	src/pointer.rs	assets/pdl/cursors/NORMAL.CUR	parts.py, original art
+cursors/PICK.CUR	326	408a76da05035f01	src/pointer.rs	assets/pdl/cursors/PICK.CUR	parts.py, original art
+cursors/SIZEALL.CUR	326	a9359c522a7259e4	src/pointer.rs	assets/pdl/cursors/SIZEALL.CUR	parts.py, original art
+cursors/SIZENESW.CUR	326	b131dec08045b9d2	src/pointer.rs	assets/pdl/cursors/SIZENESW.CUR	parts.py, original art
+cursors/SIZENS.CUR	326	4cea11db01a45306	src/pointer.rs	assets/pdl/cursors/SIZENS.CUR	parts.py, original art
+cursors/SIZENWSE.CUR	326	a8494260aa9d63c2	src/pointer.rs	assets/pdl/cursors/SIZENWSE.CUR	parts.py, original art
+cursors/SIZEWE.CUR	326	3c0c2ce43c8d4ddf	src/pointer.rs	assets/pdl/cursors/SIZEWE.CUR	parts.py, original art
+cursors/WAIT.CUR	326	a88976e057b81e3b	src/pointer.rs	assets/pdl/cursors/WAIT.CUR	parts.py, original art
+fonts/HELVE12.FNT	8092	4deeb433e12f52d2	src/help/layout.rs	assets/pdl/fonts/HELVE12.FNT	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/arial.bin	6496	d136401db93bb6d5	src/gdi/text.rs	assets/pdl/fonts/arial.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial13.bin	7392	c7f80fdd186ce33a	src/gdi/text.rs	assets/pdl/fonts/arial13.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial13b.bin	7392	7c1d6bad51467e0a	src/gdi/text.rs	assets/pdl/fonts/arial13b.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial15b.bin	16352	b4bb6f227e20c3b8	src/gdi/text.rs	assets/pdl/fonts/arial15b.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial16b.bin	17248	1e15d844cbc995bf	src/gdi/text.rs	assets/pdl/fonts/arial16b.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial19.bin	19936	57e80c10576cded9	src/gdi/text.rs	assets/pdl/fonts/arial19.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial20.bin	20832	498d9e61f3d98de3	src/gdi/text.rs	assets/pdl/fonts/arial20.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial21.bin	21728	fc5e6dd9b4a683b0	src/gdi/text.rs	assets/pdl/fonts/arial21.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial27.bin	28896	ebdc3441c53d6833	src/gdi/text.rs	assets/pdl/fonts/arial27.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arial28.bin	28896	aa5bd37c6a8e6f33	src/gdi/text.rs	assets/pdl/fonts/arial28.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/arialb.bin	6496	024d98b2604af016	src/gdi/text.rs	assets/pdl/fonts/arialb.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/cour18.bin	9184	2b3ccbf13372374d	src/gdi/text.rs	assets/pdl/fonts/cour18.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/cour25.bin	26208	53b773c19b9014ad	src/gdi/text.rs	assets/pdl/fonts/cour25.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/courier-vga.bin	6048	c8d65e5b341099f1	src/gdi/text.rs	assets/pdl/fonts/courier-vga.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/courier-vga10.bin	7392	99e1b1660d8fe680	src/gdi/text.rs	assets/pdl/fonts/courier-vga10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/courier-vga12.bin	9184	563bec74130c182d	src/gdi/text.rs	assets/pdl/fonts/courier-vga12.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/courier.bin	6496	c0f49b8afdb5c4a9	src/gdi/text.rs	assets/pdl/fonts/courier.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/fixed.bin	6944	c2b354ea343cc30b	src/gdi/text.rs	assets/pdl/fonts/fixed.bin	fonts.py, Terminus 4.49.1, OFL-1.1
+fonts/normal-bold.bin	6048	dbf63505f883282d	src/gdi/text.rs	assets/pdl/fonts/normal-bold.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/normal.bin	6048	8937f5e3313d3c8c	src/gdi/text.rs	assets/pdl/fonts/normal.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/oem7x13.bin	-	-	src/organizer/terminal.rs	assets/pdl/fonts/oem7x13.bin	oem.py, misc-fixed, public domain
+fonts/sans10.bin	7392	6b76ad48436286b6	src/gdi/text.rs	assets/pdl/fonts/sans10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/serif.bin	6048	f5b4ae3e7d8facc3	src/gdi/text.rs	assets/pdl/fonts/serif.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/serif10.bin	7392	8459609bcf652b68	src/gdi/text.rs	assets/pdl/fonts/serif10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/serif12.bin	8736	a5216d736c5c2722	src/gdi/text.rs	assets/pdl/fonts/serif12.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/symbol-vga.bin	6048	ac3a08b8205bac11	src/gdi/text.rs	assets/pdl/fonts/symbol-vga.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/symbol.bin	6048	aad7d99ca0242dc6	src/gdi/text.rs	assets/pdl/fonts/symbol.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/system.bin	7392	131f1b4220e2018c	src/gdi/text.rs	assets/pdl/fonts/system.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/times.bin	6496	ca29efc920238084	src/gdi/text.rs	assets/pdl/fonts/times.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/times13.bin	6944	69cd17ad9c896a17	src/gdi/text.rs	assets/pdl/fonts/times13.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/times15.bin	7840	04c25d2c7f9fd0d3	src/gdi/text.rs	assets/pdl/fonts/times15.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/times15i.bin	14560	0ac32ac0a4e7be42	src/gdi/text.rs	assets/pdl/fonts/times15i.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/times21.bin	20832	b87ff1111ceafcb8	src/gdi/text.rs	assets/pdl/fonts/times21.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/times29.bin	29792	366295d58273bbe5	src/gdi/text.rs	assets/pdl/fonts/times29.bin	fonts.py, Liberation 2.1.5, OFL-1.1
+fonts/wingding.bin	12768	9455e185784c62fe	src/gdi/text.rs	assets/pdl/fonts/wingding.bin	fonts.py, Noto Symbols and DejaVu Sans
+groups/ACCESSOR.GRP	9447	587c3e4da94f3b88	src/manager/grp.rs	assets/pdl/groups/ACCESSOR.GRP	parts.py, group names and program names only
+groups/GAMES.GRP	1480	11829261466244b0	src/manager/grp.rs	assets/pdl/groups/GAMES.GRP	parts.py, group names and program names only
+groups/MAIN.GRP	6529	1d62cde6259abf3b	src/manager/grp.rs	assets/pdl/groups/MAIN.GRP	parts.py, group names and program names only
+groups/STARTUP.GRP	749	f45561748d7c4ff1	src/manager/grp.rs	assets/pdl/groups/STARTUP.GRP	parts.py, group names and program names only
+help/topics.bin	847659	96f14839844e5bac	src/help/topics.rs	assets/pdl/help/topics.bin	guide.txt and guide.py, original text
+icons/bitmap.bmp	4902	123a05f7246d02d4	src/files/draw.rs	assets/pdl/icons/bitmap.bmp	parts.py, original art
+icons/calc.ico	1086	b6f97ca10ed8cbef	src/icons.rs	assets/pdl/icons/calc.ico	icons.py, original art
+icons/calendar.ico	1086	7b081d011317e19d	src/icons.rs	assets/pdl/icons/calendar.ico	icons.py, original art
+icons/cardfile.ico	1086	cf4a35b5579d3dc0	src/icons.rs	assets/pdl/icons/cardfile.ico	icons.py, original art
+icons/charmap.ico	1086	6d56dc278e1fcefd	src/icons.rs	assets/pdl/icons/charmap.ico	icons.py, original art
+icons/clipbrd.ico	1086	6a44955f92354886	src/icons.rs	assets/pdl/icons/clipbrd.ico	icons.py, original art
+icons/clock.ico	1086	5ae1800057583021	src/icons.rs	assets/pdl/icons/clock.ico	icons.py, original art
+icons/cpl.ico	1086	c0f09d2cf8bbd716	src/icons.rs	assets/pdl/icons/cpl.ico	icons.py, original art
+icons/janus.ico	-	-	src/icons.rs	assets/pdl/icons/janus.ico	PDL art, unchanged
+icons/mplayer.ico	1846	5f7e7e8ee9655caf	src/icons.rs	assets/pdl/icons/mplayer.ico	icons.py, original art
+icons/msdos.ico	1086	fa9ecb6790332474	src/icons.rs	assets/pdl/icons/msdos.ico	icons.py, original art
+icons/notepad.ico	1086	d48630cfe84be60e	src/icons.rs	assets/pdl/icons/notepad.ico	icons.py, original art
+icons/packager.ico	1086	dd6724ff00e32c0c	src/icons.rs	assets/pdl/icons/packager.ico	icons.py, original art
+icons/pbrush.ico	1086	d43aab348d973547	src/icons.rs	assets/pdl/icons/pbrush.ico	icons.py, original art
+icons/pi.ico	-	-	src/icons.rs	assets/pdl/icons/pi.ico	PDL art, unchanged
+icons/pifedit.ico	1086	25c21dd4b4fd1eb5	src/icons.rs	assets/pdl/icons/pifedit.ico	icons.py, original art
+icons/pmgroup.ico	1086	227e96ddb1591934	src/icons.rs	assets/pdl/icons/pmgroup.ico	icons.py, original art
+icons/printman.ico	1086	9f671822833a77ed	src/icons.rs	assets/pdl/icons/printman.ico	icons.py, original art
+icons/progman.ico	1086	d997b151784e2b16	src/icons.rs	assets/pdl/icons/progman.ico	icons.py, original art
+icons/recorder.ico	1086	a72cb8a538fede87	src/icons.rs	assets/pdl/icons/recorder.ico	icons.py, original art
+icons/setup.ico	1086	0c2c765dec8520b5	src/icons.rs	assets/pdl/icons/setup.ico	icons.py, original art
+icons/sol.ico	1086	e99148abc8620eba	src/icons.rs	assets/pdl/icons/sol.ico	icons.py, original art
+icons/soundrec.ico	766	4e35beff156f6c19	src/icons.rs	assets/pdl/icons/soundrec.ico	icons.py, original art
+icons/terminal.ico	1086	97f4df42ce530a76	src/icons.rs	assets/pdl/icons/terminal.ico	icons.py, original art
+icons/winfile.ico	1086	9d8f5f6eb52082ec	src/icons.rs	assets/pdl/icons/winfile.ico	icons.py, original art
+icons/winhelp.ico	1846	a2984fdfb4cf1cdb	src/icons.rs	assets/pdl/icons/winhelp.ico	icons.py, original art
+icons/winmine.ico	1086	1555408dcf8f9044	src/icons.rs	assets/pdl/icons/winmine.ico	icons.py, original art
+icons/write.ico	1086	8575fc1b66cd9cd8	src/icons.rs	assets/pdl/icons/write.ico	icons.py, original art
+media/EJECT.DIB	130	9cf53d46f6746cb7	src/media/controls.rs	assets/pdl/media/EJECT.DIB	parts.py, original art
+media/PAUSE.DIB	130	3df331782f51be64	src/media/controls.rs	assets/pdl/media/PAUSE.DIB	parts.py, original art
+media/PLAY.DIB	130	5f983769e8da1c72	src/media/controls.rs	assets/pdl/media/PLAY.DIB	parts.py, original art
+media/QUES.ICO	1846	df4acf7b60486c58	src/media/confirm.rs	assets/pdl/media/QUES.ICO	icons.py, original art
+media/SDRECFOR.BMP	114	819389f2641901e0	src/media/controls.rs	assets/pdl/media/SDRECFOR.BMP	parts.py, original art
+media/SDRECMIC.BMP	130	a3d8e31ef5cdfcb1	src/media/controls.rs	assets/pdl/media/SDRECMIC.BMP	parts.py, original art
+media/SDRECPLY.BMP	114	5c9a928841caa075	src/media/controls.rs	assets/pdl/media/SDRECPLY.BMP	parts.py, original art
+media/SDRECREW.BMP	114	b34a7a4f04ac3815	src/media/controls.rs	assets/pdl/media/SDRECREW.BMP	parts.py, original art
+media/SDRECST.BMP	114	e2dbe235b46a7c86	src/media/controls.rs	assets/pdl/media/SDRECST.BMP	parts.py, original art
+media/STOP.DIB	122	7f3d190eb9b46560	src/media/controls.rs	assets/pdl/media/STOP.DIB	parts.py, original art
+paint/arrow.bmp	222	4bd61ce412244684	src/paint/view.rs	assets/pdl/paint/arrow.bmp	parts.py, original art
+paint/ctools.bmp	9046	004d92f8d3d2434a	src/paint/view.rs	assets/pdl/paint/ctools.bmp	parts.py, original art
+print/VGAHAND.BMP	80	39c3e3a5b0fdc13f	src/mainapps/print.rs	assets/pdl/print/VGAHAND.BMP	parts.py, original art
+print/VGAPRTR.BMP	80	59e0af5eb85e35a0	src/mainapps/print.rs	assets/pdl/print/VGAPRTR.BMP	parts.py, original art
+prompt/ega12.bin	3072	0996b7374d3614f3	src/mainapps/prompt.rs	assets/pdl/prompt/ega12.bin	fonts.py, misc-fixed, public domain, and Terminus
+vga/BANG.ICO	1846	e0b4436af91e587c	src/icons.rs	assets/pdl/vga/BANG.ICO	icons.py, original art
+vga/MAX.BMP	290	a5cf347fb88e59f4	src/chrome.rs	assets/pdl/vga/MAX.BMP	parts.py, original art
+vga/MAXD.BMP	334	5ee18b2c8e70c179	src/chrome.rs	assets/pdl/vga/MAXD.BMP	parts.py, original art
+vga/MIN.BMP	290	fce9859d0b0a0b24	src/chrome.rs	assets/pdl/vga/MIN.BMP	parts.py, original art
+vga/MIND.BMP	334	222bc75d94a249b6	src/chrome.rs	assets/pdl/vga/MIND.BMP	parts.py, original art
+vga/NOTE.ICO	1846	ae1b241ec045da02	src/icons.rs	assets/pdl/vga/NOTE.ICO	icons.py, original art
+vga/RESTORE.BMP	290	2e11e257c5134d14	src/chrome.rs	assets/pdl/vga/RESTORE.BMP	parts.py, original art
+vga/RESTORED.BMP	334	f6070bc595ca5e61	src/chrome.rs	assets/pdl/vga/RESTORED.BMP	parts.py, original art
+vga/SYSMENU.BMP	434	8634fd722aebf418	src/chrome.rs	assets/pdl/vga/SYSMENU.BMP	parts.py, original art
+write/FONT.BMP	598	35622eb75abcaff8	src/write/dialogs.rs	assets/pdl/write/FONT.BMP	parts.py, original art
+write/VGABTNS.BMP	842	97d77ef22dd0e47c	src/write/ruler.rs	assets/pdl/write/VGABTNS.BMP	parts.py, original art
+write/VGAMARKS.BMP	150	c3d5294ef7f3ecca	src/write/ruler.rs	assets/pdl/write/VGAMARKS.BMP	parts.py, original art
+write/strikes.bin	553643	60853002af0d017a	src/write/layout.rs	assets/pdl/write/strikes.bin	fonts.py, Liberation 2.1.5, OFL-1.1

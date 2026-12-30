@@ -2,14 +2,14 @@
 //! of macOS input and the Windows ANSI screen fonts.
 const OEM: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
 
-pub(super) fn to_oem(c: char) -> Option<u8> {
+pub(crate) fn to_oem(c: char) -> Option<u8> {
     if c.is_ascii() {
         Some(c as u8)
     } else {
         OEM.chars().position(|x| x == c).map(|i| 128 + i as u8)
     }
 }
-pub(super) fn from_oem(c: u8) -> char {
+pub(crate) fn from_oem(c: u8) -> char {
     if c < 128 {
         c as char
     } else {

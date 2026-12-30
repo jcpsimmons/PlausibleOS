@@ -1,49 +1,89 @@
-//! Embedded WinHelp project library. Regenerate with topics/pack.rs.
-use crate::api::Kind;
-use std::sync::LazyLock;
+//! Help library from the asset pack. assets/pdl/source/guide.py writes the
+//! PlausibleOS one. topics/pack.rs imports the original WinHelp projects.
+use crate::{api::Kind, assets::Asset};
 mod model;
-mod read;
+pub(crate) mod read;
 #[cfg(test)]
 mod rtf;
 pub use model::{Book, Paragraph, Run, Target, Topic};
-static HELP: LazyLock<read::Library> = LazyLock::new(read::Library::embedded);
+static HELP: Asset<read::Library> =
+    Asset::new(|p| read::Library::parse(p.bytes("help/topics.bin")).expect("checked Help library"));
 
 pub fn books() -> &'static [Book] {
-    &HELP.books
+    &HELP.get().books
 }
 pub fn bitmap(stem: &str) -> Option<&'static [u8]> {
-    HELP.images
+    HELP.get()
+        .images
         .iter()
         .find(|(name, _)| name == stem)
         .map(|(_, bytes)| *bytes)
 }
 pub fn book(id: &str) -> Option<&'static Book> {
-    books().iter().find(|b| b.id.eq_ignore_ascii_case(id))
+    let games = crate::games::Game::ALL.iter().map(|g| (g.info().help)());
+    books()
+        .iter()
+        .chain(games)
+        .find(|b| b.id.eq_ignore_ascii_case(id))
 }
+/// Kinds with their own project. The others open the viewer's own Help.
+const PROJECTS: [(Kind, &str); 19] = [
+    (Kind::Manager, "progman"),
+    (Kind::Notepad, "notepad"),
+    (Kind::Paint, "pbrush"),
+    (Kind::Calc, "calc"),
+    (Kind::Files, "winfile"),
+    (Kind::Control, "control"),
+    (Kind::Clipboard, "clipbrd"),
+    (Kind::Charmap, "charmap"),
+    (Kind::Write, "write"),
+    (Kind::Calendar, "calendar"),
+    (Kind::Print, "printman"),
+    (Kind::Setup, "setup"),
+    (Kind::Pif, "pifedit"),
+    (Kind::Terminal, "terminal"),
+    (Kind::Recorder, "recorder"),
+    (Kind::Cardfile, "cardfile"),
+    (Kind::Packager, "packager"),
+    (Kind::MediaPlayer, "mplayer"),
+    (Kind::SoundRecorder, "soundrec"),
+];
 pub fn for_kind(kind: Kind) -> &'static Book {
-    book(match kind {
-        Kind::Manager => "progman",
-        Kind::Notepad => "notepad",
-        Kind::Paint => "pbrush",
-        Kind::Calc => "calc",
-        Kind::Files => "winfile",
-        Kind::Control => "control",
-        Kind::Clipboard => "clipbrd",
-        Kind::Charmap => "charmap",
-        Kind::Write => "write",
-        Kind::Calendar => "calendar",
-        Kind::Print => "printman",
-        Kind::Setup => "setup",
-        Kind::Pif => "pifedit",
-        Kind::Terminal => "terminal",
-        Kind::Recorder => "recorder",
-        Kind::Cardfile => "cardfile",
-        Kind::Packager => "packager",
-        Kind::MediaPlayer => "mplayer",
-        Kind::SoundRecorder => "soundrec",
-        _ => "winhelp",
-    })
-    .expect("bundled help project")
+    if let Kind::Game(game) = kind {
+        return (game.info().help)();
+    }
+    let id = PROJECTS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or("winhelp", |(_, id)| id);
+    book(id).expect("checked Help project")
+}
+
+/// Everything the viewer assumes about a library from a pack folder.
+pub(crate) fn check(bytes: &'static [u8]) -> Result<(), String> {
+    let lib = read::Library::parse(bytes)?;
+    let find = |id: &str| lib.books.iter().find(|b| b.id.eq_ignore_ascii_case(id));
+    for id in PROJECTS.iter().map(|(_, id)| *id).chain(["winhelp"]) {
+        find(id).ok_or_else(|| format!("no Help project named {id}"))?;
+    }
+    for b in &lib.books {
+        if b.contents >= b.topics.len() {
+            return Err(format!("{} has no contents topic", b.id));
+        }
+        for run in b
+            .topics
+            .iter()
+            .flat_map(|t| &t.paragraphs)
+            .flat_map(|p| &p.runs)
+        {
+            if let Some(t) = &run.link
+                && find(&t.book).is_none_or(|b| t.topic >= b.topics.len())
+            {
+                return Err(format!("{} has a broken link", b.id));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

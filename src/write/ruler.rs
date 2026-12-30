@@ -2,15 +2,15 @@
 //! RulerMouse, MergeRulerMark, FPointNear and XaQuantize (inch branch).
 //! The two OEM bitmaps are the original 96 dpi resources from WRITE.RC.
 use super::*;
-use std::sync::LazyLock;
+use crate::assets::Asset;
 fn masks(data: &[u8]) -> Vec<u8> {
     image::load_from_memory_with_format(data, image::ImageFormat::Bmp)
         .expect("Write ruler bitmap")
         .to_luma8()
         .into_raw()
 }
-static BUTTONS: LazyLock<Vec<u8>> = LazyLock::new(|| masks(include_bytes!("VGABTNS.BMP")));
-static MARKS: LazyLock<Vec<u8>> = LazyLock::new(|| masks(include_bytes!("VGAMARKS.BMP")));
+static BUTTONS: Asset<Vec<u8>> = Asset::new(|p| masks(p.bytes("write/VGABTNS.BMP")));
+static MARKS: Asset<Vec<u8>> = Asset::new(|p| masks(p.bytes("write/VGAMARKS.BMP")));
 fn buttons() -> [Rect; 9] {
     let mut x = SEL + 72;
     std::array::from_fn(|i| {

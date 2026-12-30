@@ -11,7 +11,8 @@ if ! rustc --print target-libdir --target wasm32-unknown-unknown | xargs test -d
   exit 1
 fi
 # Panic messages carry source paths. Keep this machine's folders out of them.
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=home"
+# web.rs supplies random bytes, so the page needs no wasm-bindgen glue.
+export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"custom\" --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=home"
 # The library is a cdylib only here, so the Mac build is unchanged.
 cargo rustc --locked --lib --crate-type cdylib --profile web --target wasm32-unknown-unknown
 mkdir -p "$out"
