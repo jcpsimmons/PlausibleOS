@@ -63,6 +63,14 @@ Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/
 
 Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the original VGA layout. Changing these controls leaves the Mac's wallpaper and system preferences alone.
 
+## Write an app
+
+Apps from other people run in a sandbox. A `.pos` package holds a manifest and one WebAssembly module, which draws in a real window through the same GDI code as Notepad. It has no network access and sees only the files you open in it. Drop a package on the desktop to install it.
+
+![Pixels, a sample app, running beside the Applications group](docs/screenshots/Apps.png)
+
+[Write your first app](docs/APPS.md#write-your-first-app) takes under 30 lines of Rust. [The app reference](docs/APPS.md) lists the package format, every function and the limits.
+
 ## Print or save a PDF
 
 In Notepad, Write, Paintbrush and Help, use **Command+P** or **File → Print** to open the Mac print panel. Choose **PDF → Save as PDF** to keep a copy. **File → Print Setup** opens Mac paper settings for this session. The document's own Page Setup controls margins. Paintbrush keeps **Control+P** for View Picture.
@@ -88,7 +96,7 @@ Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF
 | Other accessories | Terminal supports local echo and file input. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
 | Help | Search, topic links, glossary, history and bookmarks use the bundled Help projects. No Help macros run. |
 
-This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches the built-in Rust programs and installed [`.pos` apps](docs/APPS.md). Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 

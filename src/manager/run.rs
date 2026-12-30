@@ -52,6 +52,7 @@ fn parse(input: &str, minimized: bool, home: &Path) -> Option<Action> {
             | Kind::Packager
             | Kind::SoundRecorder
             | Kind::MediaPlayer
+            | Kind::App(_)
     ) {
         return None;
     }

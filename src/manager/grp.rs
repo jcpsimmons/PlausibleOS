@@ -24,8 +24,16 @@ impl Target {
         }
     }
 
+    /// A saved layout may name an app that has since been removed. Accept
+    /// the entry here so that it cannot cost the user the whole layout.
+    pub fn saved(command: &str) -> Option<Self> {
+        Self::parse(command)
+            .or_else(|| crate::apps::AppId::new(command).map(|id| Self::Native(Kind::App(id))))
+    }
+
     pub fn command(self) -> &'static str {
         match self {
+            Self::Native(Kind::App(id)) => id.as_str(),
             Self::Native(k) => program(k).command,
             Self::Solitaire => "SOL.EXE",
             Self::Minesweeper => "WINMINE.EXE",
@@ -34,6 +42,7 @@ impl Target {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Native(Kind::App(id)) => id.name(),
             Self::Native(k) => program(k).name,
             Self::Solitaire => "Solitaire",
             Self::Minesweeper => "Minesweeper",

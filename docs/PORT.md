@@ -23,7 +23,7 @@ The implementation starts at the source procedures in [SOURCE-MAP.tsv](SOURCE-MA
 
 ## Adding or extending an app
 
-Implement [App](../src/api.rs) and add a Kind, icon, Program Manager entry and window factory. The app handles client events cooperatively. GDI receives absolute desktop coordinates with a clip already installed. A popup outside the client belongs in the overlay pass. Paint code must not initiate file operations or change the document.
+Most new apps should be [packages](APPS.md), which need no change to this repository. [The app host](../src/apps.rs) runs their WebAssembly behind the same App trait. To add a built-in program, implement [App](../src/api.rs) and add a Kind, icon, Program Manager entry and window factory. The app handles client events cooperatively. GDI receives absolute desktop coordinates with a clip already installed. A popup outside the client belongs in the overlay pass. Paint code must not initiate file operations or change the document.
 
 Return an Action to request desktop services. Open, Save, Save As, New, Close and Quit pass through a [document continuation](../src/desktop/documents.rs). A cancellation or error stops that continuation. The in-app file chooser can hand its request to an asynchronous Mac panel. Stale responses are checked against live window handles. Saves check for a changed file and use a temporary file and replacement in the destination directory. These checks reduce accidental overwrites. They do not provide a distributed file lock.
 

@@ -7,6 +7,7 @@ use crate::control::system_color as sys;
 use crate::{api::*, chrome, gdi::*, icons};
 use std::path::PathBuf;
 
+mod apps;
 mod dialog;
 mod edit;
 mod group;
@@ -64,6 +65,7 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
 ];
 
+/// Built-in programs only. An installed app has no entry in the table.
 fn program(kind: Kind) -> &'static Program {
     PROGRAMS
         .iter()
@@ -98,7 +100,7 @@ fn resolve(text: &str) -> Option<Kind> {
             "clipbrd" | "clipboard" => Some(Kind::Clipboard),
             "files" => Some(Kind::Files),
             "browser" | "browser.exe" | "web browser" => Some(Kind::Browser),
-            _ => None,
+            _ => crate::apps::find(name).map(Kind::App),
         })
 }
 
@@ -132,6 +134,9 @@ pub struct Manager {
     profile: Option<settings::Profile>,
     placement: Option<(Rect, bool)>,
     client_size: (i32, i32),
+    /// Catalog generation shown here. None keeps a stock layout stock.
+    apps_seen: Option<u64>,
+    apps_changed: bool,
 }
 
 impl Default for Manager {
@@ -153,6 +158,8 @@ impl Default for Manager {
             profile: None,
             placement: None,
             client_size: (504, 290),
+            apps_seen: None,
+            apps_changed: false,
         }
     }
 }
@@ -752,6 +759,9 @@ impl App for Manager {
     fn minimize_on_use(&self) -> bool {
         self.min_on_run
     }
+    fn needs_paint(&self) -> bool {
+        self.apps_changed
+    }
     fn menus(&self) -> Vec<Menu> {
         // PROGMAN.RC PROGMANMENU; WM_INITMENU enables commands according
         // to the type of object that has the focus.
@@ -918,6 +928,11 @@ impl App for Manager {
         }
         if self.system_menu.is_some() {
             return self.system_event(&e, w, h);
+        }
+        if self.drag.is_none() {
+            // A change found on one tick is painted before the next.
+            self.apps_changed = false;
+            self.sync_apps();
         }
         if self.keyboard_frame.is_some() {
             self.keyboard_frame_event(&e, w, h);

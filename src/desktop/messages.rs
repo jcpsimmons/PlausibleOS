@@ -60,7 +60,7 @@ impl Desktop {
                         continue;
                     }
                     let kind = self.win(id).kind;
-                    if kind == Kind::Calendar
+                    if matches!(kind, Kind::Calendar | Kind::App(_))
                         && (self.picker.is_some()
                             || self.dialog.is_some()
                             || self.task_list.is_some())
@@ -86,6 +86,7 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
+                            Kind::App(_) | Kind::Manager if self.win(id).app.needs_paint() => true,
                             _ => self.active() == Some(id) && old / 500 != ms / 500,
                         }
                     }
@@ -254,7 +255,8 @@ impl Desktop {
         }
         // HELP_INDEX, HELP_PARTIALKEY and HELP_HELPONHELP are common to
         // the Win16 programs, even where their local resource IDs differ.
-        if win.kind != Kind::Help && menu::plain(title) == "Help" {
+        // Installed apps answer for their own Help menu.
+        if !matches!(win.kind, Kind::Help | Kind::App(_)) && menu::plain(title) == "Help" {
             for item in &mut items {
                 match item
                     .label
@@ -345,7 +347,7 @@ impl Desktop {
         };
         self.clear_menu();
         // Native additions have their own instructions outside the WinHelp archive.
-        if matches!(kind, Kind::Pi | Kind::Browser) && command == "contents" {
+        if matches!(kind, Kind::Pi | Kind::Browser | Kind::App(_)) && command == "contents" {
             self.dispatch(caller, Event::Command("help"));
             return;
         }

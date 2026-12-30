@@ -29,7 +29,8 @@ pub fn association(path: &Path) -> Result<Kind, String> {
         "pif"=>Ok(Kind::Pif),"rec"=>Ok(Kind::Recorder),
         "pkg"=>Ok(Kind::Packager),"wav"=>Ok(Kind::SoundRecorder),
         "exe"|"com"|"dll"|"sys"|"drv"|"vxd"|"386"=>Err("PlausibleOS opens native Rust programs only. This file requires an x86 Windows or DOS runtime.".into()),
-        _=>Ok(Kind::Notepad),
+        // Installed apps may claim only what the built-in programs leave.
+        _=>Ok(crate::apps::for_extension(&ext).map_or(Kind::Notepad, Kind::App)),
     }
 }
 /// Offline counterpart of File > Print. Only the regular document loader
@@ -62,10 +63,37 @@ pub fn export_pdf(input: &Path, output: &Path) -> Result<(), String> {
 }
 
 impl Desktop {
+    /// A package dropped on the desktop or opened in File Manager.
+    fn install_app(&mut self, path: &Path) {
+        use crate::apps;
+        let result = crate::kernel::read_file(path, apps::PACKAGE_LIMIT)
+            .and_then(|bytes| apps::install_and_reload(&bytes));
+        let text = match result {
+            Ok((id, _)) => format!(
+                "{} is installed. Open it from the Applications group in Program Manager.",
+                id.name()
+            ),
+            Err(e) => format!("This package was not installed.\n\n{e}"),
+        };
+        self.message("Install".into(), text)
+    }
+    /// Open a window for a package without installing it.
+    pub fn preview_app(&mut self, package: crate::apps::Package) -> Result<(), String> {
+        let id = package.id();
+        let app = crate::apps::preview(package);
+        if let Some(why) = crate::apps::status(id).fault {
+            return Err(why);
+        }
+        self.launch_window(Kind::App(id), Some(app));
+        Ok(())
+    }
     pub(super) fn open_path(&mut self, path: PathBuf) {
         self.open_with(path, None, false);
     }
     pub(super) fn open_with(&mut self, path: PathBuf, preferred: Option<Kind>, minimized: bool) {
+        if preferred.is_none() && crate::apps::is_package(&path) {
+            return self.install_app(&path);
+        }
         // Apply the same file-class and directory-entry checks whether the
         // caller named the program explicitly or relied on an association.
         let result = association(&path).and_then(|associated| {

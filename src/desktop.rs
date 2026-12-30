@@ -93,8 +93,17 @@ impl Desktop {
             self.launch(Kind::Browser);
         }
     }
+    /// A headless desktop that keeps its Program Manager layout and installed
+    /// apps under `folder`. Integration tests use this in place of the user's
+    /// own profile. Colors are stock, as in `new`.
+    pub fn with_folder(w: i32, h: i32, folder: &Path) -> Self {
+        Self::start(w, h, Some(folder.join("PROGMAN.INI")))
+    }
     fn start(w: i32, h: i32, profile: Option<PathBuf>) -> Self {
         let (w, h) = (w.max(640), h.max(480));
+        if let Some(p) = &profile {
+            crate::apps::attach(p.with_file_name("Apps"));
+        }
         let mut windows = HandleTable::default();
         let manager = windows.insert(Window::new(
             Kind::Manager,
