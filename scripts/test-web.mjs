@@ -221,6 +221,39 @@ try {
     assert.notEqual(await hash(), before);
     await shot("dropped");
   });
+  await check("a full disk keeps the document unsaved, and closing the tab warns", async () => {
+    await open();
+    const warns = `!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`;
+    assert.equal(await evaluate(warns), false);
+    await evaluate(`Storage.prototype.setItem = () => { throw new DOMException("", "QuotaExceededError"); }`);
+    await run("notepad");
+    await type("x");
+    await press("f", "KeyF", ALT); await press("a", "KeyA"); await frame();
+    await type("A:"); await press("\\", "Backslash"); await type("full.txt"); await press("Enter"); await frame();
+    await shot("full");
+    assert.equal(await evaluate(`localStorage["PlausibleOS:/Documents/full.txt"]`), undefined);
+    await press("Enter"); await frame();
+    assert.equal(await evaluate(warns), true);
+  });
+  await check("a WAV file plays through the browser", async () => {
+    await open();
+    await evaluate(`(() => { window.plays = [];
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { const p = play.call(this); p.then(() => plays.push(this.duration), (e) => plays.push(String(e))); return p; };
+      const rate = 8000, b = new DataView(new ArrayBuffer(44 + rate));
+      const tag = (at, t) => [...t].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+      tag(0, "RIFF"); b.setUint32(4, 36 + rate, true); tag(8, "WAVEfmt "); b.setUint32(16, 16, true);
+      b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate, true);
+      b.setUint16(32, 1, true); b.setUint16(34, 8, true); tag(36, "data"); b.setUint32(40, rate, true);
+      for (let i = 0; i < rate; i++) b.setUint8(44 + i, 128 + 60 * Math.sin(i / 4));
+      const d = new DataTransfer(); d.items.add(new File([b.buffer], "tone.wav"));
+      window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
+    await sleep(400);
+    await shot("wav");
+    await press(" ", "Space"); await sleep(500);
+    await shot("wav-playing");
+    assert.deepEqual(await evaluate("plays"), [1]);
+  });
   await check("Pi reaches a provider through fetch and never stores the key", async () => {
     await open();
     await run("pi");
