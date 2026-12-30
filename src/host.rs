@@ -30,7 +30,7 @@ use winit::{
     window::{Fullscreen, Window, WindowId},
 };
 
-use crate::layout::{Layout, Mode, VGA, default_window, vga_window};
+use crate::layout::{Layout, Mode, VGA, View, default_window, vga_window};
 use crate::{
     api::{HostAction, Input, Mods},
     desktop::Desktop,
@@ -167,7 +167,21 @@ impl Session {
             .map_err(|e| e.to_string())?;
         let display = gpu::Display::new(&window)?;
         let menu = Menu::install()?;
-        let layout = Layout::new(window.inner_size(), Mode::Vga, window.scale_factor(), None);
+        let view = if probe {
+            View {
+                mode: Mode::Vga,
+                zoom: None,
+            }
+        } else {
+            View::load()
+        };
+        menu.update(view.mode, false);
+        let layout = Layout::new(
+            window.inner_size(),
+            view.mode,
+            window.scale_factor(),
+            view.zoom,
+        );
         let create = if probe {
             Desktop::new
         } else {
@@ -177,6 +191,8 @@ impl Session {
         desktop.attach_printer();
         if !probe {
             desktop.attach_updates(std::sync::Arc::new(crate::update::GitHub));
+            crate::sound::attach();
+            crate::sound::play(crate::sound::Cue::Startup);
         }
         window.set_ime_allowed(true);
         window.request_redraw();
@@ -189,8 +205,8 @@ impl Session {
             menu,
             window,
             layout,
-            mode: Mode::Vga,
-            zoom: None,
+            mode: view.mode,
+            zoom: view.zoom,
             pointer: PhysicalPosition::new(-1., -1.),
             inside: false,
             native_cursor_visible: true,
@@ -337,6 +353,7 @@ impl Session {
                 self.mode = mode;
                 self.zoom = None;
                 self.resize(el, self.window.inner_size());
+                self.save_view();
             }
             Native::Fullscreen => {
                 let enter = self.window.fullscreen().is_none();
@@ -386,7 +403,15 @@ impl Session {
                     }
                 }
                 self.resize(el, size);
+                self.save_view();
             }
+        }
+    }
+
+    fn save_view(&self) {
+        if !self.probe {
+            let (mode, zoom) = (self.mode, self.zoom);
+            View { mode, zoom }.save();
         }
     }
 

@@ -2,7 +2,7 @@
 //! sealed one. A mine-clearing puzzle with its own look.
 pub mod logic;
 
-use crate::{api::*, games, games::art::*, games::panel::Panel, gdi::*};
+use crate::{api::*, games, games::art::*, games::panel::Panel, gdi::*, sound::Cue};
 use logic::{Board, Size, State};
 use std::path::PathBuf;
 
@@ -488,6 +488,55 @@ impl App for Declassify {
             self.last_tick = Some(ms);
             return Action::None;
         }
+        let before = self.sights();
+        let action = self.input(e, w, h);
+        if let Some(cue) = self.sights().since(before) {
+            crate::sound::play(cue);
+        }
+        action
+    }
+}
+
+/// What is on the page, to tell what a click sounded like.
+struct Sights {
+    number: u32,
+    state: State,
+    open: usize,
+    unmarked: i32,
+}
+
+impl Sights {
+    fn since(self, old: Self) -> Option<Cue> {
+        Some(if self.number != old.number {
+            Cue::Deal
+        } else if self.state == State::Won && old.state != State::Won {
+            Cue::Escaped
+        } else if self.state == State::Lost && old.state != State::Lost {
+            Cue::Crash
+        } else if self.open > old.open + 1 {
+            Cue::Sweep
+        } else if self.open > old.open {
+            Cue::Reveal
+        } else if self.unmarked != old.unmarked {
+            Cue::Flag
+        } else {
+            return None;
+        })
+    }
+}
+
+impl Declassify {
+    fn sights(&self) -> Sights {
+        let cells = self.board.size.w * self.board.size.h;
+        Sights {
+            number: self.board.number,
+            state: self.board.state,
+            open: (0..cells).filter(|&i| self.board.open(i)).count(),
+            unmarked: self.board.unmarked(),
+        }
+    }
+
+    fn input(&mut self, e: Event, w: i32, h: i32) -> Action {
         if let Event::Command(command) = e {
             self.panel = None;
             self.pressed = None;

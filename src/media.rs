@@ -4,6 +4,7 @@
 
 mod confirm;
 mod controls;
+mod effect;
 #[cfg_attr(target_family = "wasm", path = "media/web.rs")]
 #[cfg_attr(
     not(any(target_os = "macos", target_family = "wasm")),
@@ -14,6 +15,7 @@ mod recorder;
 mod track;
 mod wave;
 
+pub(crate) use effect::Effect;
 pub use recorder::SoundRecorder;
 
 use crate::{api::*, control::system_color as sys, gdi::*};

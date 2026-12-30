@@ -46,6 +46,63 @@ pub(crate) fn default_window(monitor: PhysicalSize<u32>, dpi: f64) -> PhysicalSi
     vga_window(vga_fit(room).min(6))
 }
 
+/// The desktop size and zoom from the View menu, kept between sessions.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct View {
+    pub mode: Mode,
+    pub zoom: Option<u32>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl View {
+    fn path() -> Option<std::path::PathBuf> {
+        crate::platform::settings().map(|dir| dir.join("VIEW.INI"))
+    }
+
+    pub fn load() -> Self {
+        let text = Self::path()
+            .and_then(|p| crate::kernel::read_file(&p, 4096).ok())
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        Self::parse(&text.unwrap_or_default())
+    }
+
+    pub fn save(self) {
+        let Some(path) = Self::path() else { return };
+        if let Some(dir) = path.parent() {
+            let _ = crate::platform::fs::create_dir_all(dir);
+        }
+        if let Err(error) = crate::kernel::write_file(&path, self.encode().as_bytes()) {
+            eprintln!("Could not save the view. {error}");
+        }
+    }
+
+    fn encode(self) -> String {
+        let desktop = match self.mode {
+            Mode::Vga => "VGA",
+            Mode::Resizable => "Resizable",
+        };
+        format!("Desktop={desktop}\nZoom={}\n", self.zoom.unwrap_or(0))
+    }
+
+    fn parse(text: &str) -> Self {
+        let value = |key: &str| {
+            text.lines()
+                .filter_map(|line| line.split_once('='))
+                .find_map(|(k, v)| (k == key).then_some(v))
+        };
+        Self {
+            mode: match value("Desktop") {
+                Some("VGA") => Mode::Vga,
+                _ => Mode::Resizable,
+            },
+            zoom: value("Zoom")
+                .and_then(|v| v.parse().ok())
+                .filter(|z| (1..=12).contains(z)),
+        }
+    }
+}
+
 impl Layout {
     pub fn new(size: PhysicalSize<u32>, mode: Mode, density: f64, zoom: Option<u32>) -> Self {
         let width = size.width.max(1);
@@ -59,8 +116,11 @@ impl Layout {
                     .div_ceil(4096)
                     .max(height.div_ceil(3072))
                     .min(max_scale);
+                // Room for about 1024 x 768. A small Retina window keeps one
+                // desktop pixel to a point.
+                let roomy = (width / 1024).min(height / 768);
                 let scale = zoom
-                    .unwrap_or(density.round() as u32)
+                    .unwrap_or(roomy.max(density.round() as u32))
                     .clamp(min_scale, max_scale);
                 let desktop = PhysicalSize::new(
                     (width / scale).clamp(VGA.width, 4096),
@@ -141,6 +201,33 @@ mod tests {
             assert!(l.desktop.width <= 4096 && l.desktop.height <= 3072);
             assert!(l.area.w <= size.width && l.area.h <= size.height);
         }
+    }
+
+    #[test]
+    fn a_large_screen_gets_a_larger_desktop_not_larger_pixels() {
+        for (monitor, dpi, desktop, scale) in [
+            // A 5K iMac or Studio Display, a MacBook Air, then a plain 1080p.
+            ((5120, 2880), 2.0, (1066, 800), 3),
+            ((2560, 1664), 2.0, (960, 720), 2),
+            ((1920, 1080), 1.0, (1280, 960), 1),
+        ] {
+            let window = default_window(monitor.into(), dpi);
+            let l = Layout::new(window, Mode::Resizable, dpi, None);
+            assert_eq!((l.desktop, l.scale), (desktop.into(), scale));
+        }
+    }
+
+    #[test]
+    fn the_view_is_remembered_and_defaults_to_the_larger_desktop() {
+        let fresh = View::parse("");
+        assert_eq!((fresh.mode, fresh.zoom), (Mode::Resizable, None));
+        for mode in [Mode::Vga, Mode::Resizable] {
+            for zoom in [None, Some(4)] {
+                let view = View { mode, zoom };
+                assert_eq!(View::parse(&view.encode()), view);
+            }
+        }
+        assert_eq!(View::parse("Desktop=VGA\nZoom=99\n").zoom, None);
     }
 
     #[test]

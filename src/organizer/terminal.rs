@@ -177,6 +177,7 @@ impl Terminal {
         self.screen.oem = true;
         self.clear();
         self.note(&format!("Dialing {}:{}...", address.host, address.port));
+        crate::sound::play(crate::sound::Cue::Dial);
         self.call = Some(Call {
             link: net::Link::dial(address, net::Trust::default()),
             name,
@@ -188,6 +189,7 @@ impl Terminal {
     }
     fn hang_up(&mut self, why: &str) {
         if self.call.take().is_some() {
+            crate::sound::play(crate::sound::Cue::HangUp);
             self.note(why);
             self.note("NO CARRIER");
         }
@@ -248,6 +250,7 @@ impl Terminal {
             self.stale = true;
             match event {
                 net::Event::Connected { secure } => {
+                    crate::sound::play(crate::sound::Cue::Connect);
                     call.connected = true;
                     call.secure = secure;
                     self.note(if secure {

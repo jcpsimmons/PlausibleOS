@@ -3,7 +3,7 @@
 mod art;
 pub mod logic;
 
-use crate::{api::*, games, games::art::*, games::panel::Panel, gdi::*};
+use crate::{api::*, games, games::art::*, games::panel::Panel, gdi::*, sound::Cue};
 use logic::{Card, Deal, Pile, Scoring};
 use std::{path::PathBuf, sync::LazyLock};
 
@@ -742,6 +742,59 @@ impl App for Patience {
             self.now = ms;
             return Action::None;
         }
+        let before = self.sights();
+        let action = self.input(e, w, h);
+        if let Some(cue) = self.sights().since(before) {
+            crate::sound::play(cue);
+        }
+        action
+    }
+}
+
+/// What is on the table, to tell what a move sounded like.
+struct Sights {
+    number: u32,
+    won: bool,
+    home: usize,
+    stock: usize,
+    columns: [usize; 7],
+    held: bool,
+}
+
+impl Sights {
+    fn since(self, old: Self) -> Option<Cue> {
+        Some(if self.won && !old.won {
+            Cue::Escaped
+        } else if self.number != old.number || self.home + 1 < old.home {
+            Cue::Deal
+        } else if self.home > old.home {
+            Cue::Home
+        } else if self.stock != old.stock {
+            Cue::Flip
+        } else if self.columns != old.columns || self.home < old.home {
+            Cue::Card
+        } else if self.held && !old.held {
+            Cue::Lift
+        } else {
+            return None;
+        })
+    }
+}
+
+impl Patience {
+    fn sights(&self) -> Sights {
+        let table = &self.deal.table;
+        Sights {
+            number: self.deal.number,
+            won: self.deal.won(),
+            home: table.foundations.iter().map(Vec::len).sum(),
+            stock: table.stock.len(),
+            columns: std::array::from_fn(|i| table.tableau[i].cards.len()),
+            held: self.held.is_some() || self.carrying.is_some(),
+        }
+    }
+
+    fn input(&mut self, e: Event, w: i32, h: i32) -> Action {
         if let Event::Command(command) = e {
             self.panel = None;
             self.held = None;
@@ -800,6 +853,20 @@ impl Drop for Patience {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cards_are_heard() {
+        let mut game = Patience::new(None);
+        crate::sound::heard();
+        game.event(Event::Key(Key::F(2), Mods::default()), 600, 400);
+        assert_eq!(crate::sound::heard(), [Cue::Deal]);
+        let (x, y) = origin(Pile::Stock, 600);
+        let down = Event::Down(x + 5, y + 5, Mouse::Left, Mods::default(), 1);
+        game.event(down, 600, 400);
+        assert_eq!(crate::sound::heard(), [Cue::Flip]);
+        game.event(Event::Tick(40), 600, 400);
+        assert!(crate::sound::heard().is_empty());
+    }
 
     #[test]
     fn options_and_the_cumulative_total_persist() {

@@ -52,6 +52,14 @@ pub(super) enum Merge {
 }
 
 impl Wave {
+    pub(super) fn mono(samples: Vec<i16>, rate: usize) -> Self {
+        Self {
+            rate,
+            samples,
+            ..Self::default()
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn silent(seconds: usize) -> Self {
         let mut wave = Self::default();

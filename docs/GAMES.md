@@ -29,6 +29,7 @@ A few things the existing two rely on:
 * Time comes from `Event::Tick`. Return true from `animating` only while something moves, since it repaints 25 times a second.
 * `create` gets the profile folder, or `None` in a headless session. With `None`, read and write nothing and start from number 1.
 * Set `fixed` when the app sizes its own window with `Action::ResizeClient`.
+* `sound::play` plays a cue from [sound.rs](../src/sound.rs), where a new sound is a row of notes. Headless sessions stay silent, and so does everything when Control Panel's Sound switch is off.
 * [Panel](../src/games/panel.rs) is a small dialog for numbers and messages inside the window.
 
 A new game appears in the Games group of a fresh profile. To add it to layouts saved by earlier builds, give the layout a new version in [settings.rs](../src/manager/settings.rs) and install the game for older versions only, as Plausible Ski does. A shortcut the user deletes later then stays deleted.

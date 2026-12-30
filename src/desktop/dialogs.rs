@@ -1,6 +1,7 @@
 //! USER/WINMSG.C SoftModalMessageBox and MB_DlgProc. The original template
 //! allocator is replaced by a typed dialog carrying its pending operation.
 use super::*;
+use crate::sound::Cue;
 use std::sync::LazyLock;
 static JANUS: LazyLock<Vec<Color>> = LazyLock::new(|| {
     let head =
@@ -207,6 +208,13 @@ impl Dialog {
         d.r.w = d.r.w.max(240);
         d.recenter(bounds.0, bounds.1);
         d
+    }
+    pub(super) fn cue(&self) -> Cue {
+        match self.style {
+            Style::Message => Cue::Alert,
+            Style::Save | Style::EndSession | Style::Install => Cue::Question,
+            Style::About | Style::Update => Cue::Notice,
+        }
     }
     pub(super) fn draw(&self, c: &mut Canvas) {
         let r = self.r;

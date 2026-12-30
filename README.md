@@ -91,8 +91,8 @@ Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/
 | Control+Escape | Open Task List. Double-clicking empty desktop space also works. |
 | Left Option+Tab, Command+backtick | Cycle windows. Hold Shift to reverse. |
 | Command+M, Command+W, Command+Q | Minimize a window, close it, or quit the app. |
-| Command+1, Command+2 | Switch between the 640 × 480 VGA desktop and a resizable desktop. |
-| Command+plus, minus, zero | Zoom in, zoom out, or return to automatic zoom. |
+| Command+1, Command+2 | Switch between the 640 × 480 VGA desktop and a larger, resizable one, the default. |
+| Command+plus, minus, zero | Zoom in, zoom out, or return to automatic zoom. The app remembers your choice. |
 | Control+Command+F | Toggle full screen. |
 
 Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the original VGA layout. Changing these controls leaves the Mac's wallpaper and system preferences alone.

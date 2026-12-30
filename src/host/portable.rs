@@ -26,7 +26,7 @@ use crate::{
     api::{HostAction, Input, Mods},
     desktop::Desktop,
     gdi::Canvas,
-    layout::{Layout, Mode, VGA, default_window, vga_window},
+    layout::{Layout, Mode, VGA, View, default_window, vga_window},
     paint::clipboard_size_supported,
     present,
     printing::PrintDocument,
@@ -140,7 +140,13 @@ impl Session {
             .map_err(|e| e.to_string())?;
         let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
         let surface = Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
-        let layout = Layout::new(window.inner_size(), Mode::Vga, window.scale_factor(), None);
+        let view = View::load();
+        let layout = Layout::new(
+            window.inner_size(),
+            view.mode,
+            window.scale_factor(),
+            view.zoom,
+        );
         let mut desktop =
             Desktop::with_profile(layout.desktop.width as i32, layout.desktop.height as i32);
         desktop.attach_printer();
@@ -155,8 +161,8 @@ impl Session {
             clipboard: arboard::Clipboard::new().ok(),
             copied: String::new(),
             layout,
-            mode: Mode::Vga,
-            zoom: None,
+            mode: view.mode,
+            zoom: view.zoom,
             pointer: PhysicalPosition::new(-1., -1.),
             inside: false,
             cursor_visible: true,
@@ -328,6 +334,8 @@ impl Session {
             _ => return false,
         }
         self.resize(el);
+        let (mode, zoom) = (self.mode, self.zoom);
+        View { mode, zoom }.save();
         true
     }
 
