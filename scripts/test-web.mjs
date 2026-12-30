@@ -395,9 +395,13 @@ try {
     await settle(400);
     await shot("wav");
     await press(" ", "Space");
-    await until("plays.length > 0", "playback to start");
+    // The desktop's own sounds are shorter than the one second file.
+    await until("plays.includes(1)", "playback to start");
     await shot("wav-playing");
-    assert.deepEqual(await evaluate("plays"), [1]);
+    const plays = await evaluate("plays");
+    assert.equal(plays.filter((p) => p === 1).length, 1);
+    assert.ok(plays.some((p) => p > 0 && p < 1), "the window opening was not heard");
+    assert.ok(plays.every((p) => typeof p === "number"), `playback failed: ${plays}`);
   });
   await check("Pi reaches a provider through fetch and never stores the key", async () => {
     await open();
