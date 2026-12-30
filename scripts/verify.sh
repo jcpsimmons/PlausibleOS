@@ -71,6 +71,7 @@ dark-about DarkAbout -
 dark-pi Pi -
 dark-providers Providers -
 dark-browser Navigator -
+dark-webring Webring -
 accessories Accessories stockacc
 help Help stockhelpcontents
 notepad Notepad stocknp
