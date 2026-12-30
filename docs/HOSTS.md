@@ -4,7 +4,7 @@ PlausibleOS started as a Mac app. The desktop inside it draws into a Rust pixel 
 
 ## What works where
 
-Every feature works or says why it cannot. "Tab" is any browser tab.
+Every feature works or says why it cannot. "Tab" is any browser tab. Nobody has run the Windows build yet, so a Yes for Windows means the code is there and compiles.
 
 | Feature | Mac app | Linux and Windows | Tab |
 |---|---|---|---|
