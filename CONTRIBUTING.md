@@ -83,7 +83,7 @@ If you translated an original procedure, add a row to `docs/SOURCE-MAP.tsv`. The
 python3 scripts/verify-source.py /path/to/WIN31.7z
 ```
 
-Then rebuild the bounty board. Your bounty should drop off it without you touching the list.
+Then rebuild the bounty board. Your bounty should drop off it without you touching the list. CI fails when the board is out of date, so do this after any menu change too.
 
 ```sh
 python3 scripts/bounties.py
@@ -91,11 +91,13 @@ python3 scripts/bounties.py
 
 ## Before you push
 
-CI runs these five commands on an Apple Silicon Mac, in this order. Run them yourself first.
+CI runs these commands on an Apple Silicon Mac, in this order. Run them yourself first.
 
 ```sh
 cargo fmt --all -- --check
 rustfmt --edition 2024 --check src/help/topics/pack.rs
+python3 scripts/test_bounties.py
+python3 scripts/bounties.py --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo build --workspace --release --locked
 cargo test --workspace --all-targets --locked

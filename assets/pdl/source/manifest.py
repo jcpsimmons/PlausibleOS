@@ -19,7 +19,7 @@ LOADED = {
     'control/COMBO.BMP': 'src/control/widgets.rs', 'control/CONFIG.BIN': 'src/control.rs (test only)',
     'control/': 'src/control/panel.rs', 'cursors/': 'src/pointer.rs', 'vga/BANG': 'src/icons.rs', 'vga/NOTE': 'src/icons.rs',
     'vga/': 'src/chrome.rs', 'groups/': 'src/manager/grp.rs', 'help/': 'src/help/topics.rs',
-    'fonts/HELVE12.FNT': 'src/help/layout.rs', 'fonts/': FONT, 'clock/': 'src/accessories/clock.rs',
+    'fonts/HELVE12.FNT': 'src/help/layout.rs', 'fonts/oem7x13.bin': 'src/organizer/terminal.rs', 'fonts/': FONT, 'clock/': 'src/accessories/clock.rs',
     'calendar/': 'src/accessories/calendar/layout.rs', 'commdlg/': 'src/commdlg/view.rs', 'paint/': 'src/paint/view.rs',
     'write/strikes.bin': 'src/write/layout.rs', 'write/FONT.BMP': 'src/write/dialogs.rs', 'write/': 'src/write/ruler.rs',
     'media/QUES.ICO': 'src/media/confirm.rs', 'media/': 'src/media/controls.rs', 'print/': 'src/mainapps/print.rs',
@@ -29,6 +29,7 @@ LIBERATION = 'fonts.py, Liberation 2.1.5, OFL-1.1'
 ADOBE = 'fonts.py, Adobe X11 bitmap fonts, X11 licence'
 MADE = {
     'icons/janus.ico': 'PDL art, unchanged', 'icons/pi.ico': 'PDL art, unchanged', 'help/': 'guide.txt and guide.py, original text',
+    'fonts/oem7x13.bin': 'oem.py, misc-fixed, public domain',
     'fonts/fixed.bin': 'fonts.py, Terminus 4.49.1, OFL-1.1', 'prompt/': 'fonts.py, misc-fixed, public domain, and Terminus',
     'fonts/wingding.bin': 'fonts.py, Noto Symbols and DejaVu Sans', 'clock/': LIBERATION, 'write/strikes.bin': LIBERATION,
     **{f'fonts/{n}': ADOBE for n in ('HELVE12', 'normal', 'sans10', 'serif', 'courier-vga', 'symbol', 'system')},

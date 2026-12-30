@@ -15,7 +15,7 @@ fixed.bin and a few prompt characters
   https://terminus-font.sourceforge.net/
   Terminus-OFL.txt
 
-ega12.bin, the prompt
+ega12.bin, the prompt, and oem7x13.bin, Terminal calls (oem.py converts it)
   font-misc-misc 1.1.3
   https://www.x.org/releases/individual/font/
   misc-fixed.txt

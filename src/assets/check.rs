@@ -23,6 +23,9 @@ pub(super) fn file(name: &str, bytes: &'static [u8], original: &[u8]) -> Check {
         ),
         (_, "bmp" | "BMP" | "DIB") => bitmap(bytes, original),
         ("fonts", "FNT") => fnt(bytes),
+        ("fonts", "bin") if file == "oem7x13.bin" => {
+            require(bytes.len() == 3328, "not a 256 character 7 by 13 font")
+        }
         ("fonts", "bin") => {
             debug_assert!(FACES.contains(&&file[..file.len() - 4]));
             require(

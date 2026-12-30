@@ -134,6 +134,30 @@ fn help_topic() {
     frame(&mut d, "help-paint");
 }
 
+/// Terminal's phone book, and the Help that explains it.
+#[test]
+fn terminal_phone_and_help() {
+    let mut d = desktop(false);
+    d.launch(Kind::Terminal);
+    key(&mut d, Key::F(1));
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Enter);
+    frame(&mut d, "help-terminal");
+    for (brand, name) in [(false, "terminal-phone"), (true, "terminal-phone-dark")] {
+        let mut d = desktop(brand);
+        d.launch(Kind::Terminal);
+        d.event(Input::Key(
+            Key::Char('s'),
+            Mods {
+                alt: true,
+                ..Mods::default()
+            },
+        ));
+        key(&mut d, Key::Char('n'));
+        frame(&mut d, name);
+    }
+}
+
 /// Sample apps in the pack the app ships with. The frames double as the
 /// pictures in docs/APPS.md.
 #[cfg(feature = "apps")]

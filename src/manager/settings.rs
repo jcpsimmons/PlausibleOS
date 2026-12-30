@@ -9,7 +9,9 @@ use std::fmt::Write;
 
 const LEGACY: &str = "; PlausibleOS Program Manager 1";
 const PI_LAYOUT: &str = "; PlausibleOS Program Manager 2";
-const HEADER: &str = "; PlausibleOS Program Manager 3";
+const BROWSER_LAYOUT: &str = "; PlausibleOS Program Manager 3";
+const WEBRING_LAYOUT: &str = "; PlausibleOS Program Manager 4";
+const HEADER: &str = "; PlausibleOS Program Manager 5";
 const LIMIT: usize = 2 * 1024 * 1024;
 
 // PMGSEG.C WriteINIFile and PMINIT.C ReadConfigFile. Save the normal
@@ -44,6 +46,8 @@ impl Manager {
         let mut manager = Self::default();
         manager.install(Kind::Pi);
         manager.install(Kind::Browser);
+        manager.install(Kind::Webring);
+        manager.install(Kind::Shareware);
         manager.replace_dead_games();
         // The stock group has nothing left in it once the dead pair is gone.
         if let Some(group) = manager.games_group() {
@@ -260,7 +264,11 @@ impl Manager {
         }
         let mut lines = s.lines();
         let version = lines.next()?;
-        if !matches!(version, LEGACY | PI_LAYOUT | HEADER) || lines.next()? != "[Settings]" {
+        if !matches!(
+            version,
+            LEGACY | PI_LAYOUT | BROWSER_LAYOUT | WEBRING_LAYOUT | HEADER
+        ) || lines.next()? != "[Settings]"
+        {
             return None;
         }
         let mut m = Self::default();
@@ -280,6 +288,8 @@ impl Manager {
             None => {
                 m.install(Kind::Pi);
                 m.install(Kind::Browser);
+                m.install(Kind::Webring);
+                m.install(Kind::Shareware);
                 return Some(m);
             }
             Some("[Groups]") => {}
@@ -360,8 +370,14 @@ impl Manager {
         if version == LEGACY {
             m.install(Kind::Pi);
         }
-        if version != HEADER {
+        if matches!(version, LEGACY | PI_LAYOUT) {
             m.install(Kind::Browser);
+        }
+        if !matches!(version, WEBRING_LAYOUT | HEADER) {
+            m.install(Kind::Webring);
+        }
+        if version != HEADER {
+            m.install(Kind::Shareware);
         }
         Some(m)
     }
@@ -437,10 +453,12 @@ mod tests {
         {
             let shell = Manager::with_settings(path.clone());
             let items = &shell.groups[3].items;
-            assert_eq!(items.len(), 10);
+            assert_eq!(items.len(), 12);
             for (a, b) in items.iter().zip(&original.groups[3].items) {
                 assert_eq!((a.target, a.x, a.y), (b.target, b.x, b.y));
             }
+            assert_eq!(items[10].target, Target::Native(Kind::Webring));
+            assert_eq!(items[11].target, Target::Native(Kind::Shareware));
             let browser = &items[9];
             assert_eq!(
                 (browser.target, browser.x, browser.y),
@@ -488,6 +506,22 @@ mod tests {
         moved.groups[2].items.push(item);
         let upgraded = Manager::parse(&moved.encode().replacen(HEADER, PI_LAYOUT, 1)).unwrap();
         assert_eq!(upgraded.encode(), moved.encode());
+    }
+
+    #[test]
+    fn an_older_layout_gains_shareware_once() {
+        let old = Manager::default()
+            .encode()
+            .replacen(HEADER, BROWSER_LAYOUT, 1);
+        let mut upgraded = Manager::parse(&old).unwrap();
+        assert!(upgraded.icon_rect(Kind::Shareware, 504, 290).is_some());
+        assert!(upgraded.icon_rect(Kind::Browser, 504, 290).is_none());
+        // Deleted after the upgrade, it stays deleted.
+        upgraded.groups[3]
+            .items
+            .retain(|t| t.target != Target::Native(Kind::Shareware));
+        let saved = Manager::parse(&upgraded.encode()).unwrap();
+        assert!(saved.icon_rect(Kind::Shareware, 504, 290).is_none());
     }
 
     #[test]

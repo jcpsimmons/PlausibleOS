@@ -27,7 +27,7 @@ It becomes the commit on master.
 - [ ] New behavior has a test that fails without this change
 - [ ] New drawing has a reference capture, or I say below why it doesn't
 - [ ] Translated procedures have rows in `docs/SOURCE-MAP.tsv`
-- [ ] I ran `python3 scripts/bounties.py` if this closes a bounty or changes the source map
+- [ ] I ran `python3 scripts/bounties.py` if this closes a bounty, moves a file or changes a menu or the source map
 - [ ] No original source code is pasted here or in the diff
 
 Behavior comes from: <!-- original source, bundled Help, or my own copy of Windows 3.1 -->

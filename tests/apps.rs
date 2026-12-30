@@ -948,8 +948,10 @@ fn an_app_cannot_take_the_name_of_the_desktop_or_a_built_in_program() {
         "Task List",
         " PlausibleOS ",
         "Software Update",
+        "Net Send",
         "Janus Patience",
         "declassify",
+        "PDL Webring",
     ] {
         assert!(named(bad).is_err(), "{bad}");
     }

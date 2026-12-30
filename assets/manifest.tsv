@@ -95,6 +95,7 @@ fonts/courier.bin	6496	c0f49b8afdb5c4a9	src/gdi/text.rs	assets/pdl/fonts/courier
 fonts/fixed.bin	6944	c2b354ea343cc30b	src/gdi/text.rs	assets/pdl/fonts/fixed.bin	fonts.py, Terminus 4.49.1, OFL-1.1
 fonts/normal-bold.bin	6048	dbf63505f883282d	src/gdi/text.rs	assets/pdl/fonts/normal-bold.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/normal.bin	6048	8937f5e3313d3c8c	src/gdi/text.rs	assets/pdl/fonts/normal.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
+fonts/oem7x13.bin	-	-	src/organizer/terminal.rs	assets/pdl/fonts/oem7x13.bin	oem.py, misc-fixed, public domain
 fonts/sans10.bin	7392	6b76ad48436286b6	src/gdi/text.rs	assets/pdl/fonts/sans10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/serif.bin	6048	f5b4ae3e7d8facc3	src/gdi/text.rs	assets/pdl/fonts/serif.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
 fonts/serif10.bin	7392	8459609bcf652b68	src/gdi/text.rs	assets/pdl/fonts/serif10.bin	fonts.py, Adobe X11 bitmap fonts, X11 licence
@@ -135,6 +136,7 @@ icons/printman.ico	1086	9f671822833a77ed	src/icons.rs	assets/pdl/icons/printman.
 icons/progman.ico	1086	d997b151784e2b16	src/icons.rs	assets/pdl/icons/progman.ico	icons.py, original art
 icons/recorder.ico	1086	a72cb8a538fede87	src/icons.rs	assets/pdl/icons/recorder.ico	icons.py, original art
 icons/setup.ico	1086	0c2c765dec8520b5	src/icons.rs	assets/pdl/icons/setup.ico	icons.py, original art
+icons/shareware.ico	-	-	src/icons.rs	assets/pdl/icons/shareware.ico	icons.py, original art
 icons/sol.ico	1086	e99148abc8620eba	src/icons.rs	assets/pdl/icons/sol.ico	icons.py, original art
 icons/soundrec.ico	766	4e35beff156f6c19	src/icons.rs	assets/pdl/icons/soundrec.ico	icons.py, original art
 icons/terminal.ico	1086	97f4df42ce530a76	src/icons.rs	assets/pdl/icons/terminal.ico	icons.py, original art

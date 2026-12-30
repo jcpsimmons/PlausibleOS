@@ -6,11 +6,11 @@ cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="$PWD/target"
 cargo fmt --all -- --check
 rustfmt --edition 2024 --check src/help/topics/pack.rs
-cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 if [[ "${CHECK_CUPS:-0}" = 1 ]]; then
-  cargo test --all-targets --locked -- --include-ignored
+  cargo test --workspace --all-targets --locked -- --include-ignored
 else
-  cargo test --all-targets --locked
+  cargo test --workspace --all-targets --locked
 fi
 archive="${WIN31_ARCHIVE:-$HOME/Downloads/Win31-source/WIN31.7z}"
 if [[ -f "$archive" || -n "${WIN31_ARCHIVE:-}" ]]; then
@@ -71,6 +71,7 @@ dark-about DarkAbout -
 dark-pi Pi -
 dark-providers Providers -
 dark-browser Navigator -
+dark-webring Webring -
 accessories Accessories stockacc
 help Help stockhelpcontents
 notepad Notepad stocknp

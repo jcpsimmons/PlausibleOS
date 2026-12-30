@@ -107,6 +107,9 @@ pub enum Kind {
     Help,
     Pi,
     Browser,
+    Shareware,
+    /// Opens Janus Navigator at the webring directory.
+    Webring,
     /// An installed package. See `crate::apps`.
     App(crate::apps::AppId),
     /// A PlausibleOS original from the registry in src/games.rs.

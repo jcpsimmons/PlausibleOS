@@ -65,6 +65,8 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Help, "Windows Help", "WINHELP.EXE"),
     app(Kind::Pi, "Pi", "PI.EXE"),
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
+    app(Kind::Webring, "PDL Webring", "WEBRING.EXE"),
+    app(Kind::Shareware, "Shareware", "SHAREWARE.EXE"),
 ];
 
 // Every program item: the rows above, then the originals from their registry.
@@ -102,6 +104,8 @@ pub(crate) fn reserved_name(name: &str) -> bool {
         "About PlausibleOS",
         "Install",
         "Software Update",
+        "Net Send",
+        "PDL Net",
     ];
     let plain = |s: &str| {
         s.chars()

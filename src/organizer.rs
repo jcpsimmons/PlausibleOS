@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 mod cardfile;
 mod packager;
 mod recorder;
-mod terminal;
+pub mod terminal;
 pub use cardfile::Cardfile;
 pub use packager::Packager;
 pub use recorder::Recorder;
