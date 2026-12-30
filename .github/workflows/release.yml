@@ -7,9 +7,12 @@ permissions:
   contents: write
 jobs:
   draft:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
+      # Keep in step with RUST_VERSION in ci.yml, so a release is built with
+      # the toolchain the checks ran on.
+      RUST_VERSION: "1.93.1"
       CARGO_BUILD_JOBS: "4"
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +21,9 @@ jobs:
           version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
           test "$GITHUB_REF_NAME" = "v$version"
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
       - name: Test
         run: cargo test --locked
       - name: Import signing material, when configured
