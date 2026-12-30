@@ -24,6 +24,7 @@ mod text;
 #[cfg(target_os = "macos")]
 #[path = "gdi/unicode.rs"]
 mod unicode;
+pub(crate) use text::FACES;
 pub use text::Font;
 
 pub type Color = u32;

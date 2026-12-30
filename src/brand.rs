@@ -1,5 +1,5 @@
 //! Plausible Deniability Labs desktop. All placement is in VGA pixels.
-use crate::gdi::*;
+use crate::{assets::Asset, gdi::*};
 use std::sync::LazyLock;
 
 const INK: Color = 0x080f15;
@@ -28,7 +28,7 @@ fn head(w: u32) -> Canvas {
 }
 static LARGE: LazyLock<Canvas> = LazyLock::new(|| head(218));
 static SMALL: LazyLock<Canvas> = LazyLock::new(|| head(46));
-static TITLE: LazyLock<Canvas> = LazyLock::new(|| {
+static TITLE: Asset<Canvas> = Asset::new(|_| {
     let mut c = Canvas::new(Font::System.width("PlausibleOS"), 16);
     c.clear(TRANSPARENT);
     c.text(0, 0, "PlausibleOS", Font::System, LIGHT);

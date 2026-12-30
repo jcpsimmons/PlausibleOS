@@ -40,9 +40,9 @@ const FNAMES: [&[&str]; 3] = [FAMILIES, &["Regular", "Bold"], POINTS];
 // SDK/COMMDLG/FONT.C DrawFamilyComboItem. LoadBitmaps maps the
 // blue and magenta backgrounds onto COLOR_WINDOW and COLOR_HIGHLIGHT.
 pub(crate) fn tt_symbol(c: &mut Canvas, x: i32, y: i32, selected: bool) {
-    use std::sync::LazyLock;
-    static IMAGE: LazyLock<image::RgbImage> = LazyLock::new(|| {
-        image::load_from_memory_with_format(include_bytes!("FONT.BMP"), image::ImageFormat::Bmp)
+    use crate::assets::Asset;
+    static IMAGE: Asset<image::RgbImage> = Asset::new(|p| {
+        image::load_from_memory_with_format(p.bytes("write/FONT.BMP"), image::ImageFormat::Bmp)
             .expect("COMMDLG TrueType indicator")
             .to_rgb8()
     });
