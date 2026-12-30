@@ -15,6 +15,8 @@ exe="$app/Contents/MacOS/PlausibleOS"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "target/$triple/release/plausibleos" "$exe"
 cp resources/Info.plist "$app/Contents/"
+# The fonts in the PDL pack ask for their licenses to travel with them.
+cp -R assets/pdl/LICENSES "$app/Contents/Resources/FontLicenses"
 version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"

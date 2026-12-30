@@ -43,7 +43,7 @@ Build on an Apple Silicon Mac with the Apple command line tools and a recent Rus
 ./scripts/build-app.sh
 ```
 
-Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the icons, bitmap strikes, cursors, Help library and Janus artwork. The original source archive is optional for the audit.
+Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the PDL icons, fonts, cursors, Help and Janus artwork, and no Windows 3.1 art. The original source archive is optional for the audit.
 
 * Double-click **Main** or **Accessories**. Choose **File → Run** and enter `NOTEPAD`, `PBRUSH`, `CALC`, `WRITE`, `WINFILE` or `WINHELP`. To open a document with a specific editor, try `NOTEPAD "~/Documents/My notes.txt"`. Run also supports the file dialog's A: (Documents), C: (Mac filesystem) and Z: (Downloads) aliases.
 * Press **F1** for the current program's Help. In the viewer, **Tab** selects a link and **Return** follows it.
@@ -75,6 +75,20 @@ dist/PlausibleOS.app/Contents/MacOS/PlausibleOS --pdf notes.txt notes.pdf
 
 Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF contains raster pages without a searchable text layer. The Mac panel can fit them to a different paper size. Paintbrush tiles the whole picture at 100%. Jobs are limited to 256 pages and 64 MiB. The command refuses to replace an existing file and never submits a print job.
 
+## Bring your own Windows 3.1
+
+PlausibleOS has its own face now. The icons, pointers, wallpaper, window buttons and Help were made for it at Plausible Deniability Labs. The fonts come from open bitmap and TrueType releases, and their licenses are in [assets/pdl/LICENSES](assets/pdl/LICENSES).
+
+![Every PDL icon, large and at actual size](docs/identity/icons.png)
+
+If you want the 1992 look back, point the app at a folder of the original files.
+
+```sh
+dist/PlausibleOS.app/Contents/MacOS/PlausibleOS --assets assets/classic
+```
+
+For the Finder, put the same folder at `~/Library/Application Support/PlausibleOS/Assets` and restart. The folder can hold one icon or all of it. Anything missing comes from the PDL pack, and a damaged file gets you a message with its name in it. [The manifest](assets/manifest.tsv) lists each file name, what loads it and where the replacement came from.
+
 ## What's implemented
 
 | Area | Native behavior and boundaries |
@@ -86,9 +100,9 @@ Pages use the app's 96 dpi bitmap fonts and graphics on US Letter paper. The PDF
 | Main | File Manager browses macOS directories and supports confirmed single-file operations. Clipboard Viewer exchanges text and bitmaps. Print Manager reads CUPS queues. Setup shows device information. PIF Editor reads and writes settings. |
 | Media | Media Player and Sound Recorder use PCM WAV and native audio services. Sound Recorder requests microphone access when recording. |
 | Other accessories | Terminal supports local echo and file input. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
-| Help | Search, topic links, glossary, history and bookmarks use the bundled Help projects. No Help macros run. |
+| Help | Search, topic links, glossary, history and bookmarks use Help written for this app, or the original projects in a classic folder. No Help macros run. |
 
-This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 

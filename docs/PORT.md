@@ -29,6 +29,23 @@ Return an Action to request desktop services. Open, Save, Save As, New, Close an
 
 Use the original source for behavior, resources for graphics, a behavioral test for the state transition and a reference capture for the final pixels. Keep adaptations explicit. For example, the [WinHelp scanner](../src/help/topics/rtf.rs) reads the supplied project files offline. At runtime [Help](../src/help.rs) follows resolved internal links and opens glossary entries from the included library. It has no macro interpreter.
 
+## Asset packs
+
+[assets.rs](../src/assets.rs) embeds one pack, [assets/pdl](../assets/pdl). A second pack is a folder with the same file names, chosen at launch by `--assets`, then `PLAUSIBLEOS_ASSETS`, then an `Assets` folder beside the settings. Files the folder leaves out come from the embedded pack. [check.rs](../src/assets/check.rs) reads every file before any is used, because the drawing code indexes these resources directly. Icons, bitmaps and glyph cells must keep their dimensions.
+
+Callers hold an `Asset<T>`, which decodes once per pack. The pack is a thread setting, so parallel tests can use different ones. [tests/vga.rs](../tests/vga.rs) and the library tests select [assets/classic](../assets/classic), or the folder in `PLAUSIBLEOS_CLASSIC`. [tests/pdl.rs](../tests/pdl.rs) holds the shipped look. [tests/pack.rs](../tests/pack.rs) searches the executable for the originals.
+
+Python scripts in [assets/pdl/source](../assets/pdl/source) draw the pack. After an edit, run the one you need, then `manifest.py` if you added or removed a file.
+
+```sh
+python3 assets/pdl/source/build.py     # icons, buttons, cursors, wallpaper
+python3 assets/pdl/source/guide.py     # Help, from guide.txt
+python3 assets/pdl/source/manifest.py
+UPDATE_PDL=1 cargo test --test pdl     # new reference frames
+```
+
+`fonts.py` needs the upstream font releases in [SOURCES.txt](../assets/pdl/LICENSES/SOURCES.txt). Its output is checked in.
+
 ## Printing
 
 The Mac session explicitly attaches a printer to USER. The driver-free VGA installation keeps its original menu behavior. When a printer is present USER handles Print and Print Setup independently. Command+P follows the Print path without changing the original Control shortcuts or bypassing a modal dialog.
@@ -42,4 +59,4 @@ The [print device](../src/printing.rs) adapts the PRNTCTL.C document and page bo
 * No guest CPU, protected-mode kernel, segmented address space, legacy executable loader or emulated hardware runs as part of the app.
 * The original command prompt name opens a limited Rust command processor. The Terminal port takes local input. Recorder confines capture and playback to its own scratch area.
 * Desktop settings are local to PlausibleOS. Bundled wallpaper choices persist. Imported pictures remain session-local. The regular Mac desktop stays unchanged.
-* The Janus mark is the Plausible Deniability Labs mosaic in [assets/brand](../assets/brand/Janus.png). The macOS icon builder, VGA About dialog and default dark wallpaper all read this asset. The original program icons and cursors are embedded as binary resources, so a copied app bundle is self-contained.
+* The Janus mark is the Plausible Deniability Labs mosaic in [assets/brand](../assets/brand/Janus.png). The macOS icon builder, VGA About dialog and default dark wallpaper all read this asset. The PDL asset pack is embedded, so a copied app bundle is self-contained.

@@ -52,10 +52,14 @@ cmp "$check/before" "$check/Doc.pdf"
 # Verify the actual packaged renderer against the frames just checked
 # pixel-by-pixel by cargo test. The two Rust PNG encoders are identical.
 while read -r view name frame; do
-  "$exe" --snapshot "$view" "dist/$name.png"
   if [[ "$view" == dark-* ]]; then
+    "$exe" --snapshot "$view" "dist/$name.png"
     cmp "dist/$name.png" "docs/screenshots/$name.png"
-  elif [[ "$frame" != - ]]; then
+    continue
+  fi
+  # The original look comes from the classic folder, outside the app.
+  "$exe" --assets assets/classic --snapshot "$view" "dist/$name.png"
+  if [[ "$frame" != - ]]; then
     cmp "dist/$name.png" "target/screens/$frame.png"
   fi
 done <<'VIEWS'
