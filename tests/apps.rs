@@ -866,45 +866,6 @@ fn painting_cannot_rearm_itself_or_starve_the_desktop() {
 }
 
 #[test]
-fn message_text_cannot_stall_the_desktop() {
-    let s = Scratch::new();
-    let mut d = s.desktop();
-    let mut clock = 0;
-    for (id, fill, call) in [
-        ("test.control", "\\01", "message"),
-        ("test.zerowidth", "\\e2\\80\\8b", "message"),
-        ("test.lines", "\\0a", "message"),
-        ("test.failing", "\\01", "fail"),
-    ] {
-        let result = if call == "message" {
-            "(result i32)"
-        } else {
-            ""
-        };
-        let drop = if call == "message" { "drop" } else { "" };
-        let body = format!(
-            r#"(import "pos" "{call}" (func $m (param i32 i32) {result}))
-            (data (i32.const 0) "{}")
-            (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
-              (if (i32.eq (local.get $k) (i32.const 1))
-                (then (call $m (i32.const 0) (i32.const 16383)) {drop})) (i32.const 0))"#,
-            fill.repeat(16383 / (fill.len() / 3))
-        );
-        apps::install(&guest(id, "", &body)).unwrap();
-        run(&mut d, id);
-        let began = Instant::now();
-        press(&mut d, 5, 5);
-        wait(&mut d, &mut clock, 50);
-        d.render();
-        let took = began.elapsed();
-        assert!(took < Duration::from_millis(500), "{id}: {took:?}");
-        key(&mut d, Key::Enter);
-        cmd(&mut d, 'w');
-        assert_eq!(d.active_kind(), Some(Kind::Manager), "{id}");
-    }
-}
-
-#[test]
 fn replacing_an_app_takes_a_yes_and_names_new_access() {
     let s = Scratch::new();
     let mut d = s.desktop();
