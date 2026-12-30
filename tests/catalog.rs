@@ -308,7 +308,7 @@ fn an_app_that_asks_for_something_needs_a_deliberate_yes() {
     // With the mouse it is two clicks, Install and then Install.
     click(&mut w, 290, H - 49);
     assert!(w.asking());
-    click(&mut w, 220, 270 - 3);
+    click(&mut w, 220, 287);
     assert_eq!(s.packages(), ["org.pdl.pixels.pos"]);
     assert_eq!(w.status(), "Pixels 1.0.0 is installed.");
     // Open launches it.
@@ -411,6 +411,45 @@ fn update_asks_again_only_when_permissions_change_and_remove_removes() {
     press(&mut w, Key::Enter);
     assert!(s.packages().is_empty());
     assert_eq!(w.status(), "Tally is removed.");
+}
+
+#[test]
+fn updating_an_open_app_asks_first() {
+    let s = Scratch::new();
+    let mut d = Desktop::with_folder(640, 480, &s.0);
+    apps::install(&package("1.0.0", "")).unwrap();
+    d.launch(Kind::App(AppId::new("org.example.tally").unwrap()));
+    let next = package("1.1.0", "");
+    let mut w = remote(&Entry::describe(&next).unwrap(), next);
+    send(&mut w, "update");
+    assert!(
+        w.asking(),
+        "the new version would take over the open window"
+    );
+    press(&mut w, Key::Enter);
+    settle(&mut w);
+    assert_eq!(
+        installed_version("org.example.tally").as_deref(),
+        Some("1.1.0")
+    );
+}
+
+#[test]
+fn an_app_opened_during_the_download_is_not_taken_over() {
+    let s = Scratch::new();
+    let mut d = Desktop::with_folder(640, 480, &s.0);
+    apps::install(&package("1.0.0", "")).unwrap();
+    let next = package("1.1.0", "");
+    let mut w = remote(&Entry::describe(&next).unwrap(), next);
+    send(&mut w, "update");
+    assert!(!w.asking());
+    d.launch(Kind::App(AppId::new("org.example.tally").unwrap()));
+    let why = refusal(settle(&mut w));
+    assert!(why.contains("changed after you agreed"), "{why}");
+    assert_eq!(
+        installed_version("org.example.tally").as_deref(),
+        Some("1.0.0")
+    );
 }
 
 #[test]

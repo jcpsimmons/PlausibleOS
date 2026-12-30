@@ -108,8 +108,9 @@ impl Entry {
     }
 
     /// The last gate before the installer: the bytes are the ones listed, and
-    /// the package asks for exactly what the person was shown.
-    pub fn check(&self, bytes: &[u8]) -> Result<(), String> {
+    /// the package asks for exactly what the person was shown. The returned
+    /// package is the one to install.
+    pub fn check(&self, bytes: &[u8]) -> Result<Package, String> {
         if bytes.len() as u64 != self.size {
             return Err(format!(
                 "The download is {} bytes. The catalog lists {}.",
@@ -120,7 +121,8 @@ impl Entry {
         if sha256(bytes) != self.sha256 {
             return Err("The download does not match the catalog's SHA-256.".into());
         }
-        let m = Package::parse(bytes)?.manifest;
+        let package = Package::parse(bytes)?;
+        let m = &package.manifest;
         let asks = |c: &[Capability]| Capability::ALL.map(|a| c.contains(&a));
         if m.id != self.id
             || m.name != self.name
@@ -131,7 +133,7 @@ impl Entry {
         {
             return Err("The package does not match its catalog entry.".into());
         }
-        Ok(())
+        Ok(package)
     }
 }
 

@@ -69,6 +69,7 @@ enum Change {
 struct Confirm {
     change: Change,
     entry: Entry,
+    before: Before,
     /// Keyboard focus is on Cancel.
     cancel: bool,
 }
@@ -110,11 +111,28 @@ fn installed(entry: &Entry) -> Option<apps::Installed> {
     apps::list().into_iter().find(|a| a.id.as_str() == entry.id)
 }
 
-/// What was installed when a change was agreed to.
-type Before = Option<Rc<apps::Manifest>>;
+/// The installed copy as it was when the person said yes.
+#[derive(Clone)]
+struct Before {
+    manifest: Option<Rc<apps::Manifest>>,
+    /// It had a window open, whose document a new version would take over.
+    open: bool,
+}
 
-fn manifest(entry: &Entry) -> Before {
-    installed(entry).map(|a| a.manifest)
+impl Before {
+    fn of(entry: &Entry) -> Self {
+        let app = installed(entry);
+        Self {
+            open: app.as_ref().is_some_and(|a| apps::status(a.id).windows > 0),
+            manifest: app.map(|a| a.manifest),
+        }
+    }
+
+    /// Whether that yes still covers what is installed now.
+    fn still_holds(&self, entry: &Entry) -> bool {
+        let now = Self::of(entry);
+        now.manifest == self.manifest && (self.open || !now.open)
+    }
 }
 
 fn state(entry: &Entry) -> State {
@@ -128,14 +146,16 @@ fn state(entry: &Entry) -> State {
     }
 }
 
-/// True when the listed version asks for something the installed one did not,
-/// or the other way round.
-fn asks_differently(entry: &Entry) -> bool {
-    installed(entry).is_none_or(|a| {
-        Capability::ALL
-            .iter()
-            .any(|&c| a.manifest.has(c) != entry.capabilities.contains(&c))
-    })
+/// A click on Update is enough only when nothing about the app's standing
+/// changes: the same name, the same permissions and no open document.
+fn needs_a_question(entry: &Entry, before: &Before) -> bool {
+    before.open
+        || before.manifest.as_ref().is_none_or(|m| {
+            m.name != entry.name
+                || Capability::ALL
+                    .iter()
+                    .any(|&c| m.has(c) != entry.capabilities.contains(&c))
+        })
 }
 
 fn explain(c: Capability) -> &'static str {
@@ -234,8 +254,11 @@ impl Shareware {
         let Some(entry) = self.entry().cloned() else {
             return Action::None;
         };
+        let before = Before::of(&entry);
         let change = match state(&entry) {
-            State::Outdated if !asks_differently(&entry) => return self.begin(entry),
+            State::Outdated if !needs_a_question(&entry, &before) => {
+                return self.begin(entry, before);
+            }
             State::Outdated => Change::Update,
             _ => Change::Install,
         };
@@ -248,6 +271,7 @@ impl Shareware {
         let cancel = change == Change::Remove || !entry.capabilities.is_empty();
         self.confirm = Some(Confirm {
             change,
+            before: Before::of(&entry),
             entry,
             cancel,
         });
@@ -268,7 +292,7 @@ impl Shareware {
             return Action::None;
         }
         if confirm.change != Change::Remove {
-            return self.begin(confirm.entry);
+            return self.begin(confirm.entry, confirm.before);
         }
         let name = confirm.entry.name;
         match AppId::new(&confirm.entry.id).map_or(Ok(()), apps::uninstall) {
@@ -280,8 +304,7 @@ impl Shareware {
         }
     }
 
-    fn begin(&mut self, entry: Entry) -> Action {
-        let before = manifest(&entry);
+    fn begin(&mut self, entry: Entry, before: Before) -> Action {
         if let Some(&(_, bytes)) = self.seeds.iter().find(|(hash, _)| *hash == entry.sha256) {
             return self.finish(entry, before, Ok(bytes.to_vec()));
         }
@@ -297,11 +320,16 @@ impl Shareware {
     fn finish(&mut self, entry: Entry, before: Before, bytes: Result<Vec<u8>, String>) -> Action {
         let result = bytes.and_then(|bytes| {
             // The answer covered what was installed then, and nothing else.
-            if manifest(&entry) != before {
-                return Err("The installed copy changed during the download.".into());
+            if !before.still_holds(&entry) {
+                return Err("The installed copy changed after you agreed. Try again.".into());
             }
-            entry.check(&bytes)?;
-            apps::install_and_reload(&bytes)
+            let package = entry.check(&bytes)?;
+            match apps::replacement(&package) {
+                None => apps::install_package(&package),
+                // Only an update the person chose reaches this: either they
+                // answered the question or there was nothing to ask.
+                Some(_) => apps::install_and_reload_approved(&package).map(|(id, _)| id),
+            }
         });
         match result {
             Ok(_) => {

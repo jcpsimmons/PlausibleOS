@@ -53,7 +53,7 @@ impl Layout {
         ]
     }
     fn question(&self) -> Rect {
-        let (w, h) = ((self.w - 32).min(360), (self.h - 24).min(230));
+        let (w, h) = ((self.w - 32).min(360), (self.h - 24).min(270));
         Rect::new((self.w - w) / 2, (self.h - h) / 2, w, h)
     }
     fn answers(&self) -> [(Button, Rect); 2] {
@@ -366,6 +366,18 @@ impl Shareware {
                 let new = if added { " (new)" } else { "" };
                 let line = format!("{}{new}", explain(capability));
                 column.text(&line, Font::NormalBold, BLACK);
+            }
+        }
+        if confirm.change == Change::Update {
+            if let Some(old) = &confirm.before.manifest
+                && old.name != entry.name
+            {
+                column.text(&format!("It replaces {}.", old.name), Font::Normal, BLACK);
+            }
+            if confirm.before.open {
+                column.gap();
+                let open = "It is open. The new version takes over its window and document.";
+                column.text(open, Font::Normal, BLACK);
             }
         }
         if confirm.change != Change::Remove {
