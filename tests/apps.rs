@@ -140,6 +140,10 @@ fn build(id: &str, capabilities: &str, body: &str) -> Result<Package, String> {
     );
     Package::from_parts(manifest.as_bytes(), &wat::parse_str(module).unwrap(), None)
 }
+/// Replace an installed app, as if the user had said yes.
+fn update(bytes: &[u8]) -> AppId {
+    apps::install_approved(&Package::parse(bytes).unwrap()).unwrap()
+}
 /// A guest that fills its window with one color.
 fn painted(id: &str, color: u32) -> Vec<u8> {
     guest(
@@ -655,7 +659,7 @@ fn reload_swaps_behavior_and_keeps_the_window() {
     let place = d.active_client().unwrap();
 
     // Installing alone changes nothing on screen. Reload does.
-    let id = apps::install(&painted("test.swap", 0x00ff00)).unwrap();
+    let id = update(&painted("test.swap", 0x00ff00));
     wait(&mut d, &mut clock, 100);
     assert_eq!(at(&mut d, 50, 50), 0xff0000);
     assert_eq!(apps::reload(id), Ok(1));
@@ -671,7 +675,7 @@ fn reload_swaps_behavior_and_keeps_the_window() {
         "",
         r#"(func (export "pos_draw") (param i32 i32) unreachable)"#,
     );
-    let error = apps::install_and_reload(&broken).unwrap_err();
+    let error = apps::install_and_reload_approved(&Package::parse(&broken).unwrap()).unwrap_err();
     assert!(error.contains("crashed"), "{error}");
     wait(&mut d, &mut clock, 50);
     assert_eq!(at(&mut d, 50, 50), 0x00ff00);
@@ -679,14 +683,15 @@ fn reload_swaps_behavior_and_keeps_the_window() {
     assert_eq!(apps::reload(id), Ok(1));
 
     // A stopped window comes back to life.
-    apps::install(&broken).unwrap();
+    update(&broken);
     cmd(&mut d, 'w');
     run(&mut d, "test.swap");
     d.render();
     assert!(apps::status(id).fault.is_some());
     wait(&mut d, &mut clock, 50);
     key(&mut d, Key::Enter);
-    let (_, windows) = apps::install_and_reload(&painted("test.swap", 0x0000ff)).unwrap();
+    let blue = Package::parse(&painted("test.swap", 0x0000ff)).unwrap();
+    let (_, windows) = apps::install_and_reload_approved(&blue).unwrap();
     assert_eq!(windows, 1);
     wait(&mut d, &mut clock, 50);
     assert_eq!(at(&mut d, 50, 50), 0x0000ff);
@@ -740,4 +745,259 @@ fn headless_desktops_have_no_apps_folder() {
     d.preview_app(Package::parse(HELLO).unwrap()).unwrap();
     assert_eq!(d.active_title().as_deref(), Some("Hello"));
     assert!(apps::list().is_empty());
+}
+
+#[test]
+fn one_click_does_not_renew_itself_through_document_events() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let mut clock = 0;
+    // Mouse down starts it. Every New file event tries to start it again.
+    let body = r#"(import "pos" "clipboard_paste" (func $p (result i32)))
+      (import "pos" "clipboard_copy" (func $c (param i32 i32) (result i32)))
+      (import "pos" "file_new" (func $n (result i32)))
+      (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
+        (if (i32.or (i32.eq (local.get $k) (i32.const 1)) (i32.eq (local.get $k) (i32.const 12)))
+          (then (drop (call $p)) (drop (call $c (i32.const 0) (i32.const 1))) (drop (call $n))))
+        (i32.const 0))"#;
+    apps::install(&guest("test.renew", r#""files","clipboard""#, body)).unwrap();
+    run(&mut d, "test.renew");
+    let r = d.active_client().unwrap();
+    let mut host = d.event(Input::Down(r.x + 5, r.y + 5, Mouse::Left, Mods::default()));
+    host.extend(d.event(Input::Up(r.x + 5, r.y + 5, Mouse::Left, Mods::default())));
+    for _ in 0..60 {
+        clock += 50;
+        host.extend(d.event(Input::Tick(clock)));
+    }
+    let count = |f: fn(&HostAction) -> bool| host.iter().filter(|a| f(a)).count();
+    assert_eq!(count(|a| matches!(a, HostAction::GetClipboard)), 1);
+    assert_eq!(count(|a| matches!(a, HostAction::SetClipboard(_))), 1);
+}
+
+#[test]
+fn document_events_do_not_reset_the_message_box_limit() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let mut clock = 0;
+    let body = r#"(import "pos" "message" (func $m (param i32 i32) (result i32)))
+      (import "pos" "file_new" (func $n (result i32)))
+      (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
+        (if (i32.or (i32.eq (local.get $k) (i32.const 1)) (i32.eq (local.get $k) (i32.const 12)))
+          (then (drop (call $m (i32.const 0) (i32.const 1))) (drop (call $n))))
+        (i32.const 0))"#;
+    let id = apps::install(&guest("test.modal", r#""files""#, body)).unwrap();
+    run(&mut d, "test.modal");
+    press(&mut d, 5, 5);
+    // Escape answers each box without counting as input to the app.
+    for _ in 0..40 {
+        wait(&mut d, &mut clock, 100);
+        key(&mut d, Key::Escape);
+    }
+    assert!(apps::status(id).windows == 1);
+    wait(&mut d, &mut clock, 100);
+    let before = d.render().pixels.clone();
+    wait(&mut d, &mut clock, 200);
+    assert!(d.render().pixels == before, "a message box came back");
+    cmd(&mut d, 'w');
+    assert_eq!(d.active_kind(), Some(Kind::Manager));
+}
+
+#[test]
+fn painting_cannot_rearm_itself_or_starve_the_desktop() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let mut clock = 0;
+    let imports = r#"(import "pos" "redraw" (func $r)) (import "pos" "log" (func $l (param i32 i32)))
+      (import "pos" "set_timer" (func $t (param i32)))"#;
+    let paints = |d: &mut Desktop, clock: &mut u64, id: AppId| {
+        for _ in 0..40 {
+            *clock += 50;
+            d.event(Input::Tick(*clock));
+            d.render();
+        }
+        apps::status(id).log.len()
+    };
+    let rearm = format!(
+        r#"{imports} (func (export "pos_draw") (param i32 i32)
+          (call $l (i32.const 0) (i32.const 1)) (call $r))"#
+    );
+    let id = apps::install(&guest("test.rearm", "", &rearm)).unwrap();
+    run(&mut d, "test.rearm");
+    let n = paints(&mut d, &mut clock, id);
+    assert!(n <= 2, "{n} paints");
+    cmd(&mut d, 'w');
+
+    // About half the allowance per paint, asked for on every tick. Two
+    // seconds leave room for a handful.
+    let heavy = format!(
+        r#"{imports} (func (export "pos_init") (call $t (i32.const 50)))
+        (func (export "pos_event") (param i32 i32 i32 i32 i32) (result i32) (call $r) (i32.const 0))
+        (func (export "pos_draw") (param i32 i32) (local $i i32)
+          (call $l (i32.const 0) (i32.const 1))
+          (loop $s (local.set $i (i32.add (local.get $i) (i32.const 1)))
+            (br_if $s (i32.lt_u (local.get $i) (i32.const 5000000)))))"#
+    );
+    let id = apps::install(&guest("test.heavy", "", &heavy)).unwrap();
+    run(&mut d, "test.heavy");
+    let n = paints(&mut d, &mut clock, id);
+    assert_eq!(apps::status(id).fault, None);
+    assert!((2..=12).contains(&n), "{n} paints");
+    cmd(&mut d, 'w');
+
+    // A trap after redraw leaves nothing asking for frames.
+    let trap = format!(
+        r#"{imports} (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
+          (if (i32.eq (local.get $k) (i32.const 1)) (then (call $r) unreachable)) (i32.const 0))"#
+    );
+    let id = apps::install(&guest("test.trap", "", &trap)).unwrap();
+    run(&mut d, "test.trap");
+    press(&mut d, 5, 5);
+    wait(&mut d, &mut clock, 50);
+    key(&mut d, Key::Enter);
+    assert!(apps::status(id).fault.is_some());
+    let mut frames = 0;
+    for _ in 0..40 {
+        clock += 50;
+        frames += d.event(Input::Tick(clock)).len();
+        d.render();
+    }
+    // The ordinary caret interval is every 500 ms.
+    assert!(frames <= 5, "{frames} frames");
+}
+
+#[test]
+fn message_text_cannot_stall_the_desktop() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let mut clock = 0;
+    for (id, fill, call) in [
+        ("test.control", "\\01", "message"),
+        ("test.zerowidth", "\\e2\\80\\8b", "message"),
+        ("test.lines", "\\0a", "message"),
+        ("test.failing", "\\01", "fail"),
+    ] {
+        let result = if call == "message" {
+            "(result i32)"
+        } else {
+            ""
+        };
+        let drop = if call == "message" { "drop" } else { "" };
+        let body = format!(
+            r#"(import "pos" "{call}" (func $m (param i32 i32) {result}))
+            (data (i32.const 0) "{}")
+            (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
+              (if (i32.eq (local.get $k) (i32.const 1))
+                (then (call $m (i32.const 0) (i32.const 16383)) {drop})) (i32.const 0))"#,
+            fill.repeat(16383 / (fill.len() / 3))
+        );
+        apps::install(&guest(id, "", &body)).unwrap();
+        run(&mut d, id);
+        let began = Instant::now();
+        press(&mut d, 5, 5);
+        wait(&mut d, &mut clock, 50);
+        d.render();
+        let took = began.elapsed();
+        assert!(took < Duration::from_millis(500), "{id}: {took:?}");
+        key(&mut d, Key::Enter);
+        cmd(&mut d, 'w');
+        assert_eq!(d.active_kind(), Some(Kind::Manager), "{id}");
+    }
+}
+
+#[test]
+fn replacing_an_app_takes_a_yes_and_names_new_access() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let old = painted("test.owner", 0xff0000);
+    let id = apps::install(&old).unwrap();
+    let saved = fs::read(s.0.join("Apps/test.owner.pos")).unwrap();
+    run(&mut d, "test.owner");
+    let new = guest(
+        "test.owner",
+        r#""files","clipboard""#,
+        r#"(import "pos" "fill" (func $fill (param i32 i32 i32 i32 i32)))
+        (func (export "pos_draw") (param i32 i32)
+          (call $fill (i32.const 0) (i32.const 0) (local.get 0) (local.get 1) (i32.const 255)))"#,
+    );
+    let package = Package::parse(&new).unwrap();
+
+    // The plain entry points refuse. The question says what would change.
+    assert!(
+        apps::install(&new)
+            .unwrap_err()
+            .contains("already installed")
+    );
+    assert!(apps::install_package(&package).is_err());
+    let r = apps::replacement(&package).unwrap();
+    assert_eq!((r.id, r.windows), (id, 1));
+    let question = r.question();
+    for part in [
+        "test.owner",
+        "New access: files, clipboard",
+        "The app is open",
+    ] {
+        assert!(question.contains(part), "{question}");
+    }
+    assert!(apps::replacement(&Package::parse(HELLO).unwrap()).is_none());
+
+    // Enter and Escape both mean No.
+    let file = s.0.join("new.pos");
+    fs::write(&file, &new).unwrap();
+    for answer in [Key::Enter, Key::Escape, Key::Char('n')] {
+        d.event(Input::Drop(file.clone()));
+        key(&mut d, answer);
+        assert_eq!(fs::read(s.0.join("Apps/test.owner.pos")).unwrap(), saved);
+        assert_eq!(at(&mut d, 50, 50), 0xff0000);
+    }
+    d.event(Input::Drop(file));
+    key(&mut d, Key::Char('y'));
+    key(&mut d, Key::Enter);
+    assert_ne!(fs::read(s.0.join("Apps/test.owner.pos")).unwrap(), saved);
+    d.event(Input::Tick(50));
+    assert_eq!(at(&mut d, 50, 50), 255);
+    assert_eq!(apps::list()[0].manifest.capabilities.len(), 2);
+}
+
+#[test]
+fn an_app_cannot_take_the_name_of_the_desktop_or_a_built_in_program() {
+    let wasm = wat::parse_str(
+        r#"(module (memory (export "memory") 1) (func (export "pos_init"))
+           (func (export "pos_event") (param i32 i32 i32 i32 i32) (result i32) i32.const 0)
+           (func (export "pos_draw") (param i32 i32)))"#,
+    )
+    .unwrap();
+    let named = |name: &str| {
+        let manifest = format!(
+            r#"{{"abi":1,"id":"test.name","name":"{name}","version":"1.0.0",
+                "window":{{"width":200,"height":100}}}}"#
+        );
+        Package::from_parts(manifest.as_bytes(), &wasm, None).map(|_| ())
+    };
+    for bad in [
+        "Program Manager",
+        "PROGRAM MANAGER",
+        "ProgramManager",
+        "Program\u{200b} Manager",
+        "PlausibleOS",
+        "plausible os",
+        "Notepad",
+        "File Manager",
+        "Control Panel",
+        "Task List",
+        " PlausibleOS ",
+    ] {
+        assert!(named(bad).is_err(), "{bad}");
+    }
+    for good in ["Hello", "Pixels", "Notepad Plus", "My Program Manager"] {
+        named(good).unwrap();
+    }
+    // A window title cannot borrow one either.
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let body = r#"(import "pos" "set_title" (func $t (param i32 i32)))
+      (data (i32.const 0) "Program Manager")
+      (func (export "pos_init") (call $t (i32.const 0) (i32.const 15)))"#;
+    apps::install(&guest("test.pose", "", body)).unwrap();
+    run(&mut d, "test.pose");
+    assert_eq!(d.active_title().as_deref(), Some("Guest"));
 }

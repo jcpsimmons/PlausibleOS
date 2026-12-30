@@ -73,6 +73,34 @@ fn program(kind: Kind) -> &'static Program {
         .expect("registered program item")
 }
 
+/// Names an installed app cannot use, so that its message boxes and windows
+/// do not pass for the desktop's. Every entry in PROGRAMS is reserved.
+/// Case, spaces, punctuation and invisible characters do not count.
+pub(crate) fn reserved_name(name: &str) -> bool {
+    const DESKTOP: &[&str] = &[
+        "PlausibleOS",
+        "Program Manager",
+        "Task List",
+        "Windows",
+        "Exit Windows",
+        "Exit PlausibleOS",
+        "About PlausibleOS",
+        "Install",
+    ];
+    let plain = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let name = plain(name);
+    PROGRAMS
+        .iter()
+        .map(|p| p.name)
+        .chain(DESKTOP.iter().copied())
+        .any(|s| plain(s) == name)
+}
+
 fn resolve(text: &str) -> Option<Kind> {
     let text = text.trim();
     let name = if let Some(quoted) = text.strip_prefix('"') {

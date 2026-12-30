@@ -104,7 +104,7 @@ cargo run -- --app pack myapp clicks.pos
 cargo run -- --app snapshot clicks.pos clicks.png
 ```
 
-To install, drop `clicks.pos` on the desktop or open it in File Manager. The app appears in the Applications group of Program Manager. File, Run accepts its id, `com.example.clicks`. Deleting its last icon uninstalls it.
+To install, drop `clicks.pos` on the desktop or open it in File Manager. If the id is already installed, the desktop asks before replacing it and names any new capabilities. The app appears in the Applications group of Program Manager. File, Run accepts its id, `com.example.clicks`. Deleting its last icon uninstalls it.
 
 Two complete samples are in [sdk/apps](../sdk/apps). [Hello](../sdk/apps/hello/src/lib.rs) has a menu, a button and a message box. [Pixels](../sdk/apps/pixels/src/lib.rs) adds documents, the clipboard, dragging and live reload. `scripts/build-apps.sh` rebuilds both and the packages the tests use.
 
@@ -128,7 +128,7 @@ Unknown fields are errors.
 | --- | --- | --- |
 | `abi` | number | `1` |
 | `id` | string | Two to six parts joined by dots, such as `com.example.clicks`. Each part starts with a lowercase letter and continues with lowercase letters, digits or hyphens. At most 64 bytes. The last part cannot be `exe`, `com`, `pif`, `bat`, `wri` or `pos` |
-| `name` | string | 1 to 40 characters. Used for the icon, message boxes and default window title |
+| `name` | string | 1 to 40 characters. Used for the icon, message boxes and default window title. The names of built-in programs and of the desktop itself, such as `Notepad` or `Program Manager`, are rejected. Case, spaces and punctuation do not count |
 | `version` | string | Three numbers, such as `1.0.0` |
 | `author` | string | Optional, at most 80 characters |
 | `description` | string | Optional, at most 280 characters |
@@ -146,7 +146,7 @@ A module that imports a function without requesting its capability does not inst
 | `clipboard` | Copy text and ask for a paste |
 | `clock` | Read the local date and time |
 
-Open, Save, New, copy and paste work only while the app handles a key, a click, typed text or a menu command. At other times the request returns 0.
+Open, Save, New, copy and paste work only while the app handles a key, a click, typed text or a menu command. At other times the request returns 0. That includes New file, File opened, Save file, File saved and Paste, which the desktop sends in answer to an earlier request.
 
 ## Module exports
 
@@ -236,14 +236,14 @@ The PlausibleOS Dark scheme recolors shapes and text drawn in black, white and t
 
 | Function | Notes |
 | --- | --- |
-| `redraw()` | Ask for a call to `pos_draw` |
-| `set_title(ptr, len)` | At most 80 characters. An empty title restores the app's name |
+| `redraw()` | Ask for a call to `pos_draw`. Does nothing inside `pos_draw`. To animate, call it from a tick |
+| `set_title(ptr, len)` | At most 80 characters. An empty title, or a name reserved for the desktop, shows the app's name |
 | `set_cursor(cursor)` | 0 arrow, 1 text, 2 cross, 3 wait, 4 move, 5 to 8 resize, 9 fill, 10 pick, 11 hand |
 | `set_timer(ms)` | Send ticks about this often. 50 is the fastest and 0 stops them |
 | `menu_clear()` | Remove every menu |
 | `menu_add(ptr, len) -> i32` | Start a menu. `&` marks its Alt key |
 | `menu_item(id, ptr, len, flags) -> i32` | Add to the last menu. Ids are 1 to 65535. Flags: 1 disabled, 2 checked. An empty label is a separator. Text after a tab is a key hint and does not bind the key |
-| `message(ptr, len) -> i32` | Message box captioned with the app's name |
+| `message(ptr, len) -> i32` | Message box captioned with the app's name. Shows the first 1000 characters. Line breaks are kept, and control and zero-width characters are dropped |
 | `resize(w, h) -> i32` | Change the client size |
 | `close() -> i32` | Close the window. Unsaved work still gets its prompt |
 | `state_save(ptr, len) -> i32` | Hand state to the next module during a reload |
@@ -289,7 +289,7 @@ This needs `clock`.
 | --- | --- |
 | Work per call into the app | 50 million units. An instruction costs about one. Painting costs more for larger areas |
 | Memory | 16 MB |
-| Ticks | An app that uses its full work allowance in a tick gets one tick a second |
+| Ticks and paints | The more work one takes, the longer until the next. A tick or paint that uses the full work allowance is followed by a pause of one second |
 | A document, paste, copy or saved state | 4 MB |
 | One string | 16384 bytes |
 | Menus | 10, with 40 items each and 512 distinct labels over the app's life |
@@ -308,12 +308,14 @@ These are in [`plausibleos::apps`](../src/apps.rs). Call all of them except the 
 
 | Function | Result |
 | --- | --- |
-| `apps::install(bytes: &[u8]) -> Result<AppId, String>` | Validates a `.pos` file, then writes it. An older copy is replaced. On error the disk and catalog are unchanged |
+| `apps::install(bytes: &[u8]) -> Result<AppId, String>` | Validates a `.pos` file, then writes it. Fails if the id is already installed. On error the disk and catalog are unchanged |
 | `apps::install_package(package: &Package) -> Result<AppId, String>` | The same for a parsed package |
+| `apps::replacement(package: &Package) -> Option<Replacement>` | What the user must agree to before this package replaces an installed app. `None` when the id is free |
+| `apps::install_approved(package: &Package) -> Result<AppId, String>` | Installs, replacing any older copy. Needs the user's approval first |
+| `apps::install_and_reload_approved(package: &Package) -> Result<(AppId, usize), String>` | Reloads open windows, then installs, replacing any older copy. If a window refuses the module, nothing is installed. Needs the user's approval first |
 | `apps::uninstall(id: AppId) -> Result<(), String>` | Deletes the package. Open windows keep running |
 | `apps::reload(id: AppId) -> Result<usize, String>` | Puts the installed module into the app's open windows. Returns how many |
-| `apps::reload_package(package: &Package) -> Result<usize, String>` | The same for a package that need not be installed |
-| `apps::install_and_reload(bytes: &[u8]) -> Result<(AppId, usize), String>` | Validates, reloads open windows, then installs. If a window refuses the module, nothing is installed |
+| `apps::reload_package(package: &Package) -> Result<usize, String>` | The same for a package that need not be installed. Needs the user's approval first |
 | `apps::list() -> Vec<Installed>` | Installed apps in id order, with `id` and `manifest` |
 | `apps::find(text: &str) -> Option<AppId>` | By id or name, ignoring case |
 | `apps::status(id: AppId) -> Status` | `windows`, the last `fault` and the `log` |
@@ -324,6 +326,27 @@ These are in [`plausibleos::apps`](../src/apps.rs). Call all of them except the 
 | `Manifest::version_numbers(&self) -> Option<[u32; 3]>` | For comparing versions |
 | `AppId::new(text: &str) -> Option<AppId>` | A checked id |
 
+### Replacing an installed app
+
+A package's id is only a claim. A replacement takes over the old app's icon, and after a reload its state and open document. The caller must show the user what will change.
+
+```rust
+let package = Package::parse(&bytes)?;
+match apps::replacement(&package) {
+    None => apps::install_package(&package)?,
+    Some(r) if ask(&r.question()) => apps::install_and_reload_approved(&package)?.0,
+    Some(_) => return Ok(()),
+};
+```
+
+`Replacement` has `id`, `installed` and `offered` manifests, `added` capabilities and `windows`, the number open. `question()` puts them in a sentence for a message box. Pass the same `Package` to the question and to the install, so that the user approves the bytes that get written.
+
+The functions ending in `_approved` do not ask and do not check. Call them only after the user agrees to that package.
+
+**Changed before the first release.** `install` and `install_package` used to replace an existing app without asking. They now return an error. `install_and_reload(bytes)` is gone, and `install_and_reload_approved(&package)` does its job.
+
+### Launching
+
 Launch an installed app with `Kind::App(id)`, which works anywhere a built-in `Kind` does. Program Manager notices catalog changes on its next tick and updates the Applications group. Nothing else needs a call.
 
 Code already running inside an app's own event must return before reloading that app.
@@ -332,7 +355,7 @@ Code already running inside an app's own event must return before reloading that
 
 The interpreter is behind the default Cargo feature `apps`. A build with `--no-default-features` can still read, pack and install packages. It checks the manifest and icon but not the module, and opening an app reports that the build cannot run it.
 
-From a terminal, `PlausibleOS --app` has `pack`, `check`, `snapshot`, `install`, `remove` and `list`. A running desktop does not see `install` and `remove` until it restarts.
+From a terminal, `PlausibleOS --app` has `pack`, `check`, `snapshot`, `install`, `replace`, `remove` and `list`. `install` refuses an id that is already there and prints what `replace` would change. A running desktop does not see these changes until it restarts.
 
 ## Reload
 

@@ -24,6 +24,19 @@ pub(super) struct Live {
     /// Advances whenever the guest forgets its document.
     epoch: u32,
     next_tick: u64,
+    /// Earliest time of the next paint. Costly paints are spaced like ticks.
+    next_paint: u64,
+    /// Fuel used by events since the last tick, set aside while painting.
+    tick_spent: u64,
+}
+
+/// Milliseconds a guest waits after using this much fuel. A full allowance
+/// costs a second. Anything under one tick is free.
+fn pause(fuel: u64) -> u64 {
+    match fuel * 1000 / runtime::CALL_FUEL {
+        0..50 => 0,
+        ms => ms,
+    }
 }
 
 fn start(package: &Package) -> Result<Guest, String> {
@@ -43,6 +56,8 @@ impl Live {
             size: (0, 0),
             epoch: 0,
             next_tick: 0,
+            next_paint: 0,
+            tick_spent: 0,
         };
         match package {
             Ok(package) => {
@@ -76,11 +91,14 @@ impl Live {
             io.actions.clear();
             io.dirty = false;
             io.timer = 0;
+            io.redraw = false;
         }
-        self.fault = Some(why);
+        self.fault = Some(super::io::message_text(&why));
         self.reported = false;
     }
 
+    /// `gesture` is true only for direct input. An event the desktop sends in
+    /// answer to the guest's own request must not let it make another one.
     fn deliver(&mut self, kind: i32, a: [i32; 4], data: Vec<u8>, gesture: bool) -> Option<i32> {
         if self.fault.is_some() {
             return None;
@@ -112,7 +130,7 @@ impl Live {
         }
     }
 
-    fn paint(&mut self, active: bool, theming: bool) {
+    fn paint(&mut self, active: bool, theming: bool, now: u64) {
         let (w, h) = self.size;
         let Some(g) = self.guest.as_mut().filter(|_| self.fault.is_none()) else {
             return;
@@ -120,11 +138,19 @@ impl Live {
         if self.painted == Some((w, h, active, theming)) && !g.io().redraw {
             return;
         }
+        // Keep showing the last picture until an expensive guest is due.
+        if self.surface.is_some() && now < self.next_paint {
+            g.io_mut().redraw = true;
+            return;
+        }
+        let earlier = g.take_spent();
         g.io_mut().active = active;
         let mut c = Canvas::new(w, h);
         c.theming = theming;
         c.clear(WHITE);
         let (surface, result) = g.draw(c);
+        self.next_paint = now + pause(g.take_spent());
+        self.tick_spent += earlier;
         self.surface = surface;
         self.painted = Some((w, h, active, theming));
         if let Err(e) = result {
@@ -178,9 +204,10 @@ impl Live {
         }
         if self.size != (0, 0) {
             next.sync_size(self.size.0, self.size.1);
-            next.paint(true, false);
+            next.paint(true, false, 0);
             // The trial picture used stand-in focus and theme settings.
             next.painted = None;
+            next.next_paint = 0;
         }
         if let Some(why) = next.fault {
             return Err(why);
@@ -262,16 +289,19 @@ impl App for GuestWindow {
         })
     }
     fn needs_paint(&self) -> bool {
-        self.read(|io| io.redraw).unwrap_or(false)
+        let live = self.live.borrow();
+        live.guest
+            .as_ref()
+            .is_some_and(|g| g.io().redraw && g.io().now >= live.next_paint)
     }
     fn cursor(&self, _x: i32, _y: i32) -> Cursor {
         self.read(|io| io.cursor).unwrap_or_default()
     }
 
-    fn draw(&self, c: &mut Canvas, r: Rect, active: bool, _now: u64) {
+    fn draw(&self, c: &mut Canvas, r: Rect, active: bool, now: u64) {
         let mut live = self.live.borrow_mut();
         live.sync_size(r.w, r.h);
-        live.paint(active, c.theming);
+        live.paint(active, c.theming, now);
         if live.fault.is_some() {
             c.fill(r, GRAY);
             let text = format!("{} is not running.", live.name());
@@ -351,8 +381,9 @@ impl App for GuestWindow {
                     );
                     // Space out the ticks of an expensive app. It gets at
                     // most one full call's worth of work a second.
-                    let spent = live.guest.as_mut().map_or(0, Guest::take_spent);
-                    live.next_tick = now + timer.max(spent * 1000 / runtime::CALL_FUEL);
+                    let spent = live.guest.as_mut().map_or(0, Guest::take_spent)
+                        + std::mem::take(&mut live.tick_spent);
+                    live.next_tick = now + timer.max(pause(spent));
                 }
             }
             Event::Paste(_) | Event::PasteBitmap(_) => {}
@@ -396,7 +427,7 @@ impl App for GuestWindow {
                 event::FILE_OPENED,
                 [bytes.len() as i32, 0, 0, 0],
                 bytes,
-                true,
+                false,
             );
             if answer != Some(0) {
                 if let Some(g) = &mut live.guest {
@@ -416,7 +447,7 @@ impl App for GuestWindow {
         self.files()?;
         let bytes = {
             let mut live = self.live.borrow_mut();
-            live.deliver(event::FILE_SAVE, [0; 4], Vec::new(), true);
+            live.deliver(event::FILE_SAVE, [0; 4], Vec::new(), false);
             let bytes = live.guest.as_mut().and_then(|g| g.io_mut().written.take());
             match bytes.filter(|_| live.fault.is_none()) {
                 Some(bytes) => bytes,
@@ -432,7 +463,7 @@ impl App for GuestWindow {
         if let Some(g) = &mut live.guest {
             g.io_mut().dirty = false;
         }
-        live.deliver(event::FILE_SAVED, [0; 4], Vec::new(), true);
+        live.deliver(event::FILE_SAVED, [0; 4], Vec::new(), false);
         Ok(())
     }
     fn new_document(&mut self) {
@@ -443,6 +474,6 @@ impl App for GuestWindow {
             io.file_name.clear();
             io.dirty = false;
         }
-        live.deliver(event::FILE_NEW, [0; 4], Vec::new(), true);
+        live.deliver(event::FILE_NEW, [0; 4], Vec::new(), false);
     }
 }

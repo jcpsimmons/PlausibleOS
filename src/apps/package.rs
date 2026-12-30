@@ -121,6 +121,12 @@ impl Manifest {
             return Err("Manifest: name is empty or padded with spaces.".into());
         }
         printable("name", &self.name, 40)?;
+        if crate::manager::reserved_name(&self.name) {
+            return Err(format!(
+                "Manifest: the name {} belongs to PlausibleOS.",
+                self.name
+            ));
+        }
         printable("author", &self.author, 80)?;
         printable("description", &self.description, 280)?;
         if self.version_numbers().is_none() {

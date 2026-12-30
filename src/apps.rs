@@ -243,15 +243,91 @@ pub fn find(text: &str) -> Option<AppId> {
     })
 }
 
-/// Validate a `.pos` package and install it, replacing an older copy. Any
-/// error leaves the disk and the catalog as they were. Windows already
-/// running an older copy keep it until `reload`.
+/// Validate a `.pos` package and install it. This never replaces an app: an
+/// id that is already installed is an error, and `replacement` describes what
+/// to ask the user. Any error leaves the disk and the catalog as they were.
 pub fn install(bytes: &[u8]) -> Result<AppId, String> {
     install_package(&Package::parse(bytes)?)
 }
 
-/// Install a package built with `Package::from_parts`.
+/// `install` for a parsed package.
 pub fn install_package(package: &Package) -> Result<AppId, String> {
+    if let Some(r) = replacement(package) {
+        return Err(format!(
+            "{} ({}) is already installed.",
+            r.installed.name, r.id
+        ));
+    }
+    write(package)
+}
+
+/// What the user must agree to before a package replaces an installed app.
+#[derive(Clone, Debug)]
+pub struct Replacement {
+    pub id: AppId,
+    pub installed: Rc<Manifest>,
+    pub offered: Manifest,
+    /// Capabilities the installed copy does not have.
+    pub added: Vec<Capability>,
+    /// Open windows, whose state and documents a reload hands over.
+    pub windows: usize,
+}
+
+impl Replacement {
+    /// The question to show, ready for a message box.
+    pub fn question(&self) -> String {
+        let (old, new) = (&self.installed, &self.offered);
+        let mut s = format!(
+            "Replace {} {} with {} {}?\n\nApp id: {}",
+            old.name, old.version, new.name, new.version, self.id
+        );
+        if !self.added.is_empty() {
+            let names: Vec<_> = self.added.iter().map(|c| c.name()).collect();
+            s += &format!("\nNew access: {}", names.join(", "));
+        }
+        if self.windows > 0 {
+            s += "\n\nThe app is open. The new version takes over its window and document.";
+        }
+        s
+    }
+}
+
+/// None when the package's id is free and `install` will accept it.
+pub fn replacement(package: &Package) -> Option<Replacement> {
+    let id = package.id();
+    let installed = CATALOG.with_borrow(|c| c.entries.get(&id).map(|e| e.manifest.clone()))?;
+    let offered = package.manifest.clone();
+    Some(Replacement {
+        id,
+        added: offered
+            .capabilities
+            .iter()
+            .copied()
+            .filter(|&c| !installed.has(c))
+            .collect(),
+        installed,
+        offered,
+        windows: running(id).len(),
+    })
+}
+
+/// Install, replacing any older copy. Call this only after the user has
+/// agreed to this package. Windows running an older copy keep it until
+/// `reload`.
+pub fn install_approved(package: &Package) -> Result<AppId, String> {
+    write(package)
+}
+
+/// Reload any open windows, then install, replacing any older copy. Call
+/// this only after the user has agreed to this package: the new module
+/// receives the old one's state and document. If an open window refuses the
+/// module, the installed copy is left alone as well.
+pub fn install_and_reload_approved(package: &Package) -> Result<(AppId, usize), String> {
+    let windows = reload_package(package)?;
+    Ok((write(package)?, windows))
+}
+
+fn write(package: &Package) -> Result<AppId, String> {
     let id = package.id();
     let path = file(id)?;
     let bytes = package.encode()?;
@@ -300,22 +376,14 @@ pub fn reload(id: AppId) -> Result<usize, String> {
     reload_package(&load(id)?)
 }
 
-/// `reload` with a package that need not be installed.
+/// `reload` with a package that need not be installed. The new module gets
+/// the old one's state and document, so the user must have agreed to it.
 pub fn reload_package(package: &Package) -> Result<usize, String> {
     let windows = running(package.id());
     for live in &windows {
         live.borrow_mut().reload(package)?;
     }
     Ok(windows.len())
-}
-
-/// Reload any open windows, then install. This is the whole edit loop for a
-/// tool that builds an app while its user watches. If an open window refuses
-/// the new module, the installed copy is left alone as well.
-pub fn install_and_reload(bytes: &[u8]) -> Result<(AppId, usize), String> {
-    let package = Package::parse(bytes)?;
-    let windows = reload_package(&package)?;
-    Ok((install_package(&package)?, windows))
 }
 
 /// Open windows, the last fault and the log of one app.

@@ -9,6 +9,8 @@ use std::collections::{HashSet, VecDeque};
 /// Largest document, clipboard text or saved state exchanged with a guest.
 pub const DATA_LIMIT: usize = 4 * 1024 * 1024;
 const TEXT_LIMIT: usize = 16 * 1024;
+/// Characters shown in one message box.
+const MESSAGE_LIMIT: usize = 1000;
 const QUEUE_LIMIT: usize = 16;
 const CLIP_LIMIT: usize = 64;
 const LOG_LINES: usize = 64;
@@ -63,6 +65,15 @@ fn text(memory: &[u8], ptr: i32, len: i32) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(bytes).into_owned())
+}
+
+/// Text for a message box. USER measures and wraps it outside any fuel
+/// limit, so it is short and has no characters of zero width.
+pub(super) fn message_text(s: &str) -> String {
+    s.chars()
+        .filter(|&c| c == '\n' || (!c.is_control() && Font::System.advance(c) > 0))
+        .take(MESSAGE_LIMIT)
+        .collect()
 }
 
 fn one_line(s: &str, max: usize) -> String {
@@ -255,12 +266,15 @@ impl Io {
                 n as i32
             }
             Op::Redraw => {
-                self.redraw = true;
+                // A paint cannot ask for the next one. Animation uses ticks.
+                self.redraw |= self.canvas.is_none();
                 0
             }
             Op::SetTitle => {
                 let s = one_line(&text(memory, a[0], a[1])?, 80);
-                self.title = (!s.trim().is_empty()).then_some(s);
+                // A blank or reserved title falls back to the app's own name.
+                self.title =
+                    (!s.trim().is_empty() && !crate::manager::reserved_name(&s)).then_some(s);
                 0
             }
             Op::SetCursor => {
@@ -320,7 +334,7 @@ impl Io {
                     // The caption is always the manifest name, so an app
                     // cannot pose as the desktop or as another program.
                     let title = self.manifest.name.clone();
-                    self.request(Action::Message(title, s))
+                    self.request(Action::Message(title, message_text(&s)))
                 }
             }
             Op::Resize => self.request(Action::ResizeClient(
@@ -345,7 +359,7 @@ impl Io {
             }
             Op::Fail => {
                 let s = text(memory, a[0], a[1])?;
-                return Err(s.chars().take(400).collect());
+                return Err(s);
             }
             Op::FileNew => self.prompted(Action::New),
             Op::FileOpen => self.prompted(Action::Open),
