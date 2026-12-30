@@ -2,6 +2,7 @@
 //! CALMONTH.C (SetUpMonth, BuildMonthGrid, PaintMonth, DrawMark, ShowToday,
 //! InvertDay, MapDayToRect) and CALDAY.C (DayPaint, YcoFromLn, LnFromYco).
 use super::{Calendar, file::*, minute_of_day};
+use crate::assets::Asset;
 use crate::{
     gdi::*,
     notepad::scroll::{Bar, Part},
@@ -263,7 +264,7 @@ fn draw_mark(c: &mut Canvas, x: i32, y: i32, marks: u16, color: Color) {
 
 fn bell(c: &mut Canvas, x: i32, y: i32) {
     // ALARMBEL.BMP, bottom-up 16x16 monochrome DIB.
-    const BMP: &[u8] = include_bytes!("alarm.bmp");
+    static BMP: Asset<&'static [u8]> = Asset::new(|p| p.bytes("calendar/alarm.bmp"));
     for row in 0..16 {
         let i = 32 + (15 - row) * 4;
         let bits = u16::from_be_bytes([BMP[i], BMP[i + 1]]);

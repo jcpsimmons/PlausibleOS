@@ -4,12 +4,12 @@
 mod print;
 
 use super::topics::{self, Run, Target, Topic};
-use crate::gdi::*;
+use crate::{assets::Asset, gdi::*};
 use std::collections::HashMap;
 
 const JUMP: Color = 0x00aa55;
 const ORIGIN: i32 = 8;
-const HELVE12: &[u8] = include_bytes!("HELVE12.FNT");
+static HELVE12: Asset<&'static [u8]> = Asset::new(|p| p.bytes("fonts/HELVE12.FNT"));
 
 // The three Helv sizes in WIN31/HELP use the VGA bitmap strikes. The 12 pt
 // face is stored in the native Windows 2.x FNT format, eight-column strips

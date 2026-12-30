@@ -1,11 +1,12 @@
 //! Paintbrush window procedures ported from WIN31/APPS/PBRUSH. Resources are
 //! the original VGA pToolbox/pArrow DIBs named in MESSAGES/USA/PBRUSH.RC.
 use super::*;
+use crate::assets::Asset;
 use layout::{Layout, SIZE_Y, SIZES};
 use std::sync::LazyLock;
 
-static TOOLS_BITMAP: LazyLock<Canvas> = LazyLock::new(|| dib(include_bytes!("ctools.bmp")));
-static ARROW: LazyLock<Canvas> = LazyLock::new(|| dib(include_bytes!("arrow.bmp")));
+static TOOLS_BITMAP: Asset<Canvas> = Asset::new(|p| dib(p.bytes("paint/ctools.bmp")));
+static ARROW: Asset<Canvas> = Asset::new(|p| dib(p.bytes("paint/arrow.bmp")));
 
 fn dib(bytes: &[u8]) -> Canvas {
     let bmp = image::load_from_memory_with_format(bytes, image::ImageFormat::Bmp)

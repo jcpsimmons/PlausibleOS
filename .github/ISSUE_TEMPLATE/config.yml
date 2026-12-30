@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Port bounty board
+    url: https://github.com/jcpsimmons/PlausibleOS/blob/master/docs/BOUNTIES.md
+    about: See what is missing and what makes a good first port.

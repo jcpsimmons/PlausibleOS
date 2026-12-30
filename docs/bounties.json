@@ -1,0 +1,2780 @@
+{
+ "source_map_rows": 456,
+ "original_procedures_mapped": 429,
+ "totals": {
+  "ported": 11,
+  "partial": 13,
+  "as needed": 7,
+  "unported": 7
+ },
+ "areas": [
+  {
+   "area": "Notepad",
+   "name": "Notepad",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 20,
+   "rust_files": [
+    "src/notepad.rs",
+    "src/notepad/dialogs.rs",
+    "src/notepad/find.rs",
+    "src/notepad/print.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/NOTEPAD/NOTEPAD.C",
+    "WIN31/APPS/NOTEPAD/NPDATE.C",
+    "WIN31/APPS/NOTEPAD/NPFILE.C",
+    "WIN31/APPS/NOTEPAD/NPMISC.C",
+    "WIN31/APPS/NOTEPAD/NPPRINT.C",
+    "WIN31/CORE/USER/EDITML.C"
+   ],
+   "commands": {
+    "original": 22,
+    "available": 22,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Write",
+   "name": "Write",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 37,
+   "rust_files": [
+    "src/write/commands.rs",
+    "src/write/edit.rs",
+    "src/write/layout.rs",
+    "src/write/model.rs",
+    "src/write/print.rs",
+    "src/write/render.rs",
+    "src/write/ruler.rs",
+    "src/write/running.rs",
+    "src/write/search.rs",
+    "src/write/wri.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/WRITE/ADDPRM.C",
+    "WIN31/APPS/WRITE/DIAREPAG.C",
+    "WIN31/APPS/WRITE/DISP.C",
+    "WIN31/APPS/WRITE/DOPRM.C",
+    "WIN31/APPS/WRITE/FORM1.C",
+    "WIN31/APPS/WRITE/FORMAT2.C",
+    "WIN31/APPS/WRITE/INSERT.C",
+    "WIN31/APPS/WRITE/INSERTCO.C",
+    "WIN31/APPS/WRITE/MENU.C",
+    "WIN31/APPS/WRITE/MOUSE.C",
+    "WIN31/APPS/WRITE/OPEN.C",
+    "WIN31/APPS/WRITE/PRINT.C",
+    "WIN31/APPS/WRITE/PRINT2.C",
+    "WIN31/APPS/WRITE/PRINT3.C",
+    "WIN31/APPS/WRITE/PRINTDLG.C",
+    "WIN31/APPS/WRITE/RULER.C",
+    "WIN31/APPS/WRITE/RUNNING.C",
+    "WIN31/APPS/WRITE/SEARCH.C",
+    "WIN31/APPS/WRITE/SELECT.C",
+    "WIN31/APPS/WRITE/TRANS2.C",
+    "WIN31/APPS/WRITE/UNDO.C"
+   ],
+   "commands": {
+    "original": 50,
+    "available": 45,
+    "disabled": 5,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B29",
+    "B32"
+   ]
+  },
+  {
+   "area": "Paint",
+   "name": "Paintbrush",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 56,
+   "rust_files": [
+    "src/paint.rs",
+    "src/paint/clipboard.rs",
+    "src/paint/controls.rs",
+    "src/paint/dialog_view.rs",
+    "src/paint/document.rs",
+    "src/paint/gesture.rs",
+    "src/paint/layout.rs",
+    "src/paint/msp.rs",
+    "src/paint/pcx.rs",
+    "src/paint/pick.rs",
+    "src/paint/print.rs",
+    "src/paint/raster.rs",
+    "src/paint/view.rs",
+    "src/paint/zoom.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/PBRUSH/BRUSHDLG.C",
+    "WIN31/APPS/PBRUSH/BRUSHDP.C",
+    "WIN31/APPS/PBRUSH/CALCVIEW.C",
+    "WIN31/APPS/PBRUSH/CALCWNDS.C",
+    "WIN31/APPS/PBRUSH/COLORWP.C",
+    "WIN31/APPS/PBRUSH/CURVEDP.C",
+    "WIN31/APPS/PBRUSH/FIXEDPT.C",
+    "WIN31/APPS/PBRUSH/LOADCOLR.C",
+    "WIN31/APPS/PBRUSH/LOADIMG.C",
+    "WIN31/APPS/PBRUSH/MENUCMD.C",
+    "WIN31/APPS/PBRUSH/MOUSEDLG.C",
+    "WIN31/APPS/PBRUSH/NEWPICK.C",
+    "WIN31/APPS/PBRUSH/OVALDP.C",
+    "WIN31/APPS/PBRUSH/PACKBUFF.C",
+    "WIN31/APPS/PBRUSH/PBSERVER.C",
+    "WIN31/APPS/PBRUSH/POLYDP.C",
+    "WIN31/APPS/PBRUSH/POLYTO.C",
+    "WIN31/APPS/PBRUSH/PRINTDLG.C",
+    "WIN31/APPS/PBRUSH/PRINTIMG.C",
+    "WIN31/APPS/PBRUSH/PTOOLS.C",
+    "WIN31/APPS/PBRUSH/RNDRCTDP.C",
+    "WIN31/APPS/PBRUSH/ROLLERDP.C",
+    "WIN31/APPS/PBRUSH/SAVECOLR.C",
+    "WIN31/APPS/PBRUSH/SAVEIMG.C",
+    "WIN31/APPS/PBRUSH/SHRGRODP.C",
+    "WIN31/APPS/PBRUSH/SIZEWP.C",
+    "WIN31/APPS/PBRUSH/TEXTDP.C",
+    "WIN31/APPS/PBRUSH/TILTBLT.C",
+    "WIN31/APPS/PBRUSH/TILTDP.C",
+    "WIN31/APPS/PBRUSH/TOOLWP.C",
+    "WIN31/APPS/PBRUSH/UNPKBUFF.C",
+    "WIN31/APPS/PBRUSH/VALIDHDR.C",
+    "WIN31/APPS/PBRUSH/XORCSR.C",
+    "WIN31/APPS/PBRUSH/ZOOMINDP.C",
+    "WIN31/APPS/PBRUSH/ZOOMINWP.C",
+    "WIN31/APPS/PBRUSH/ZOOMOTWP.C"
+   ],
+   "commands": {
+    "original": 43,
+    "available": 43,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Calc",
+   "name": "Calculator",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 8,
+   "rust_files": [
+    "src/calc.rs",
+    "src/calc/engine.rs",
+    "src/calc/layout.rs",
+    "src/calc/stats.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CALC/SCICOMM.C",
+    "WIN31/APPS/CALC/SCIDISP.C",
+    "WIN31/APPS/CALC/SCIDRAW.C",
+    "WIN31/APPS/CALC/SCIFUNC.C",
+    "WIN31/APPS/CALC/SCIMENU.C",
+    "WIN31/APPS/CALC/SCIOPER.C",
+    "WIN31/APPS/CALC/SCISTAT.C"
+   ],
+   "commands": {
+    "original": 8,
+    "available": 8,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Calendar",
+   "name": "Calendar",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 10,
+   "rust_files": [
+    "src/accessories/calendar.rs",
+    "src/accessories/calendar/dialog.rs",
+    "src/accessories/calendar/file.rs",
+    "src/accessories/calendar/layout.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CALENDAR/CAL2.C",
+    "WIN31/APPS/CALENDAR/CALCMD2.C",
+    "WIN31/APPS/CALENDAR/CALDAY.C",
+    "WIN31/APPS/CALENDAR/CALFILE2.C",
+    "WIN31/APPS/CALENDAR/CALMAIN.C",
+    "WIN31/APPS/CALENDAR/CALMONTH.C"
+   ],
+   "commands": {
+    "original": 27,
+    "available": 22,
+    "disabled": 0,
+    "missing": 5,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B01",
+    "B17"
+   ]
+  },
+  {
+   "area": "Cardfile",
+   "name": "Cardfile",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 5,
+   "rust_files": [
+    "src/organizer/cardfile.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CARDFILE/CARD.C",
+    "WIN31/APPS/CARDFILE/FILE.C",
+    "WIN31/APPS/CARDFILE/INDEX.C",
+    "WIN31/APPS/CARDFILE/PICTURE.C",
+    "WIN31/APPS/CARDFILE/WRITE.C"
+   ],
+   "commands": {
+    "original": 35,
+    "available": 20,
+    "disabled": 0,
+    "missing": 15,
+    "not_planned": 1
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B02",
+    "B05",
+    "B18",
+    "B19",
+    "B30"
+   ]
+  },
+  {
+   "area": "Charmap",
+   "name": "Character Map",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 8,
+   "rust_files": [
+    "src/accessories/charmap.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CHARMAP/CHARMAP.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Clock",
+   "name": "Clock",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 11,
+   "rust_files": [
+    "src/accessories/clock.rs",
+    "src/accessories/clock/settings.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CLOCK/CLKINIT.C",
+    "WIN31/APPS/CLOCK/CLOCK.C",
+    "WIN31/APPS/CLOCK/GETTIME.ASM"
+   ],
+   "commands": {
+    "original": 7,
+    "available": 7,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Terminal",
+   "name": "Terminal",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 2,
+   "rust_files": [
+    "src/organizer/terminal.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/TERMINAL/MODEMINP.C"
+   ],
+   "commands": {
+    "original": 36,
+    "available": 8,
+    "disabled": 0,
+    "missing": 28,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B02",
+    "B22",
+    "B23",
+    "B24",
+    "B25",
+    "B26"
+   ]
+  },
+  {
+   "area": "Recorder",
+   "name": "Recorder",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 4,
+   "rust_files": [
+    "src/organizer/recorder.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/RECORDER/FILEIO.C",
+    "WIN31/APPS/RECORDER/RECORDLL.C"
+   ],
+   "commands": {
+    "original": 17,
+    "available": 10,
+    "disabled": 0,
+    "missing": 7,
+    "not_planned": 1
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B02",
+    "B20",
+    "B21"
+   ]
+  },
+  {
+   "area": "Packager",
+   "name": "Object Packager",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 3,
+   "rust_files": [
+    "src/organizer/packager.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/PACKAGER/PANE.C",
+    "WIN31/APPS/PACKAGER/SERVER.C"
+   ],
+   "commands": {
+    "original": 19,
+    "available": 8,
+    "disabled": 0,
+    "missing": 11,
+    "not_planned": 1
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B02",
+    "B27",
+    "B31"
+   ]
+  },
+  {
+   "area": "MediaPlayer",
+   "name": "Media Player",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 6,
+   "rust_files": [
+    "src/media.rs",
+    "src/media/controls.rs",
+    "src/media/track.rs"
+   ],
+   "original_files": [
+    "SONIC/MPLAYER/MCI.C",
+    "SONIC/MPLAYER/TRACKMAP.C",
+    "SONIC/SOUNDREC/SFRAME.C"
+   ],
+   "commands": {
+    "original": 8,
+    "available": 8,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B38"
+   ]
+  },
+  {
+   "area": "SoundRecorder",
+   "name": "Sound Recorder",
+   "group": "Apps",
+   "status": "ported",
+   "rows": 7,
+   "rust_files": [
+    "src/media/recorder.rs",
+    "src/media/wave.rs"
+   ],
+   "original_files": [
+    "SONIC/SOUNDREC/EDIT.C",
+    "SONIC/SOUNDREC/FILE.C",
+    "SONIC/SOUNDREC/WAVE.C",
+    "SONIC/SOUNDREC/WAVEDISP.C"
+   ],
+   "commands": {
+    "original": 23,
+    "available": 23,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "WinHelp",
+   "name": "Windows Help",
+   "group": "Apps",
+   "status": "partial",
+   "rows": 48,
+   "rust_files": [
+    "src/help.rs",
+    "src/help/dialog.rs",
+    "src/help/layout.rs",
+    "src/help/layout/print.rs",
+    "src/help/topics/rtf.rs"
+   ],
+   "original_files": [
+    "WINHELP/HELP3.1/SRC/FRAME/FRBITMAP.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FRCOMM.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FREXTERN.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FRFC.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FRHOT.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FRLAYOUT.C",
+    "WINHELP/HELP3.1/SRC/FRAME/FRPARAGP.C",
+    "WINHELP/HELP3.1/SRC/NAV/HDESET.C",
+    "WINHELP/HELP3.1/SRC/NAV/NAV.C",
+    "WINHELP/HELP3.1/SRC/NAV/NAVSUP.C",
+    "WINHELP/HELP3.1/SRC/RTF/PARSEARG.C",
+    "WINHELP/HELP3.1/SRC/RTF/SCAN.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/BACK.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/CONFIG.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/DLGOPEN.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HCTC.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HDLGANN.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HDLGBKMK.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HDLGFILE.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HDLGSRCH.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HELPER.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HISTORY.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/HMESSAGE.C",
+    "WINHELP/HELP3.1/SRC/WINAPP/PRINT.C",
+    "WINHELP/HELP3.1/SRC/WINPMLYR/TEXTOUT.C"
+   ],
+   "commands": {
+    "original": 8,
+    "available": 8,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B33",
+    "B34"
+   ]
+  },
+  {
+   "area": "Progman",
+   "name": "Program Manager",
+   "group": "Shell and tools",
+   "status": "ported",
+   "rows": 22,
+   "rust_files": [
+    "src/desktop.rs",
+    "src/manager.rs",
+    "src/manager/dialog.rs",
+    "src/manager/group.rs",
+    "src/manager/grp.rs",
+    "src/manager/hotkey.rs",
+    "src/manager/settings.rs",
+    "src/manager/transfer.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/SHELL/PROGMAN/HOTKEY.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMCOMMAN.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMDLGS.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMGROUP.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMGSEG.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMINIT.C",
+    "WIN31/CORE/USER/MDIWIN.C"
+   ],
+   "commands": {
+    "original": 19,
+    "available": 19,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Winfile",
+   "name": "File Manager",
+   "group": "Shell and tools",
+   "status": "partial",
+   "rows": 43,
+   "rust_files": [
+    "src/files.rs",
+    "src/files/catalog.rs",
+    "src/files/draw.rs",
+    "src/files/input.rs",
+    "src/files/layout.rs",
+    "src/files/mdi.rs",
+    "src/files/operations.rs",
+    "src/files/selection.rs",
+    "src/files/superdlg.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/SHELL/WINFILE/LFN.C",
+    "WIN31/CORE/SHELL/WINFILE/TREECTL.C",
+    "WIN31/CORE/SHELL/WINFILE/WFCOMMAN.C",
+    "WIN31/CORE/SHELL/WINFILE/WFCOPY.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDIR.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDIRSRC.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDLGS.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDLGS2.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDRIVES.C",
+    "WIN31/CORE/SHELL/WINFILE/WFTREE.C",
+    "WIN31/CORE/SHELL/WINFILE/WFUTIL.C",
+    "WIN31/CORE/SHELL/WINFILE/WINFILE.C",
+    "WIN31/CORE/USER/MDIWIN.C",
+    "WIN31/CORE/USER/WMMOVE.C"
+   ],
+   "commands": {
+    "original": 44,
+    "available": 26,
+    "disabled": 0,
+    "missing": 18,
+    "not_planned": 5
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B03",
+    "B08",
+    "B09",
+    "B10",
+    "B11",
+    "B12",
+    "B13",
+    "B14",
+    "B15",
+    "B16"
+   ]
+  },
+  {
+   "area": "Control",
+   "name": "Control Panel",
+   "group": "Shell and tools",
+   "status": "partial",
+   "rows": 44,
+   "rust_files": [
+    "src/control.rs",
+    "src/control/color.rs",
+    "src/control/color/diagram.rs",
+    "src/control/color/mixer.rs",
+    "src/control/desktop.rs",
+    "src/control/desktop/pattern.rs",
+    "src/control/desktop/wallpaper.rs",
+    "src/control/dialog.rs",
+    "src/control/panel.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/SHELL/CONTROL/CPCOLOR.C",
+    "WIN31/CORE/SHELL/CONTROL/CPCOLOR2.C",
+    "WIN31/CORE/SHELL/CONTROL/CPL.C",
+    "WIN31/CORE/SHELL/CONTROL/CPMOUSE.C",
+    "WIN31/CORE/SHELL/CONTROL/CPOTHER.C",
+    "WIN31/CORE/SHELL/CPL/CPL.C",
+    "WIN31/CORE/SHELL/CPL/LB.C",
+    "WIN31/CORE/USER/DTBITMAP.C"
+   ],
+   "commands": {
+    "original": 5,
+    "available": 5,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B35",
+    "B36",
+    "B37"
+   ]
+  },
+  {
+   "area": "Clipboard",
+   "name": "Clipboard Viewer",
+   "group": "Shell and tools",
+   "status": "ported",
+   "rows": 4,
+   "rust_files": [
+    "src/control/clipboard.rs",
+    "src/control/clp.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/CLIPBRD/CLIPBRD.C",
+    "WIN31/APPS/CLIPBRD/CLIPFILE.C"
+   ],
+   "commands": {
+    "original": 9,
+    "available": 9,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Print",
+   "name": "Print Manager",
+   "group": "Shell and tools",
+   "status": "partial",
+   "rows": 1,
+   "rust_files": [
+    "src/mainapps/print.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/SHELL/PRINTMAN/SPOOLUSR.C"
+   ],
+   "commands": {
+    "original": 10,
+    "available": 8,
+    "disabled": 0,
+    "missing": 2,
+    "not_planned": 9
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B04"
+   ]
+  },
+  {
+   "area": "Setup",
+   "name": "Windows Setup",
+   "group": "Shell and tools",
+   "status": "ported",
+   "rows": 2,
+   "rust_files": [
+    "src/mainapps/setup.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/SETUP/WIN/WSMAINT.C",
+    "WIN31/APPS/SETUP/WIN/WSSET.C"
+   ],
+   "commands": {
+    "original": 5,
+    "available": 5,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 3
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "PIF",
+   "name": "PIF Editor",
+   "group": "Shell and tools",
+   "status": "ported",
+   "rows": 3,
+   "rust_files": [
+    "src/mainapps/pif/format.rs"
+   ],
+   "original_files": [
+    "WIN31/WIN386R/PIFEDIT/PIF.C",
+    "WIN31/WIN386R/PIFEDIT/PIFSUBS.C"
+   ],
+   "commands": {
+    "original": 14,
+    "available": 14,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Prompt",
+   "name": "MS-DOS Prompt",
+   "group": "Shell and tools",
+   "status": "partial",
+   "rows": 4,
+   "rust_files": [
+    "src/mainapps/prompt.rs"
+   ],
+   "original_files": [
+    "WIN31/WIN386R/VMDOSAPP/TTYCLIP.ASM",
+    "WIN31/WIN386R/VMDOSAPP/TTYEXEC.ASM",
+    "WIN31/WIN386R/VMDOSAPP/TTYPARSE.ASM"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B06",
+    "B07"
+   ]
+  },
+  {
+   "area": "Taskman",
+   "name": "Task List",
+   "group": "Shell and tools",
+   "status": "ported",
+   "rows": 11,
+   "rust_files": [
+    "src/desktop/tasklist.rs",
+    "src/desktop/tasks.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/SHELL/TASKMAN/TASKMAN.C",
+    "WIN31/CORE/USER/DTPARK.C",
+    "WIN31/CORE/USER/MDIWIN.C",
+    "WIN31/CORE/USER/WMALIGN.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Desktop",
+   "name": "Desktop and window frames",
+   "group": "System",
+   "status": "as needed",
+   "rows": 16,
+   "rust_files": [
+    "src/chrome.rs",
+    "src/desktop.rs",
+    "src/desktop/dialogs.rs",
+    "src/desktop/messages.rs",
+    "src/desktop/tracking.rs",
+    "src/desktop/window.rs",
+    "src/icons.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/USER/DTPARK.C",
+    "WIN31/CORE/USER/DTTILE.C",
+    "WIN31/CORE/USER/MNKEY.C",
+    "WIN31/CORE/USER/MSSYSCMD.C",
+    "WIN31/CORE/USER/WINLOOP.C",
+    "WIN31/CORE/USER/WINLOOP2.C",
+    "WIN31/CORE/USER/WINMSG.C",
+    "WIN31/CORE/USER/WMCAP3.C",
+    "WIN31/CORE/USER/WMICON.C",
+    "WIN31/CORE/USER/WMMINMAX.C",
+    "WIN31/CORE/USER/WMMOVE.C",
+    "WIN31/CORE/USER/WMNCHIT.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "USER",
+   "name": "USER windows and controls",
+   "group": "System",
+   "status": "as needed",
+   "rows": 36,
+   "rust_files": [
+    "src/desktop.rs",
+    "src/desktop/dialogs.rs",
+    "src/desktop/tasklist.rs",
+    "src/desktop/tracking.rs",
+    "src/desktop/window.rs",
+    "src/gdi.rs",
+    "src/gdi/button.rs",
+    "src/gdi/raster.rs",
+    "src/manager/edit.rs",
+    "src/notepad/scroll.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/USER/BTNCTL.C",
+    "WIN31/CORE/USER/EDITSL.C",
+    "WIN31/CORE/USER/LBOXCTL2.C",
+    "WIN31/CORE/USER/MNGRAY.C",
+    "WIN31/CORE/USER/WINMSG.C",
+    "WIN31/CORE/USER/WINRECT.ASM",
+    "WIN31/CORE/USER/WINSB.C",
+    "WIN31/CORE/USER/WINWHERE.C",
+    "WIN31/CORE/USER/WMALIGN.C",
+    "WIN31/CORE/USER/WMCREATE.C",
+    "WIN31/CORE/USER/WMFRAME.C",
+    "WIN31/CORE/USER/WMMINMAX.C",
+    "WIN31/CORE/USER/WMMOVE.C",
+    "WIN31/CORE/USER/WMPSTEXT.C",
+    "WIN31/CORE/USER/WMSYSERR.C",
+    "WIN31/CORE/USER/WMTITLE.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Menus",
+   "name": "Menus",
+   "group": "System",
+   "status": "as needed",
+   "rows": 5,
+   "rust_files": [
+    "src/desktop/messages.rs",
+    "src/menu.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/USER/MENU.C",
+    "WIN31/CORE/USER/MNCOMPUT.C",
+    "WIN31/CORE/USER/MNDRAW.C",
+    "WIN31/CORE/USER/MNKEY.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Dialogs",
+   "name": "Common dialogs",
+   "group": "System",
+   "status": "as needed",
+   "rows": 7,
+   "rust_files": [
+    "src/commdlg.rs",
+    "src/commdlg/files.rs",
+    "src/commdlg/input.rs",
+    "src/commdlg/view.rs"
+   ],
+   "original_files": [
+    "WIN31/SDK/COMMDLG/FILEDLG.C",
+    "WIN31/SDK/COMMDLG/FILEOPEN.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Documents",
+   "name": "Document prompts",
+   "group": "System",
+   "status": "as needed",
+   "rows": 4,
+   "rust_files": [
+    "src/desktop/dialogs.rs",
+    "src/desktop/documents.rs"
+   ],
+   "original_files": [
+    "WIN31/APPS/NOTEPAD/NOTEPAD.C",
+    "WIN31/CORE/SHELL/PROGMAN/PMDLGS.C",
+    "WIN31/CORE/USER/INEXIT.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "GDI",
+   "name": "GDI drawing and printing",
+   "group": "System",
+   "status": "partial",
+   "rows": 20,
+   "rust_files": [
+    "src/gdi.rs",
+    "src/gdi/arc.rs",
+    "src/gdi/line.rs",
+    "src/gdi/polygon.rs",
+    "src/gdi/raster.rs",
+    "src/gdi/text.rs",
+    "src/printing.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/GDI/ARCDDA1.C",
+    "WIN31/CORE/GDI/ARCDDA2.ASM",
+    "WIN31/CORE/GDI/CLIPMAN.ASM",
+    "WIN31/CORE/GDI/LINEDDA.ASM",
+    "WIN31/CORE/GDI/PATBLT.C",
+    "WIN31/CORE/GDI/POLYHELP.C",
+    "WIN31/CORE/GDI/POLYSCAN.ASM",
+    "WIN31/CORE/GDI/PRNTCTL.C",
+    "WIN31/CORE/GDI/RECT.C",
+    "WIN31/CORE/GDI/SETPIXEL.ASM",
+    "WIN31/CORE/GDI/TEXTOUT.C",
+    "WIN31/CORE/GDI/WIDELINE.C"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": [
+    "B44"
+   ]
+  },
+  {
+   "area": "VGA",
+   "name": "VGA dithering",
+   "group": "System",
+   "status": "as needed",
+   "rows": 2,
+   "rust_files": [
+    "src/gdi/dither.rs"
+   ],
+   "original_files": [
+    "WIN31/DRIVERS/DISPLAY/4PLANE/COLORS.ASM",
+    "WIN31/DRIVERS/DISPLAY/4PLANE/DITHERS.ASM"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Kernel",
+   "name": "KERNEL files and handles",
+   "group": "System",
+   "status": "as needed",
+   "rows": 7,
+   "rust_files": [
+    "src/kernel/files.rs",
+    "src/kernel/handles.rs"
+   ],
+   "original_files": [
+    "WIN31/CORE/KERNEL/HMEM.ASM",
+    "WIN31/CORE/KERNEL/LDOPEN.ASM",
+    "WIN31/CORE/KERNEL/LHANDLE.ASM",
+    "WIN31/CORE/KERNEL/LINTERF.ASM"
+   ],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 0,
+   "original_procedures": 0,
+   "open": []
+  },
+  {
+   "area": "Solitaire",
+   "name": "Solitaire",
+   "group": "Apps",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 9,
+    "available": 0,
+    "disabled": 0,
+    "missing": 9,
+    "not_planned": 0
+   },
+   "original_lines": 5526,
+   "original_procedures": 162,
+   "open": [
+    "B39"
+   ]
+  },
+  {
+   "area": "Minesweeper",
+   "name": "Minesweeper",
+   "group": "Apps",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 13,
+    "available": 0,
+    "disabled": 0,
+    "missing": 13,
+    "not_planned": 0
+   },
+   "original_lines": 2373,
+   "original_procedures": 73,
+   "open": [
+    "B40"
+   ]
+  },
+  {
+   "area": "Tutorial",
+   "name": "Windows Tutorial",
+   "group": "Shell and tools",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 20681,
+   "original_procedures": 225,
+   "open": [
+    "B42"
+   ]
+  },
+  {
+   "area": "SysEdit",
+   "name": "System Configuration Editor",
+   "group": "Shell and tools",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 17,
+    "available": 0,
+    "disabled": 0,
+    "missing": 17,
+    "not_planned": 0
+   },
+   "original_lines": 2623,
+   "original_procedures": 43,
+   "open": [
+    "B41"
+   ]
+  },
+  {
+   "area": "ScreenSaver",
+   "name": "Screen savers",
+   "group": "Shell and tools",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 4418,
+   "original_procedures": 80,
+   "open": [
+    "B43"
+   ]
+  },
+  {
+   "area": "OLE",
+   "name": "OLE 1.0 client and server",
+   "group": "System",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 20005,
+   "original_procedures": 476,
+   "open": [
+    "B28"
+   ]
+  },
+  {
+   "area": "DDE",
+   "name": "DDE messages",
+   "group": "System",
+   "status": "unported",
+   "rows": 0,
+   "rust_files": [],
+   "original_files": [],
+   "commands": {
+    "original": 0,
+    "available": 0,
+    "disabled": 0,
+    "missing": 0,
+    "not_planned": 0
+   },
+   "original_lines": 7265,
+   "original_procedures": 142,
+   "open": []
+  }
+ ],
+ "folders": [
+  {
+   "folder": "SONIC/MPLAYER",
+   "files": 11,
+   "mapped_files": 2,
+   "lines": 6695,
+   "procedures": 71,
+   "mapped": 5,
+   "rows": 5
+  },
+  {
+   "folder": "SONIC/SOUNDREC",
+   "files": 13,
+   "mapped_files": 5,
+   "lines": 8042,
+   "procedures": 121,
+   "mapped": 8,
+   "rows": 8
+  },
+  {
+   "folder": "WIN31/APPS/CALC",
+   "files": 13,
+   "mapped_files": 7,
+   "lines": 3912,
+   "procedures": 30,
+   "mapped": 8,
+   "rows": 8
+  },
+  {
+   "folder": "WIN31/APPS/CALENDAR",
+   "files": 25,
+   "mapped_files": 6,
+   "lines": 12249,
+   "procedures": 209,
+   "mapped": 10,
+   "rows": 10
+  },
+  {
+   "folder": "WIN31/APPS/CARDFILE",
+   "files": 22,
+   "mapped_files": 5,
+   "lines": 9434,
+   "procedures": 174,
+   "mapped": 5,
+   "rows": 5
+  },
+  {
+   "folder": "WIN31/APPS/CHARMAP",
+   "files": 1,
+   "mapped_files": 1,
+   "lines": 2091,
+   "procedures": 28,
+   "mapped": 8,
+   "rows": 8
+  },
+  {
+   "folder": "WIN31/APPS/CLIPBRD",
+   "files": 5,
+   "mapped_files": 2,
+   "lines": 3894,
+   "procedures": 67,
+   "mapped": 4,
+   "rows": 4
+  },
+  {
+   "folder": "WIN31/APPS/CLOCK",
+   "files": 4,
+   "mapped_files": 3,
+   "lines": 2341,
+   "procedures": 31,
+   "mapped": 11,
+   "rows": 11
+  },
+  {
+   "folder": "WIN31/APPS/GAMES/SOL",
+   "files": 12,
+   "mapped_files": 0,
+   "lines": 5526,
+   "procedures": 162,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/APPS/GAMES/WINMINE",
+   "files": 6,
+   "mapped_files": 0,
+   "lines": 2373,
+   "procedures": 73,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/APPS/NOTEPAD",
+   "files": 7,
+   "mapped_files": 5,
+   "lines": 3348,
+   "procedures": 55,
+   "mapped": 19,
+   "rows": 21
+  },
+  {
+   "folder": "WIN31/APPS/PACKAGER",
+   "files": 13,
+   "mapped_files": 2,
+   "lines": 7825,
+   "procedures": 196,
+   "mapped": 3,
+   "rows": 3
+  },
+  {
+   "folder": "WIN31/APPS/PBRUSH",
+   "files": 94,
+   "mapped_files": 36,
+   "lines": 24634,
+   "procedures": 385,
+   "mapped": 55,
+   "rows": 56
+  },
+  {
+   "folder": "WIN31/APPS/RECORDER",
+   "files": 12,
+   "mapped_files": 2,
+   "lines": 8267,
+   "procedures": 146,
+   "mapped": 4,
+   "rows": 4
+  },
+  {
+   "folder": "WIN31/APPS/SETUP/WIN",
+   "files": 32,
+   "mapped_files": 2,
+   "lines": 22722,
+   "procedures": 315,
+   "mapped": 2,
+   "rows": 2
+  },
+  {
+   "folder": "WIN31/APPS/SYSEDIT",
+   "files": 8,
+   "mapped_files": 0,
+   "lines": 2623,
+   "procedures": 43,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/APPS/TERMINAL",
+   "files": 40,
+   "mapped_files": 1,
+   "lines": 20736,
+   "procedures": 534,
+   "mapped": 2,
+   "rows": 2
+  },
+  {
+   "folder": "WIN31/APPS/TUTOR",
+   "files": 23,
+   "mapped_files": 0,
+   "lines": 20681,
+   "procedures": 225,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/APPS/WRITE",
+   "files": 99,
+   "mapped_files": 21,
+   "lines": 70799,
+   "procedures": 908,
+   "mapped": 35,
+   "rows": 37
+  },
+  {
+   "folder": "WIN31/CORE/GDI",
+   "files": 121,
+   "mapped_files": 12,
+   "lines": 103359,
+   "procedures": 936,
+   "mapped": 19,
+   "rows": 20
+  },
+  {
+   "folder": "WIN31/CORE/KERNEL",
+   "files": 80,
+   "mapped_files": 4,
+   "lines": 70122,
+   "procedures": 880,
+   "mapped": 7,
+   "rows": 7
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/CONTROL",
+   "files": 31,
+   "mapped_files": 5,
+   "lines": 20821,
+   "procedures": 304,
+   "mapped": 29,
+   "rows": 32
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/CPL",
+   "files": 4,
+   "mapped_files": 2,
+   "lines": 2686,
+   "procedures": 49,
+   "mapped": 9,
+   "rows": 9
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/PRINTMAN",
+   "files": 12,
+   "mapped_files": 1,
+   "lines": 9293,
+   "procedures": 134,
+   "mapped": 1,
+   "rows": 1
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/PROGMAN",
+   "files": 13,
+   "mapped_files": 6,
+   "lines": 12548,
+   "procedures": 182,
+   "mapped": 20,
+   "rows": 20
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/COMMON",
+   "files": 3,
+   "mapped_files": 0,
+   "lines": 1174,
+   "procedures": 19,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/DEFAULT",
+   "files": 1,
+   "mapped_files": 0,
+   "lines": 303,
+   "procedures": 7,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/FLYWIN",
+   "files": 1,
+   "mapped_files": 0,
+   "lines": 699,
+   "procedures": 12,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/MARQUEE",
+   "files": 1,
+   "mapped_files": 0,
+   "lines": 856,
+   "procedures": 15,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/MYSTIFY",
+   "files": 1,
+   "mapped_files": 0,
+   "lines": 898,
+   "procedures": 18,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/SCRNSAVE/STARS",
+   "files": 1,
+   "mapped_files": 0,
+   "lines": 488,
+   "procedures": 9,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/TASKMAN",
+   "files": 2,
+   "mapped_files": 1,
+   "lines": 443,
+   "procedures": 5,
+   "mapped": 2,
+   "rows": 7
+  },
+  {
+   "folder": "WIN31/CORE/SHELL/WINFILE",
+   "files": 27,
+   "mapped_files": 12,
+   "lines": 27133,
+   "procedures": 381,
+   "mapped": 39,
+   "rows": 41
+  },
+  {
+   "folder": "WIN31/CORE/USER",
+   "files": 167,
+   "mapped_files": 32,
+   "lines": 98730,
+   "procedures": 1300,
+   "mapped": 63,
+   "rows": 71
+  },
+  {
+   "folder": "WIN31/DRIVERS/DISPLAY/4PLANE",
+   "files": 40,
+   "mapped_files": 2,
+   "lines": 41267,
+   "procedures": 317,
+   "mapped": 2,
+   "rows": 2
+  },
+  {
+   "folder": "WIN31/SDK/COMMDLG",
+   "files": 14,
+   "mapped_files": 2,
+   "lines": 13965,
+   "procedures": 206,
+   "mapped": 7,
+   "rows": 7
+  },
+  {
+   "folder": "WIN31/SDK/DDEML",
+   "files": 14,
+   "mapped_files": 0,
+   "lines": 7265,
+   "procedures": 142,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/SDK/OLE/CLIENT",
+   "files": 18,
+   "mapped_files": 0,
+   "lines": 14636,
+   "procedures": 386,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/SDK/OLE/SERVER",
+   "files": 8,
+   "mapped_files": 0,
+   "lines": 5369,
+   "procedures": 90,
+   "mapped": 0,
+   "rows": 0
+  },
+  {
+   "folder": "WIN31/WIN386R/PIFEDIT",
+   "files": 3,
+   "mapped_files": 2,
+   "lines": 5206,
+   "procedures": 67,
+   "mapped": 3,
+   "rows": 3
+  },
+  {
+   "folder": "WIN31/WIN386R/VMDOSAPP",
+   "files": 22,
+   "mapped_files": 3,
+   "lines": 20676,
+   "procedures": 45,
+   "mapped": 4,
+   "rows": 4
+  },
+  {
+   "folder": "WINHELP/HELP3.1/SRC/FRAME",
+   "files": 18,
+   "mapped_files": 7,
+   "lines": 8028,
+   "procedures": 128,
+   "mapped": 17,
+   "rows": 17
+  },
+  {
+   "folder": "WINHELP/HELP3.1/SRC/NAV",
+   "files": 13,
+   "mapped_files": 3,
+   "lines": 7931,
+   "procedures": 160,
+   "mapped": 4,
+   "rows": 4
+  },
+  {
+   "folder": "WINHELP/HELP3.1/SRC/RTF",
+   "files": 7,
+   "mapped_files": 2,
+   "lines": 1646,
+   "procedures": 29,
+   "mapped": 2,
+   "rows": 2
+  },
+  {
+   "folder": "WINHELP/HELP3.1/SRC/WINAPP",
+   "files": 34,
+   "mapped_files": 12,
+   "lines": 25533,
+   "procedures": 267,
+   "mapped": 21,
+   "rows": 24
+  },
+  {
+   "folder": "WINHELP/HELP3.1/SRC/WINPMLYR",
+   "files": 21,
+   "mapped_files": 1,
+   "lines": 8491,
+   "procedures": 194,
+   "mapped": 1,
+   "rows": 1
+  }
+ ],
+ "bounties": [
+  {
+   "id": "B01",
+   "area": "Calendar",
+   "title": "Give Calendar its missing Help commands",
+   "why": "The original Help menu has Search and How to Use Help. Ours goes from Contents to About. The window manager already opens the Help viewer for any menu item with the right label, so this is two lines in the menu and a test.",
+   "start": [
+    "src/accessories/calendar.rs",
+    "src/desktop/messages.rs"
+   ],
+   "done": "a test picks each command from Calendar's Help menu and the Help window opens on the Calendar book, or on How to Use Help.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Calendar"
+   ],
+   "first": true,
+   "original": [],
+   "commands": [
+    "Search for Help On...",
+    "How to Use Help"
+   ]
+  },
+  {
+   "id": "B02",
+   "area": "Cardfile",
+   "title": "Finish the Help menu in Cardfile, Terminal, Recorder and Object Packager",
+   "why": "All four apps share one Help menu function and it only offers About. The Help books for all four are already bundled. Add Contents, Search and How to Use Help in that one function and four apps get fixed.",
+   "start": [
+    "src/organizer.rs",
+    "src/desktop/messages.rs"
+   ],
+   "done": "a test opens Contents from each of the four apps and lands in the right book.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Cardfile",
+    "Terminal",
+    "Recorder",
+    "Packager"
+   ],
+   "first": true,
+   "original": [],
+   "commands": [
+    "Contents",
+    "Search for Help On...",
+    "How to Use Help",
+    "Search For Help On ...",
+    "How To Use Help",
+    "Search for Help on..."
+   ]
+  },
+  {
+   "id": "B03",
+   "area": "Winfile",
+   "title": "Give File Manager its missing Help commands",
+   "why": "File Manager comes with a full Help book and no way to search it from the app.",
+   "start": [
+    "src/files.rs",
+    "src/desktop/messages.rs"
+   ],
+   "done": "a test picks Search and How to Use Help from File Manager and the right Help window opens.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": true,
+   "original": [],
+   "commands": [
+    "Search for Help on...",
+    "How to Use Help"
+   ]
+  },
+  {
+   "id": "B04",
+   "area": "Print",
+   "title": "Give Print Manager its missing Help commands",
+   "why": "Same gap as Calendar. The Help menu function in mainapps.rs is shared with MS-DOS Prompt, so check what the Prompt should show before you change both.",
+   "start": [
+    "src/mainapps.rs",
+    "src/mainapps/print.rs"
+   ],
+   "done": "a test picks Search and How to Use Help from Print Manager and the MS-DOS Prompt menu is still what you meant it to be.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Print"
+   ],
+   "first": true,
+   "original": [],
+   "commands": [
+    "Search for Help On...",
+    "How to Use Help"
+   ]
+  },
+  {
+   "id": "B05",
+   "area": "Cardfile",
+   "title": "Add Restore to Cardfile",
+   "why": "Restore throws away everything you typed on the front card since it came to the front. Undo only covers the last change. Keep a copy of the card when it comes to the front, put it back on request, and forget the copy when the file is saved.",
+   "start": [
+    "src/organizer/cardfile.rs"
+   ],
+   "done": "a test types on a card, makes a second edit, picks Restore and gets the original text back. A card you have already left stays changed.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Cardfile"
+   ],
+   "first": true,
+   "original": [
+    "WIN31/APPS/CARDFILE/CARD.C"
+   ],
+   "commands": [
+    "Restore"
+   ]
+  },
+  {
+   "id": "B06",
+   "area": "Prompt",
+   "title": "Teach MS-DOS Prompt the TREE, VOL and MORE commands",
+   "why": "The Prompt is a small read-only interpreter with ten commands. TREE, VOL and MORE only read things, so they fit the rule. Keep it that way. Nothing here may write a file or start a process.",
+   "start": [
+    "src/mainapps/prompt.rs"
+   ],
+   "done": "HELP lists the three commands and a test runs each one against a temporary folder, including a folder too big to print in full.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Prompt"
+   ],
+   "first": true,
+   "original": [],
+   "commands": []
+  },
+  {
+   "id": "B07",
+   "area": "Prompt",
+   "title": "Add DIR /W and DIR /P",
+   "why": "DIR knows /B and that is it. /W prints names in columns and /P stops after a screenful. Everyone who used DOS typed DIR /W.",
+   "start": [
+    "src/mainapps/prompt.rs"
+   ],
+   "done": "a test lists a temporary folder with each switch, alone and with a wildcard, and the HELP text mentions both.",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "areas": [
+    "Prompt"
+   ],
+   "first": true,
+   "original": [],
+   "commands": []
+  },
+  {
+   "id": "B08",
+   "area": "Winfile",
+   "title": "Add Run to File Manager",
+   "why": "Program Manager already has the Run dialog, and it only launches registered Rust programs. File Manager needs the same dialog with the selected file filled in. Do not add a second launcher.",
+   "start": [
+    "src/files.rs",
+    "src/manager/run.rs",
+    "src/manager/dialog.rs"
+   ],
+   "done": "a test runs Notepad on a selected file from File Manager, and an unknown program name still gets refused.",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFDLGS.C"
+   ],
+   "commands": [
+    "Run..."
+   ]
+  },
+  {
+   "id": "B09",
+   "area": "Winfile",
+   "title": "Print the selected file from File Manager",
+   "why": "The print path exists. Notepad, Write and Paintbrush can all turn a document into a print job. File Manager needs to hand the selected file to the right one.",
+   "start": [
+    "src/files.rs",
+    "src/desktop/documents.rs",
+    "src/printing.rs"
+   ],
+   "done": "a test prints a text file through File Manager and gets the same pages that Notepad makes, with no live print sheet.",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [],
+   "commands": [
+    "Print..."
+   ]
+  },
+  {
+   "id": "B10",
+   "area": "Winfile",
+   "title": "Search for files",
+   "why": "Search takes a name pattern and a starting folder and opens a results window you can act on. It has to run without freezing the desktop, and it has to be stoppable. The directory reader in catalog.rs already works that way.",
+   "start": [
+    "src/files.rs",
+    "src/files/catalog.rs",
+    "src/files/superdlg.rs"
+   ],
+   "done": "a test searches a temporary tree by wildcard, cancels a second search halfway, and opens a file from the results.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFSEARCH.C"
+   ],
+   "commands": [
+    "Search..."
+   ]
+  },
+  {
+   "id": "B11",
+   "area": "Winfile",
+   "title": "Associate file types with programs",
+   "why": "Associate ties a file extension to a program so a double-click opens the right one. Ours come from a fixed table. The choice should only ever name a registered PlausibleOS program and should live in the app settings folder.",
+   "start": [
+    "src/files.rs",
+    "src/manager/run.rs",
+    "src/control/profile.rs"
+   ],
+   "done": "a test sends .LOG files to Notepad, reloads the settings and opens one.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFDLGS2.C"
+   ],
+   "commands": [
+    "Associate..."
+   ]
+  },
+  {
+   "id": "B12",
+   "area": "Winfile",
+   "title": "Expand whole branches in the File Manager tree",
+   "why": "The tree shows the current path and its children. Expand Branch and Expand All open every folder below, which needs a tree model that can hold more than one open path. On a real Mac disk that is a lot of folders, so it needs a limit and a way out.",
+   "start": [
+    "src/files.rs",
+    "src/files/catalog.rs",
+    "src/files/draw.rs"
+   ],
+   "done": "a test expands a nested temporary tree, collapses the middle of it, and stops cleanly at the limit.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFTREE.C"
+   ],
+   "commands": [
+    "Expand Branch",
+    "Expand All"
+   ]
+  },
+  {
+   "id": "B13",
+   "area": "Winfile",
+   "title": "Open several directory windows inside File Manager",
+   "why": "The original is an MDI program. You could open five folders, tile them and drag between them. Ours opens a second File Manager. Program Manager already has working MDI groups, so the stacking and tiling code is there to learn from.",
+   "start": [
+    "src/files/mdi.rs",
+    "src/manager/mdi.rs",
+    "src/files.rs"
+   ],
+   "done": "tests cover Cascade, Tile and Arrange Icons with three child windows, and a reference capture matches the tiled layout.",
+   "size": "L",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WINFILE.C",
+    "WIN31/CORE/SHELL/WINFILE/WFDIR.C",
+    "WIN31/CORE/USER/MDIWIN.C"
+   ],
+   "commands": [
+    "Cascade",
+    "Tile",
+    "Arrange Icons"
+   ]
+  },
+  {
+   "id": "B14",
+   "area": "Winfile",
+   "title": "Finish the File Manager view options",
+   "why": "Partial Details picks which columns you see. By File Type filters the list. Split moves the bar between the panes from the keyboard. All three change what the list draws and none of them touch a file.",
+   "start": [
+    "src/files.rs",
+    "src/files/draw.rs",
+    "src/files/layout.rs",
+    "src/files/superdlg.rs"
+   ],
+   "done": "a test sets each option and checks the rows and columns that come back.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFDLGS.C"
+   ],
+   "commands": [
+    "Split",
+    "Partial Details...",
+    "By File Type..."
+   ]
+  },
+  {
+   "id": "B15",
+   "area": "Winfile",
+   "title": "Save File Manager settings",
+   "why": "Font, Confirmation and Save Settings on Exit belong together because they all need File Manager to remember something. It currently forgets everything when you close it. Program Manager's settings code shows the safe way to write a profile.",
+   "start": [
+    "src/files.rs",
+    "src/manager/settings.rs",
+    "src/accessories/clock/font.rs"
+   ],
+   "done": "a test changes the font and view, closes File Manager, reopens it from the same profile and finds them unchanged.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFINIT.C"
+   ],
+   "commands": [
+    "Confirmation...",
+    "Font...",
+    "Save Settings on Exit"
+   ]
+  },
+  {
+   "id": "B16",
+   "area": "Winfile",
+   "title": "Delete files to the Mac Trash",
+   "why": "File Manager cannot delete anything, on purpose. The Trash makes it recoverable, so that is the only version we want. It needs the original confirmation dialog in front of it and it must never fall back to a permanent delete.",
+   "start": [
+    "src/files/operations.rs",
+    "src/files/superdlg.rs",
+    "src/api.rs"
+   ],
+   "done": "tests prove that Cancel does nothing, that a file which changed since the dialog opened is refused, and that a failed move to the Trash leaves the file where it was.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Winfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/WINFILE/WFCOPY.C"
+   ],
+   "commands": [
+    "Delete..."
+   ]
+  },
+  {
+   "id": "B17",
+   "area": "Calendar",
+   "title": "Print a Calendar",
+   "why": "Calendar can't print a day of appointments. The print device takes any app that can lay out pages, and Notepad's print code is a short example of how.",
+   "start": [
+    "src/accessories/calendar.rs",
+    "src/notepad/print.rs",
+    "src/printing.rs"
+   ],
+   "done": "a test prints two days of appointments to a PDF, decodes the pages and checks the text rows and margins.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Calendar"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/CALENDAR/CALPRINT.C"
+   ],
+   "commands": [
+    "Print...",
+    "Page Setup...",
+    "Print Setup..."
+   ]
+  },
+  {
+   "id": "B18",
+   "area": "Cardfile",
+   "title": "Print cards",
+   "why": "Print does the front card and Print All does the deck, with as many cards on a page as fit. Good practice in page layout, and the pages are testable without a printer.",
+   "start": [
+    "src/organizer/cardfile.rs",
+    "src/notepad/print.rs",
+    "src/printing.rs"
+   ],
+   "done": "a test prints a deck that runs to a second page and checks where every card starts.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Cardfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/CARDFILE/PRINT.C",
+    "WIN31/APPS/CARDFILE/PAGE.C"
+   ],
+   "commands": [
+    "Print",
+    "Print All",
+    "Page Setup...",
+    "Print Setup..."
+   ]
+  },
+  {
+   "id": "B19",
+   "area": "Cardfile",
+   "title": "Paste pictures onto cards",
+   "why": "Cardfile can load and draw a card with a monochrome bitmap. It can't make one. The Text and Picture commands pick which layer you are editing, and Paste should follow that choice.",
+   "start": [
+    "src/organizer/cardfile.rs"
+   ],
+   "done": "a test pastes a bitmap, moves it, saves the file, and reloads it byte for byte.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Cardfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/CARDFILE/PICTURE.C"
+   ],
+   "commands": [
+    "Text",
+    "Picture"
+   ]
+  },
+  {
+   "id": "B20",
+   "area": "Recorder",
+   "title": "Merge macro files and assign shortcut keys",
+   "why": "Merge brings a second .REC file into the open one and has to deal with duplicate names and duplicate shortcut keys. Our reader already keeps the packed records. Shortcut Keys then turns them on inside the scratch area.",
+   "start": [
+    "src/organizer/recorder.rs"
+   ],
+   "done": "a test merges two files that share a shortcut key, and the saved result opens again with one owner for that key.",
+   "size": "M",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Recorder"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/RECORDER/FILEIO.C",
+    "WIN31/APPS/RECORDER/DLG.C"
+   ],
+   "commands": [
+    "Merge...",
+    "Shortcut Keys"
+   ]
+  },
+  {
+   "id": "B21",
+   "area": "Recorder",
+   "title": "Add Recorder preferences",
+   "why": "The Preferences dialog sets what a new macro records and how fast it plays. We have two menu toggles in its place. Control+Break Checking decides whether you can stop a macro that is running.",
+   "start": [
+    "src/organizer/recorder.rs"
+   ],
+   "done": "the dialog opens, saves its defaults, and a test records a macro that follows them.",
+   "size": "S",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Recorder"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/RECORDER/DLG.C"
+   ],
+   "commands": [
+    "Preferences...",
+    "Control+Break Checking"
+   ]
+  },
+  {
+   "id": "B22",
+   "area": "Terminal",
+   "title": "Connect Terminal to something",
+   "why": "Terminal has a working VT100 screen and nothing on the other end of it. A TCP host is the obvious first connection because there are still bulletin boards to call. It needs a clear prompt before it connects, no background dialing, and a parser that survives hostile bytes.",
+   "start": [
+    "src/organizer/terminal.rs",
+    "src/browser/net.rs",
+    "src/host.rs"
+   ],
+   "done": "tests run a whole session against a local listener, including a host that hangs up, one that floods the screen and one that sends broken escape codes.",
+   "size": "L",
+   "level": 3,
+   "source": false,
+   "areas": [
+    "Terminal"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TERMINAL"
+   ],
+   "commands": [
+    "Phone Number...",
+    "Communications...",
+    "Modem Commands...",
+    "Dial",
+    "Hangup",
+    "Send",
+    "Send Text File...",
+    "Receive Text File...",
+    "Pause",
+    "Resume",
+    "Stop",
+    "Text Transfers..."
+   ]
+  },
+  {
+   "id": "B23",
+   "area": "Terminal",
+   "title": "Send and receive binary files in Terminal",
+   "why": "XMODEM and Kermit. This needs B22 first, since there is nothing to transfer over until Terminal can connect. Both protocols are well documented and easy to test against yourself.",
+   "start": [
+    "src/organizer/terminal.rs"
+   ],
+   "done": "a test sends a file through a noisy local pipe, both directions, and the bytes match.",
+   "size": "L",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Terminal"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TERMINAL"
+   ],
+   "commands": [
+    "Binary Transfers...",
+    "Send Binary File...",
+    "Receive Binary File..."
+   ]
+  },
+  {
+   "id": "B24",
+   "area": "Terminal",
+   "title": "Open and save Terminal settings files",
+   "why": "The original saves a session as a .TRM file: phone number, emulation, preferences and function keys. The two settings dialogs edit the same record. Read the format before you draw the dialogs.",
+   "start": [
+    "src/organizer/terminal.rs"
+   ],
+   "done": "a .TRM file from the original loads, survives a save unchanged, and drives both dialogs.",
+   "size": "M",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Terminal"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TERMINAL"
+   ],
+   "commands": [
+    "Open...",
+    "Save",
+    "Save As...",
+    "Terminal Emulation...",
+    "Terminal Preferences..."
+   ]
+  },
+  {
+   "id": "B25",
+   "area": "Terminal",
+   "title": "Add the Terminal function key bar and timer",
+   "why": "The bar along the bottom has eight programmable keys in four levels, plus a clock that turns into an elapsed timer. It is a nice self-contained piece of drawing and hit testing.",
+   "start": [
+    "src/organizer/terminal.rs"
+   ],
+   "done": "a reference capture matches the bar, and a test clicks a key and sees its text arrive on the screen.",
+   "size": "M",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Terminal"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TERMINAL"
+   ],
+   "commands": [
+    "Function Keys...",
+    "Show Function Keys",
+    "Timer Mode"
+   ]
+  },
+  {
+   "id": "B26",
+   "area": "Terminal",
+   "title": "Print from Terminal",
+   "why": "Printer Echo copies incoming text to the printer. On a Mac that should collect the session and make one print job when you turn it off, not open a sheet for every line.",
+   "start": [
+    "src/organizer/terminal.rs",
+    "src/notepad/print.rs"
+   ],
+   "done": "a test turns echo on, feeds two pages of text, turns it off and gets one two-page job.",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Terminal"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TERMINAL"
+   ],
+   "commands": [
+    "Printer Echo",
+    "Print Setup..."
+   ]
+  },
+  {
+   "id": "B27",
+   "area": "Packager",
+   "title": "Copy packages through the clipboard",
+   "why": "Object Packager opens and saves packages. The original spent most of its life on the clipboard, copying a package here and pasting it into Write there. Start with cut, copy and paste inside Packager.",
+   "start": [
+    "src/organizer/packager.rs",
+    "src/control/clp.rs"
+   ],
+   "done": "a test copies a package, clears the window, pastes it and saves an identical file. No package content ever runs.",
+   "size": "M",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Packager"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/PACKAGER"
+   ],
+   "commands": [
+    "Cut",
+    "Copy",
+    "Paste",
+    "Copy Package"
+   ]
+  },
+  {
+   "id": "B28",
+   "area": "OLE",
+   "title": "Build a small OLE 1.0 object store",
+   "why": "Write, Cardfile and Object Packager all stop at the same wall. They need a shared type that can hold an embedded object, its picture and its original bytes, and give them back unchanged. Activation comes later. When it does, it should open a registered Rust app and nothing else.",
+   "start": [
+    "src/write/wri.rs",
+    "src/organizer/cardfile.rs",
+    "src/organizer/packager.rs"
+   ],
+   "done": "objects from all three file formats load into one type, draw their stored picture, and save back byte for byte.",
+   "size": "L",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "OLE"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/SDK/OLE/CLIENT",
+    "WIN31/SDK/OLE/SERVER"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B29",
+   "area": "Write",
+   "title": "Open Write documents with embedded objects",
+   "why": "Write refuses a document with an OLE object in it, which is safe and annoying. Once B28 exists, Write can show the stored picture and keep the object. The five Object commands follow from there.",
+   "start": [
+    "src/write/wri.rs",
+    "src/write/picture.rs",
+    "src/write/commands.rs"
+   ],
+   "done": "a document with an embedded Paintbrush picture opens, prints and saves without losing the object.",
+   "size": "L",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Write"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/WRITE/OBJ.C",
+    "WIN31/APPS/WRITE/OBJ2.C"
+   ],
+   "commands": [
+    "Paste Special...",
+    "Paste Link",
+    "Links...",
+    "Object...",
+    "Insert Object..."
+   ]
+  },
+  {
+   "id": "B30",
+   "area": "Cardfile",
+   "title": "Open Cardfile decks with embedded objects",
+   "why": "The same problem as Write in a simpler file format, which makes it the better place to try B28 out.",
+   "start": [
+    "src/organizer/cardfile.rs"
+   ],
+   "done": "a deck with an object card opens, shows the picture, and saves back unchanged.",
+   "size": "M",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Cardfile"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/CARDFILE/OBJECT.C"
+   ],
+   "commands": [
+    "Paste Link",
+    "Paste Special...",
+    "Link...",
+    "Object",
+    "Insert Object..."
+   ]
+  },
+  {
+   "id": "B31",
+   "area": "Packager",
+   "title": "Update and link packages",
+   "why": "These commands talk to the document a package came from. They make sense only after B28.",
+   "start": [
+    "src/organizer/packager.rs"
+   ],
+   "done": "a package opened from a Write document can be changed and sent back.",
+   "size": "M",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Packager"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/PACKAGER/SERVER.C"
+   ],
+   "commands": [
+    "Update",
+    "Paste Link",
+    "Links...",
+    "Object"
+   ]
+  },
+  {
+   "id": "B32",
+   "area": "Write",
+   "title": "Show color pictures in Write",
+   "why": "Write reads monochrome bitmaps and rejects the rest. The file format also carries device-independent bitmaps and metafiles. Take the bitmaps first. A metafile player is a bigger job and could be its own bounty.",
+   "start": [
+    "src/write/wri.rs",
+    "src/write/picture.rs",
+    "src/write/render.rs"
+   ],
+   "done": "a document with a 16-color picture opens, resizes, prints and saves without touching the original picture bytes.",
+   "size": "M",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "Write"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/WRITE/PICTURE2.C"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B33",
+   "area": "WinHelp",
+   "title": "Run a safe set of Help macros",
+   "why": "Help files could carry macros that add buttons, jump to topics and start programs. We run none. A short allowlist of navigation macros would bring back most of what help authors used. Anything that launches a program or loads a DLL stays out for good.",
+   "start": [
+    "src/help.rs",
+    "src/help/topics/rtf.rs",
+    "src/help/topics/pack.rs"
+   ],
+   "done": "the bundled books keep their macros, the allowed ones work, and a test proves that ExecProgram and RegisterRoutine do nothing.",
+   "size": "M",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "WinHelp"
+   ],
+   "first": false,
+   "original": [
+    "WINHELP/HELP3.1/SRC/WINAPP"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B34",
+   "area": "WinHelp",
+   "title": "Open real .HLP files",
+   "why": "Help reads the books we packed ahead of time. A .HLP file is its own little filesystem with B-trees and phrase compression. A reader for it would open the help files that shipped with everybody else's software, so it has to treat every offset as hostile.",
+   "start": [
+    "src/help.rs",
+    "src/help/topics/read.rs"
+   ],
+   "done": "File, Open loads a .HLP file from disk, topics and links work, and a fuzz test of truncated files never panics.",
+   "size": "L",
+   "level": 3,
+   "source": true,
+   "areas": [
+    "WinHelp"
+   ],
+   "first": false,
+   "original": [
+    "WINHELP/HELP3.1/SRC/FS",
+    "WINHELP/HELP3.1/SRC/BTREE"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B35",
+   "area": "Control",
+   "title": "Build the International dialog",
+   "why": "The International icon opens a message box. The original dialog sets the date, time, number and currency formats, and Clock, Calendar and Notepad all read them. Keep it inside PlausibleOS and leave the Mac's settings alone.",
+   "start": [
+    "src/control/panel.rs",
+    "src/control/dialog.rs",
+    "src/control/profile.rs"
+   ],
+   "done": "a test switches to a 24-hour clock and Notepad's Time/Date command follows it.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Control"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/CONTROL"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B36",
+   "area": "Control",
+   "title": "Build the Fonts dialog",
+   "why": "The Fonts icon opens Character Map, which is a stand-in. The original lists installed fonts and shows a sample of each. We can do the list and the sample today. Adding and removing fonts can wait.",
+   "start": [
+    "src/control/panel.rs",
+    "src/control/dialog.rs",
+    "src/gdi/text.rs"
+   ],
+   "done": "the dialog lists every bundled font, a test moves through it by keyboard, and a capture checks one sample.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Control"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/CONTROL"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B37",
+   "area": "Control",
+   "title": "Build the Keyboard dialog",
+   "why": "Two sliders and a test box. macOS sends us the repeats, so work out first whether an app-local rate is possible. If it isn't, say so in the issue and we'll close this one.",
+   "start": [
+    "src/control/panel.rs",
+    "src/control/dialog.rs",
+    "src/host/input.rs"
+   ],
+   "done": "the sliders change the repeat rate inside PlausibleOS and nowhere else, and a test drives them by keyboard.",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Control"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/CONTROL"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B38",
+   "area": "MediaPlayer",
+   "title": "Play MIDI files in Media Player",
+   "why": "The Device menu has one device. The original also had a MIDI sequencer, and CANYON.MID is most of what people remember about Media Player. macOS has a built-in synthesizer. The transport code should not need to know which device it is driving.",
+   "start": [
+    "src/media.rs",
+    "src/media/native.rs",
+    "src/media/track.rs"
+   ],
+   "done": "a test loads a small .MID file, checks its length and seeks through it with no sound hardware.",
+   "size": "L",
+   "level": 3,
+   "source": false,
+   "areas": [
+    "MediaPlayer"
+   ],
+   "first": false,
+   "original": [
+    "SONIC/MCISEQ",
+    "SONIC/MPLAYER"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B39",
+   "area": "Solitaire",
+   "title": "Port Solitaire",
+   "why": "The icon is on the desktop and it opens an apology. It is the program most people ask about first.",
+   "start": [
+    "src/api.rs",
+    "src/manager/grp.rs",
+    "src/desktop/window.rs"
+   ],
+   "done": "you can deal, play, undo and win. Tests cover the rules and scoring, and a reference capture matches a fixed deal.",
+   "size": "L",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Solitaire"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/GAMES/SOL"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B40",
+   "area": "Minesweeper",
+   "title": "Port Minesweeper",
+   "why": "Six source files and one window. If you want to take a whole program from an empty file to a green pull request, take this one.",
+   "start": [
+    "src/api.rs",
+    "src/manager/grp.rs",
+    "src/desktop/window.rs"
+   ],
+   "done": "all three levels and Custom play correctly, tests cover the first click, flood fill and chording, and a reference capture matches the opening board.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "Minesweeper"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/GAMES/WINMINE"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B41",
+   "area": "SysEdit",
+   "title": "Port the System Configuration Editor",
+   "why": "SYSEDIT was four Notepads in one frame, and you had to know it was there. Ours could open the PlausibleOS settings files. Read-only is a fine first version.",
+   "start": [
+    "src/api.rs",
+    "src/notepad.rs",
+    "src/manager/mdi.rs"
+   ],
+   "done": "it opens every settings file in its own child window and a test tiles them.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "SysEdit"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/SYSEDIT"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B42",
+   "area": "Tutorial",
+   "title": "Port the Windows Tutorial",
+   "why": "Help, Windows Tutorial shows three sentences in a message box. The original taught people how to use a mouse. It has its own drawing code and its own fake Program Manager, and nobody has looked at it yet.",
+   "start": [
+    "src/manager.rs",
+    "src/api.rs"
+   ],
+   "done": "the mouse lesson runs from start to finish, and Esc always gets you out.",
+   "size": "L",
+   "level": 2,
+   "source": true,
+   "areas": [
+    "Tutorial"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/APPS/TUTOR"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B43",
+   "area": "ScreenSaver",
+   "title": "Port a screen saver",
+   "why": "The Desktop dialog has a Screen Saver box and it says none are installed. Mystify and Starfield are each one source file. They only need to draw on our desktop, never over the rest of the Mac.",
+   "start": [
+    "src/control/desktop.rs",
+    "src/desktop.rs",
+    "src/desktop/tracking.rs"
+   ],
+   "done": "one saver starts after its delay, stops on any input without passing that input to an app, and draws the same frames from the same seed.",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "areas": [
+    "ScreenSaver"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/SHELL/SCRNSAVE"
+   ],
+   "commands": []
+  },
+  {
+   "id": "B44",
+   "area": "GDI",
+   "title": "Draw TrueType at any size",
+   "why": "Text uses bitmap strikes exported at fixed sizes. Ask Write for 37 point Arial and you get the nearest strike, stretched. A rasterizer that lands on the same pixels as the original at the sizes we have would let us drop the stretching.",
+   "start": [
+    "src/gdi/text.rs",
+    "src/write/render.rs",
+    "assets/classic/tooling/FONTS.md"
+   ],
+   "done": "every existing strike test still passes and sizes with no strike stop being scaled.",
+   "size": "L",
+   "level": 3,
+   "source": false,
+   "areas": [
+    "GDI"
+   ],
+   "first": false,
+   "original": [
+    "WIN31/CORE/GDI/TRUETYPE"
+   ],
+   "commands": []
+  }
+ ],
+ "closed": [],
+ "not_planned": [
+  {
+   "area": "Winfile",
+   "commands": [
+    "Copy Disk",
+    "Label Disk",
+    "Format Disk",
+    "Make System Disk"
+   ],
+   "reason": "There is no floppy drive, and a 1992 menu has no business formatting a Mac disk."
+  },
+  {
+   "area": "Winfile",
+   "commands": [
+    "Select Drive"
+   ],
+   "reason": "The Disk menu lists all three drives by name."
+  },
+  {
+   "area": "Print",
+   "commands": [
+    "Other Net Queue",
+    "Low Priority",
+    "Medium Priority",
+    "High Priority",
+    "Alert Always",
+    "Flash if Inactive",
+    "Ignore if Inactive",
+    "Network Settings",
+    "Network Connections"
+   ],
+   "reason": "macOS runs the printer queues. Print Manager only shows them."
+  },
+  {
+   "area": "Setup",
+   "commands": [
+    "Change System Settings",
+    "Set Up Applications",
+    "Add/Remove Windows Components"
+   ],
+   "reason": "There are no Windows drivers or components to install."
+  },
+  {
+   "area": "Packager",
+   "commands": [
+    "Command Line"
+   ],
+   "reason": "A package that runs a command line is malware with an icon."
+  },
+  {
+   "area": "Cardfile",
+   "commands": [
+    "Autodial"
+   ],
+   "reason": "It dials a modem."
+  },
+  {
+   "area": "Recorder",
+   "commands": [
+    "Minimize On Use"
+   ],
+   "reason": "Our Recorder plays inside its own window, so there is nothing to see if it minimizes."
+  }
+ ]
+}

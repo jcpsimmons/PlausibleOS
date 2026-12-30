@@ -985,6 +985,9 @@ fn an_app_cannot_take_the_name_of_the_desktop_or_a_built_in_program() {
         "Control Panel",
         "Task List",
         " PlausibleOS ",
+        "Software Update",
+        "Janus Patience",
+        "declassify",
     ] {
         assert!(named(bad).is_err(), "{bad}");
     }

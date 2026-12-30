@@ -4,10 +4,10 @@
 mod font;
 mod settings;
 use super::local_time;
+use crate::assets::Asset;
 use crate::{api::*, gdi::*};
 use ab_glyph::{Font as _, FontRef, ScaleFont, point};
 use font::{FontDialog, Reply};
-use std::sync::OnceLock;
 use time::{Date, Time};
 
 // A scaled bitmap stays on the same pixel grid as a 1x character.
@@ -230,16 +230,21 @@ struct Digits {
 }
 impl Digits {
     fn new(font: Font) -> Option<Self> {
-        static ARIAL: OnceLock<FontRef<'static>> = OnceLock::new();
-        static COURIER: OnceLock<FontRef<'static>> = OnceLock::new();
-        static TIMES: OnceLock<FontRef<'static>> = OnceLock::new();
-        let (cache, bytes): (_, &'static [u8]) = match font {
-            Font::Arial => (&ARIAL, include_bytes!("fonts/arial-clock.ttf")),
-            Font::CourierNew => (&COURIER, include_bytes!("fonts/courier-new-clock.ttf")),
-            Font::Times => (&TIMES, include_bytes!("fonts/times-clock.ttf")),
+        fn face(bytes: &'static [u8]) -> FontRef<'static> {
+            FontRef::try_from_slice(bytes).expect("checked clock font")
+        }
+        static ARIAL: Asset<FontRef<'static>> =
+            Asset::new(|p| face(p.bytes("clock/arial-clock.ttf")));
+        static COURIER: Asset<FontRef<'static>> =
+            Asset::new(|p| face(p.bytes("clock/courier-new-clock.ttf")));
+        static TIMES: Asset<FontRef<'static>> =
+            Asset::new(|p| face(p.bytes("clock/times-clock.ttf")));
+        let face = match font {
+            Font::Arial => ARIAL.get(),
+            Font::CourierNew => COURIER.get(),
+            Font::Times => TIMES.get(),
             _ => return None,
         };
-        let face = cache.get_or_init(|| FontRef::try_from_slice(bytes).expect("valid clock font"));
         Some(Self { font, face })
     }
     fn scale(&self, em: i32) -> f32 {

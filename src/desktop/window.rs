@@ -45,6 +45,7 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
         Kind::App(id) => crate::apps::create(id),
+        Game(game) => game.create(profile),
     }
 }
 
@@ -103,6 +104,11 @@ impl Window {
                 let dy = dx + CAPTION + if app.menus().is_empty() { 0 } else { MENU };
                 (22, 22, size.0 + dx, size.1 + dy, min.0 + dx, min.1 + dy)
             }
+            Game(game) => {
+                let info = game.info();
+                let r = info.window;
+                (r.x, r.y, r.w, r.h, info.min.0, info.min.1)
+            }
         };
         let (dx, dy) = if matches!(kind, Help | Browser) {
             (0, 0)
@@ -128,7 +134,8 @@ impl Window {
         let fixed = matches!(
             self.kind,
             Calc | Setup | Charmap | MediaPlayer | SoundRecorder
-        ) || self.app.layout().is_some_and(|l| !l.resizable);
+        ) || matches!(self.kind, Game(game) if game.info().fixed)
+            || self.app.layout().is_some_and(|l| !l.resizable);
         let mut f = Frame {
             show_max: !fixed && self.kind != Control,
             thick: !fixed,
