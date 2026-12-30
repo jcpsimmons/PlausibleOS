@@ -95,7 +95,7 @@ Program Manager, Clock and Control Panel keep app-local settings under `~/Librar
 
 ## Write an app
 
-Apps from other people run in a sandbox. A `.pos` package holds a manifest and one WebAssembly module, which draws in a real window through the same GDI code as Notepad. It has no network access and sees only the files you open in it. Drop a package on the desktop to install it.
+Apps from other people run in a sandbox. A `.pos` package holds a manifest and one WebAssembly module, which draws in a real window through the same GDI code as Notepad. It has no network access and sees only the files you open in it. Drop a package on the desktop and it asks before installing, with a list of what the app can use and which files it opens.
 
 ![Pixels, a sample app, running beside the Applications group](docs/screenshots/Apps.png)
 

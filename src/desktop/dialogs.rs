@@ -27,7 +27,7 @@ enum Style {
     Save,
     EndSession,
     About,
-    Replace,
+    Install,
     Update,
 }
 
@@ -42,7 +42,7 @@ pub(super) struct Dialog {
     drag: Option<(i32, i32)>,
     bounds: (i32, i32),
     pending: Option<(Handle, Continuation)>,
-    /// The package that Yes installs over an existing app.
+    /// The package that Yes installs.
     package: Option<Box<crate::apps::Package>>,
 }
 impl Dialog {
@@ -195,7 +195,7 @@ impl Dialog {
         self.drag = None;
         self.r.x = (w - self.r.w) / 2;
         self.r.y = (h - self.r.h) / 2;
-        if matches!(self.style, Style::Save | Style::Message | Style::Replace) {
+        if matches!(self.style, Style::Save | Style::Message | Style::Install) {
             self.r.x -= 2;
             self.r.y += 1;
         }
@@ -233,7 +233,7 @@ impl Dialog {
                 top += ((32 - space) / 2).max(0);
                 Font::System
             }
-            Style::Message | Style::Replace | Style::Update => Font::System,
+            Style::Message | Style::Install | Style::Update => Font::System,
         };
         for line in &self.lines {
             c.text(left, top, line, font, BLACK);
@@ -309,12 +309,12 @@ impl Desktop {
         self.capture = None;
         self.dialog = Some(Dialog::new(title, text, None, false, self.bounds()));
     }
-    pub(super) fn ask_replace(&mut self, question: String, package: crate::apps::Package) {
+    pub(super) fn ask_install(&mut self, question: String, package: crate::apps::Package) {
         self.message("Install".into(), question);
         if let Some(d) = &mut self.dialog {
-            d.style = Style::Replace;
+            d.style = Style::Install;
             d.buttons = &["&Yes", "&No"];
-            // A stray Enter keeps the installed app.
+            // A stray Enter installs nothing.
             d.selected = 1;
             d.package = Some(Box::new(package));
         }
@@ -343,7 +343,7 @@ impl Desktop {
                 self.quit()
             } else if let Some(package) = dialog.package {
                 if answer == 0 {
-                    self.replace_app(&package)
+                    self.install_answered(&package)
                 }
             } else if let Some((id, next)) = dialog.pending {
                 match answer {

@@ -104,7 +104,7 @@ cargo run -- --app pack myapp clicks.pos
 cargo run -- --app snapshot clicks.pos clicks.png
 ```
 
-To install, drop `clicks.pos` on the desktop or open it in File Manager. If the id is already installed, the desktop asks before replacing it and names any new capabilities. The app appears in the Applications group of Program Manager. File, Run accepts its id, `com.example.clicks`. Deleting its last icon uninstalls it.
+To install, drop `clicks.pos` on the desktop or open it in File Manager. The desktop shows the app's name, version, id, author, capabilities and file types, and installs it only if you answer Yes. If the id is already installed, it asks about replacing that app and names anything new. The app appears in the Applications group of Program Manager. File, Run accepts its id, `com.example.clicks`. Deleting its last icon uninstalls it.
 
 Two complete samples are in [sdk/apps](../sdk/apps). [Hello](../sdk/apps/hello/src/lib.rs) has a menu, a button and a message box. [Pixels](../sdk/apps/pixels/src/lib.rs) adds documents, the clipboard, dragging and live reload. `scripts/build-apps.sh` rebuilds both and the packages the tests use.
 
@@ -134,11 +134,17 @@ Unknown fields are errors.
 | `description` | string | Optional, at most 280 characters |
 | `window` | object | `width` 64 to 1024 and `height` 32 to 768 are the client area. Optional `min_width` and `min_height`. `resizable` defaults to true |
 | `capabilities` | array | Optional names from the next section |
-| `extensions` | array | Optional, at most 8 file extensions without dots. Lowercase letters and digits, up to 8 each. Needs `files`. Double-clicking such a file opens the app, unless a built-in program already owns the extension |
+| `extensions` | array | Optional, at most 8 file extensions without dots. Lowercase letters and digits, up to 8 each. Needs `files`. Double-clicking such a file opens the app. See [File types](#file-types) for the ones an app cannot have |
 
 ## Capabilities
 
 A module that imports a function without requesting its capability does not install.
+
+### File types
+
+Built-in programs keep their file types. That covers pictures, sounds, the Windows document formats, programs, and plain text such as `txt`, `md`, `log`, `ini`, `csv`, `json` and source code. `TEXT_TYPES` in `src/desktop/documents.rs` has the full text list. An app may still list one of these, and its own Open dialog will show such files. Double-clicking one opens the built-in program.
+
+Any other type belongs to the first installed app that claims it. A second app claiming the same type does not install until the first is removed.
 
 | Name | What it allows |
 | --- | --- |
@@ -310,6 +316,8 @@ These are in [`plausibleos::apps`](../src/apps.rs). Call all of them except the 
 | --- | --- |
 | `apps::install(bytes: &[u8]) -> Result<AppId, String>` | Validates a `.pos` file, then writes it. Fails if the id is already installed. On error the disk and catalog are unchanged |
 | `apps::install_package(package: &Package) -> Result<AppId, String>` | The same for a parsed package |
+| `apps::install_question(package: &Package) -> String` | The question to ask before any install, new or replacing. Shows name, version, id, author, every capability and every file type |
+| `apps::check_file_types(package: &Package) -> Result<(), String>` | Fails if another installed app holds a file type this package claims. Every install function checks this too |
 | `apps::replacement(package: &Package) -> Option<Replacement>` | What the user must agree to before this package replaces an installed app. `None` when the id is free |
 | `apps::install_approved(package: &Package) -> Result<AppId, String>` | Installs, replacing any older copy. Needs the user's approval first |
 | `apps::install_and_reload_approved(package: &Package) -> Result<(AppId, usize), String>` | Reloads open windows, then installs, replacing any older copy. If a window refuses the module, nothing is installed. Needs the user's approval first |
@@ -326,6 +334,10 @@ These are in [`plausibleos::apps`](../src/apps.rs). Call all of them except the 
 | `Manifest::version_numbers(&self) -> Option<[u32; 3]>` | For comparing versions |
 | `AppId::new(text: &str) -> Option<AppId>` | A checked id |
 
+### Asking before an install
+
+`install` and `install_package` do not ask. If the user has not already chosen this exact app, show `install_question` first, with No as the default. The desktop does this for a package that is dropped or opened.
+
 ### Replacing an installed app
 
 A package's id is only a claim. A replacement takes over the old app's icon, and after a reload its state and open document. The caller must show the user what will change.
@@ -333,13 +345,13 @@ A package's id is only a claim. A replacement takes over the old app's icon, and
 ```rust
 let package = Package::parse(&bytes)?;
 match apps::replacement(&package) {
-    None => apps::install_package(&package)?,
+    None if ask(&apps::install_question(&package)) => apps::install_package(&package)?,
     Some(r) if ask(&r.question()) => apps::install_and_reload_approved(&package)?.0,
-    Some(_) => return Ok(()),
+    _ => return Ok(()),
 };
 ```
 
-`Replacement` has `id`, `installed` and `offered` manifests, `added` capabilities and `windows`, the number open. `question()` puts them in a sentence for a message box. Pass the same `Package` to the question and to the install, so that the user approves the bytes that get written.
+`Replacement` has `id`, `installed` and `offered` manifests, `added` capabilities, `added_extensions` and `windows`, the number open. `question()` turns them into text for a message box. Pass the same `Package` to the question and to the install, so that the user approves the bytes that get written.
 
 The functions ending in `_approved` do not ask and do not check. Call them only after the user agrees to that package.
 

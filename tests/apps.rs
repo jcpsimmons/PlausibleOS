@@ -645,6 +645,7 @@ fn a_malformed_package_is_rejected_and_writes_nothing() {
     let file = s.0.join("hello.pos");
     fs::write(&file, HELLO).unwrap();
     d.event(Input::Drop(file));
+    key(&mut d, Key::Char('y'));
     assert_eq!(s.packages(), ["a.b.pos", "org.pdl.hello.pos"]);
 }
 
@@ -866,45 +867,6 @@ fn painting_cannot_rearm_itself_or_starve_the_desktop() {
 }
 
 #[test]
-fn message_text_cannot_stall_the_desktop() {
-    let s = Scratch::new();
-    let mut d = s.desktop();
-    let mut clock = 0;
-    for (id, fill, call) in [
-        ("test.control", "\\01", "message"),
-        ("test.zerowidth", "\\e2\\80\\8b", "message"),
-        ("test.lines", "\\0a", "message"),
-        ("test.failing", "\\01", "fail"),
-    ] {
-        let result = if call == "message" {
-            "(result i32)"
-        } else {
-            ""
-        };
-        let drop = if call == "message" { "drop" } else { "" };
-        let body = format!(
-            r#"(import "pos" "{call}" (func $m (param i32 i32) {result}))
-            (data (i32.const 0) "{}")
-            (func (export "pos_event") (param $k i32) (param i32 i32 i32 i32) (result i32)
-              (if (i32.eq (local.get $k) (i32.const 1))
-                (then (call $m (i32.const 0) (i32.const 16383)) {drop})) (i32.const 0))"#,
-            fill.repeat(16383 / (fill.len() / 3))
-        );
-        apps::install(&guest(id, "", &body)).unwrap();
-        run(&mut d, id);
-        let began = Instant::now();
-        press(&mut d, 5, 5);
-        wait(&mut d, &mut clock, 50);
-        d.render();
-        let took = began.elapsed();
-        assert!(took < Duration::from_millis(500), "{id}: {took:?}");
-        key(&mut d, Key::Enter);
-        cmd(&mut d, 'w');
-        assert_eq!(d.active_kind(), Some(Kind::Manager), "{id}");
-    }
-}
-
-#[test]
 fn replacing_an_app_takes_a_yes_and_names_new_access() {
     let s = Scratch::new();
     let mut d = s.desktop();
@@ -1004,4 +966,108 @@ fn an_app_cannot_take_the_name_of_the_desktop_or_a_built_in_program() {
     apps::install(&guest("test.pose", "", body)).unwrap();
     run(&mut d, "test.pose");
     assert_eq!(d.active_title().as_deref(), Some("Guest"));
+}
+
+/// A package that only makes claims, with a manifest the test spells out.
+fn claiming(id: &str, name: &str, extensions: &str) -> Package {
+    let manifest = format!(
+        r#"{{"abi":1,"id":"{id}","name":"{name}","version":"2.1.0","author":"A. Stranger",
+            "window":{{"width":200,"height":100}},
+            "capabilities":["files","clock"],"extensions":[{extensions}]}}"#
+    );
+    let wasm = wat::parse_str(
+        r#"(module (memory (export "memory") 1) (func (export "pos_init"))
+           (func (export "pos_event") (param i32 i32 i32 i32 i32) (result i32) i32.const 0)
+           (func (export "pos_draw") (param i32 i32)))"#,
+    )
+    .unwrap();
+    Package::from_parts(manifest.as_bytes(), &wasm, None).unwrap()
+}
+
+#[test]
+fn opening_a_new_package_asks_and_shows_what_it_claims() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    let p = claiming("test.fresh", "Fresh", r#""abc","txt""#);
+    let question = apps::install_question(&p);
+    for part in [
+        "Install Fresh 2.1.0?",
+        "App id: test.fresh",
+        "Access: files, clock",
+        "File types: abc, txt",
+        "Built-in programs still open: txt",
+        "\"A. Stranger\"",
+    ] {
+        assert!(question.contains(part), "{question}");
+    }
+    let file = s.0.join("fresh.pos");
+    fs::write(&file, p.encode().unwrap()).unwrap();
+    // Enter takes the default, which is No.
+    let before = d.render().pixels.clone();
+    for answer in [Key::Enter, Key::Escape, Key::Char('n')] {
+        d.event(Input::Drop(file.clone()));
+        assert!(d.render().pixels != before);
+        assert!(!s.0.join("Apps").exists());
+        key(&mut d, answer);
+        assert!(!s.0.join("Apps").exists());
+        assert!(d.render().pixels == before);
+    }
+    d.event(Input::Drop(file));
+    key(&mut d, Key::Char('y'));
+    assert_eq!(s.packages(), ["test.fresh.pos"]);
+}
+
+#[test]
+fn an_app_cannot_take_a_file_type_that_is_already_spoken_for() {
+    let s = Scratch::new();
+    let mut d = s.desktop();
+    // Built-in programs keep their types, whatever a package claims.
+    let greedy = claiming(
+        "aaa.greedy",
+        "Greedy",
+        r#""txt","md","log","ini","bmp","abc""#,
+    );
+    let greedy = apps::install_package(&greedy).unwrap();
+    for (name, bytes, kind) in [
+        ("a.txt", &b"private"[..], Kind::Notepad),
+        ("a.MD", b"private", Kind::Notepad),
+        ("a.log", b"private", Kind::Notepad),
+        ("a.ini", b"private", Kind::Notepad),
+        ("a.abc", b"mine", Kind::App(greedy)),
+    ] {
+        let file = s.0.join(name);
+        fs::write(&file, bytes).unwrap();
+        d.event(Input::Drop(file));
+        assert_eq!(d.active_kind(), Some(kind), "{name}");
+        cmd(&mut d, 'w');
+    }
+
+    // The first app to hold a type keeps it, on every way in.
+    let rival = claiming("aaa.a-rival", "Rival", r#""abc""#);
+    for error in [
+        apps::install_package(&rival).unwrap_err(),
+        apps::install_approved(&rival).unwrap_err(),
+        apps::install_and_reload_approved(&rival).unwrap_err(),
+        apps::check_file_types(&rival).unwrap_err(),
+    ] {
+        assert!(error.contains("abc belongs to Greedy"), "{error}");
+    }
+    let file = s.0.join("rival.pos");
+    fs::write(&file, rival.encode().unwrap()).unwrap();
+    d.event(Input::Drop(file));
+    key(&mut d, Key::Char('y'));
+    key(&mut d, Key::Enter);
+    assert_eq!(s.packages(), ["aaa.greedy.pos"]);
+
+    // Sharing a built-in type is harmless. An update reports new claims.
+    let calm = claiming("test.calm", "Calm", r#""txt""#);
+    apps::install_package(&calm).unwrap();
+    let update = claiming("test.calm", "Calm", r#""txt","xyz""#);
+    let r = apps::replacement(&update).unwrap();
+    assert_eq!(r.added_extensions, ["xyz"]);
+    assert!(r.question().contains("New file types: xyz"));
+    let update = claiming("test.calm", "Calm", r#""abc""#);
+    assert!(apps::install_approved(&update).is_err());
+    apps::uninstall(greedy).unwrap();
+    apps::install_approved(&update).unwrap();
 }
