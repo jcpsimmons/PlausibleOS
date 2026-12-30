@@ -4,7 +4,6 @@ mod appkit;
 mod clipboard;
 mod gpu;
 mod input;
-mod layout;
 mod print;
 mod probe;
 mod sheet;
@@ -31,12 +30,12 @@ use winit::{
     window::{Fullscreen, Window, WindowId},
 };
 
+use crate::layout::{Layout, Mode, VGA, default_window, vga_window};
 use crate::{
     api::{HostAction, Input, Mods},
     desktop::Desktop,
 };
 use appkit::{Menu, Native};
-use layout::{Layout, Mode, VGA, default_window, vga_window};
 
 pub use gpu::metal_test;
 pub use probe::host_test;
@@ -74,6 +73,9 @@ impl ApplicationHandler<Native> for Host {
                 }
                 for path in self.files.drain(..) {
                     session.dispatch(el, Input::Drop(path));
+                }
+                if let Some(error) = crate::assets::take_problem() {
+                    session.desktop.asset_error(error);
                 }
                 self.session = Some(session);
             }
@@ -173,6 +175,9 @@ impl Session {
         };
         let mut desktop = create(layout.desktop.width as i32, layout.desktop.height as i32);
         desktop.attach_printer();
+        if !probe {
+            desktop.attach_updates(std::sync::Arc::new(crate::update::GitHub));
+        }
         window.set_ime_allowed(true);
         window.request_redraw();
         let now = Instant::now();
@@ -325,6 +330,7 @@ impl Session {
             _ if self.printing => {}
             Native::SheetReady => self.poll_sheet(el),
             Native::About => self.dispatch(el, Input::About),
+            Native::CheckUpdates => self.dispatch(el, Input::CheckUpdates),
             Native::Open(path) => self.dispatch(el, Input::Drop(path)),
             Native::Quit => self.dispatch(el, Input::Quit),
             Native::Mode(mode) => {
@@ -478,10 +484,9 @@ impl Session {
                 is_synthetic: false,
                 ..
             } if !event.state.is_pressed() => {
-                if let Some(k @ (crate::api::Key::Insert | crate::api::Key::Delete)) =
-                    input::key(&event.logical_key)
-                {
-                    self.dispatch(el, Input::KeyUp(k, mods));
+                // A modifier may have changed since the key went down.
+                if let Some(input) = input::release(&event.key_without_modifiers(), mods) {
+                    self.dispatch(el, input);
                 }
             }
             WindowEvent::KeyboardInput {

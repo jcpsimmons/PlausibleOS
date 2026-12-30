@@ -25,8 +25,10 @@ enum Focus {
 
 mod dialogs;
 mod documents;
+mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
+pub(crate) use documents::is_built_in_type;
 use documents::{Continuation, Picker};
 
 #[derive(Debug, Copy, Clone)]
@@ -58,6 +60,7 @@ pub struct Desktop {
     selected_icon: Option<Handle>,
     task_list: Option<tasklist::TaskList>,
     background_click: Option<(i32, i32, u64)>,
+    updates: updates::Updates,
 }
 impl Desktop {
     pub fn new(w: i32, h: i32) -> Self {
@@ -69,13 +72,19 @@ impl Desktop {
         self.printer = true;
     }
 
+    pub fn asset_error(&mut self, error: String) {
+        self.message(
+            "Assets".into(),
+            format!("The Assets folder was not used. {error}"),
+        )
+    }
+
     pub fn print_error(&mut self, error: String) {
         self.message("Print".into(), error)
     }
 
     pub fn with_profile(w: i32, h: i32) -> Self {
-        let profile = std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("Library/Application Support/PlausibleOS/PROGMAN.INI"));
+        let profile = crate::platform::settings().map(|dir| dir.join("PROGMAN.INI"));
         if let Some(p) = &profile {
             crate::control::load_settings(p.with_file_name("CONTROL.INI"));
         } else {
@@ -87,14 +96,23 @@ impl Desktop {
     /// arguments have been checked. Headless desktops have no profile.
     pub fn welcome(&mut self) {
         if let Some(dir) = self.profile.as_deref().and_then(Path::parent)
-            && std::fs::create_dir_all(dir).is_ok()
-            && std::fs::File::create_new(dir.join("browser-welcome.seen")).is_ok()
+            && crate::platform::fs::create_dir_all(dir).is_ok()
+            && crate::platform::fs::create_marker(&dir.join("browser-welcome.seen"))
         {
             self.launch(Kind::Browser);
         }
     }
+    /// A headless desktop that keeps its Program Manager layout and installed
+    /// apps under `folder`. Integration tests use this in place of the user's
+    /// own profile. Colors are stock, as in `new`.
+    pub fn with_folder(w: i32, h: i32, folder: &Path) -> Self {
+        Self::start(w, h, Some(folder.join("PROGMAN.INI")))
+    }
     fn start(w: i32, h: i32, profile: Option<PathBuf>) -> Self {
         let (w, h) = (w.max(640), h.max(480));
+        if let Some(p) = &profile {
+            crate::apps::attach(p.with_file_name("Apps"));
+        }
         let mut windows = HandleTable::default();
         let manager = windows.insert(Window::new(
             Kind::Manager,
@@ -125,6 +143,7 @@ impl Desktop {
             selected_icon: None,
             task_list: None,
             background_click: None,
+            updates: Default::default(),
         };
         let window = d.win_mut(manager);
         if let Some((normal, maxed)) = window.app.placement() {
@@ -213,6 +232,11 @@ impl Desktop {
         self.launch_window(kind, None);
     }
     fn launch_window(&mut self, kind: Kind, app: Option<Box<dyn App>>) -> Handle {
+        if kind == Kind::Webring {
+            let id = self.launch_window(Kind::Browser, app);
+            self.dispatch(id, Event::Command("ring"));
+            return id;
+        }
         if app.is_none()
             && !matches!(
                 kind,
@@ -250,6 +274,39 @@ impl Desktop {
             self.minimize(id)
         }
         id
+    }
+    #[cfg(all(test, feature = "apps"))]
+    pub(crate) fn launch_app(&mut self, kind: Kind, app: Box<dyn App>) {
+        self.launch_window(kind, Some(app));
+    }
+    #[cfg(all(test, feature = "apps"))]
+    pub(crate) fn client_of(&self, kind: Kind) -> Option<Rect> {
+        let id = self.z.iter().find(|&&id| self.win(id).kind == kind)?;
+        Some(self.frame(*id).client())
+    }
+    /// Open a window next to its launcher. On a VGA desktop the launcher
+    /// gives up width, below its usual minimum if it has to. A window that
+    /// still does not fit goes in front, against the right edge.
+    fn launch_beside(&mut self, id: Handle, kind: Kind) {
+        const NARROW: i32 = 340;
+        let (w, h) = self.bounds();
+        let new = self.launch_window(kind, None);
+        let side = self.win(new).normal;
+        let first = self.win_mut(id);
+        first.maxed = false;
+        let room = w - side.w;
+        first.min_size.0 = first.min_size.0.min(NARROW);
+        first.normal.w = first.normal.w.min(room.max(NARROW));
+        first.normal.x = first.normal.x.min((room - first.normal.w).max(0));
+        first.clamp(w, h);
+        let main = first.normal;
+        let win = self.win_mut(new);
+        win.normal.x = main.right().min(room.max(0));
+        win.normal.y = main.y;
+        win.clamp(w, h);
+        if main.right() <= win.normal.x {
+            self.activate(id);
+        }
     }
     // DTPARK.C ParkIcon. Search the bottom row first, skipping slots
     // intersecting already parked icons, including ones moved by dragging.
@@ -463,6 +520,7 @@ impl Desktop {
                     self.minimize(new_id)
                 }
             }
+            Action::LaunchBeside(kind) => self.launch_beside(id, kind),
             Action::ResizeClient(width, height) => {
                 let (w, h) = self.bounds();
                 let win = self.win_mut(id);
@@ -484,6 +542,7 @@ impl Desktop {
                 self.host.push(HostAction::SetClipboard(text))
             }
             Action::About => self.about(self.win(id).app.title()),
+            Action::CheckUpdates => self.check_updates(),
             Action::Message(title, text) => {
                 if tick
                     && self.win(id).kind == Kind::Calendar

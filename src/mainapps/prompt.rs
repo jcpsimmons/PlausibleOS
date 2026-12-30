@@ -4,18 +4,22 @@
 //! not part of the Rust app. A bounded, read-only native command interpreter
 //! handles common commands and never forwards input to a shell.
 use super::*;
+use crate::assets::Asset;
 use crate::kernel::read_file;
-use std::{collections::VecDeque, fs, path::PathBuf};
-use time::OffsetDateTime;
+use crate::platform::fs;
+use std::{collections::VecDeque, path::PathBuf};
 
 // WIN386R/VMDOSAPP/FONTS/EGA12.FNT. The 8x12 strike's glyphs are
 // packed as twelve one-byte big-endian rows per OEM code, indexed by code.
-const GLYPHS: &[u8; 3072] = include_bytes!("prompt/ega12.bin");
+static GLYPHS: Asset<&'static [u8]> = Asset::new(|p| p.bytes("prompt/ega12.bin"));
 const LINE_LIMIT: usize = 2048;
 const BYTE_LIMIT: usize = 256 * 1024;
 const INPUT_LIMIT: usize = 255;
 const COMMANDS: &str = "CD     CLS    DATE   DIR    ECHO   EXIT   HELP   TIME   TYPE   VER";
+#[cfg(target_os = "macos")]
 const VERSION: &str = "PlausibleOS 3.1  Native ARM64 command interpreter";
+#[cfg(not(target_os = "macos"))]
+const VERSION: &str = "PlausibleOS 3.1  Command interpreter";
 const INTRO: &str = "Type HELP for commands. DOS programs are not executed.";
 
 pub struct Prompt {
@@ -33,9 +37,7 @@ pub struct Prompt {
 }
 impl Default for Prompt {
     fn default() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home = crate::platform::home();
         Self {
             cwd: home.clone(),
             home,
@@ -223,7 +225,7 @@ impl Prompt {
     }
     fn set_directory(&mut self, arg: &str) -> Result<(), &'static str> {
         let (drive, path) = self.resolve(arg)?;
-        if !path.is_dir() {
+        if !fs::is_dir(&path) {
             return Err("Invalid directory");
         }
         self.drive_dirs[Self::drive_slot(self.drive)] = Some(self.cwd.clone());
@@ -245,7 +247,7 @@ impl Prompt {
             (false, arg)
         };
         let (drive, mut path) = self.resolve(arg)?;
-        let pattern = if path.is_dir() {
+        let pattern = if fs::is_dir(&path) {
             "*".to_owned()
         } else {
             let mask = path
@@ -332,7 +334,8 @@ impl Prompt {
             "dir" => self.directory(arg)?,
             "help" | "/?" => {
                 self.line(COMMANDS);
-                self.line("A: Documents    C: Macintosh HD    Z: Downloads");
+                let volume = crate::platform::words::VOLUME;
+                self.line(format!("A: Documents    C: {volume}    Z: Downloads"));
                 self.line("DIR [path] [/B] lists files. Try DIR *.TXT or CD ..");
                 self.line("TYPE displays UTF-8 or DOS text. Use quotes around paths.");
                 self.line("Up/Down: history    PgUp/PgDn: scroll    ESC: clear input");
@@ -353,7 +356,7 @@ impl Prompt {
                 }
             }
             "time" | "date" => {
-                let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+                let now = crate::platform::now();
                 self.line(if cmd.eq_ignore_ascii_case("date") {
                     format!(
                         "{:?} {:02}/{:02}/{}",

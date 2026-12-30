@@ -5,6 +5,7 @@
 //! offsets for a planar blitter. Here a row mask writes directly to RGB.
 
 use super::{Canvas, Color, Rect};
+use crate::assets;
 use unicode_segmentation::UnicodeSegmentation;
 
 // Width byte followed by the largest supported 32-bit mask rows.
@@ -48,11 +49,56 @@ pub enum Font {
     Times29,
 }
 
+/// Glyph files under fonts/ in an asset pack, indexed by Font.
+pub(crate) const FACES: [&str; 34] = [
+    "system",
+    "normal",
+    "normal-bold",
+    "sans10",
+    "fixed",
+    "serif",
+    "serif10",
+    "serif12",
+    "symbol-vga",
+    "symbol",
+    "wingding",
+    "arial",
+    "arialb",
+    "arial13",
+    "arial13b",
+    "arial15b",
+    "arial16b",
+    "arial19",
+    "arial20",
+    "arial21",
+    "arial27",
+    "arial28",
+    "courier-vga",
+    "courier-vga10",
+    "courier-vga12",
+    "courier",
+    "cour18",
+    "cour25",
+    "times",
+    "times13",
+    "times15",
+    "times15i",
+    "times21",
+    "times29",
+];
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut i = 0;
+    while i < a.len() && i < b.len() && a[i] == b[i] {
+        i += 1;
+    }
+    i == a.len() && i == b.len()
+}
+
 // Fixed-width row payloads make ANSI lookup constant time. The left margin
 // reserves space for a negative TrueType A width. Advancing still uses the
 // original GetCharWidth result and does not depend on the ink bounds.
 struct Strike {
-    data: &'static [u8],
     height: i32,
     ascent: i32,
     internal: i32,
@@ -62,12 +108,11 @@ struct Strike {
 }
 
 macro_rules! strike {
-    ($name:literal,$height:literal,$ascent:literal,$internal:literal,$external:literal,$margin:literal,$pitch:literal) => {{
+    ($face:ident,$name:literal,$height:literal,$ascent:literal,$internal:literal,$external:literal,$margin:literal,$pitch:literal) => {{
         const _: () = assert!($height * $pitch < MASK_SIZE);
-        const BYTES: &[u8; 224 * (1 + $height * $pitch)] =
-            include_bytes!(concat!("../../assets/fonts/", $name, ".bin"));
+        // FACES names the glyph file for each variant, in the same order.
+        const _: () = assert!(same(FACES[Font::$face as usize], $name));
         Strike {
-            data: BYTES,
             height: $height,
             ascent: $ascent,
             internal: $internal,
@@ -82,40 +127,40 @@ impl Font {
     const fn strike(self) -> Strike {
         match self {
             // Name, height, ascent, internal/external leading, margin, row bytes.
-            Self::System => strike!("system", 16, 13, 3, 0, 0, 2),
-            Self::Normal => strike!("normal", 13, 11, 2, 0, 0, 2),
-            Self::NormalBold => strike!("normal-bold", 13, 11, 2, 0, 0, 2),
-            Self::Sans10 => strike!("sans10", 16, 13, 3, 0, 0, 2),
-            Self::Fixed => strike!("fixed", 15, 12, 3, 0, 0, 2),
-            Self::Serif => strike!("serif", 13, 11, 2, 0, 0, 2),
-            Self::Serif10 => strike!("serif10", 16, 13, 3, 0, 0, 2),
-            Self::Serif12 => strike!("serif12", 19, 15, 3, 0, 0, 2),
-            Self::SymbolRaster => strike!("symbol-vga", 13, 11, 2, 0, 0, 2),
-            Self::Symbol => strike!("symbol", 13, 11, 2, 0, 2, 2),
-            Self::Wingdings => strike!("wingding", 14, 11, 2, 0, 1, 4),
-            Self::Arial => strike!("arial", 14, 11, 3, 0, 1, 2),
-            Self::ArialBold => strike!("arialb", 14, 11, 3, 0, 1, 2),
-            Self::Arial13 => strike!("arial13", 16, 13, 3, 0, 1, 2),
-            Self::Arial13Bold => strike!("arial13b", 16, 13, 3, 0, 1, 2),
-            Self::Arial15Bold => strike!("arial15b", 18, 14, 3, 0, 1, 4),
-            Self::Arial16Bold => strike!("arial16b", 19, 15, 3, 1, 1, 4),
-            Self::Arial19 => strike!("arial19", 22, 18, 3, 1, 1, 4),
-            Self::Arial20 => strike!("arial20", 23, 19, 3, 1, 1, 4),
-            Self::Arial21 => strike!("arial21", 24, 19, 3, 1, 1, 4),
-            Self::Arial27 => strike!("arial27", 32, 26, 5, 1, 1, 4),
-            Self::Arial28 => strike!("arial28", 32, 26, 4, 1, 1, 4),
-            Self::Courier => strike!("courier-vga", 13, 11, 0, 0, 0, 2),
-            Self::Courier10 => strike!("courier-vga10", 16, 13, 0, 0, 0, 2),
-            Self::Courier12 => strike!("courier-vga12", 20, 16, 0, 0, 0, 2),
-            Self::CourierNew18 => strike!("cour18", 20, 15, 2, 0, 1, 2),
-            Self::CourierNew25 => strike!("cour25", 29, 22, 4, 0, 1, 4),
-            Self::CourierNew => strike!("courier", 14, 11, 3, 0, 1, 2),
-            Self::Times => strike!("times", 14, 11, 3, 0, 1, 2),
-            Self::Times13 => strike!("times13", 15, 12, 2, 1, 1, 2),
-            Self::Times15 => strike!("times15", 17, 13, 2, 1, 1, 2),
-            Self::Times21 => strike!("times21", 23, 18, 2, 1, 2, 4),
-            Self::Times29 => strike!("times29", 33, 26, 4, 1, 2, 4),
-            Self::Times15Italic => strike!("times15i", 16, 13, 1, 1, 2, 4),
+            Self::System => strike!(System, "system", 16, 13, 3, 0, 0, 2),
+            Self::Normal => strike!(Normal, "normal", 13, 11, 2, 0, 0, 2),
+            Self::NormalBold => strike!(NormalBold, "normal-bold", 13, 11, 2, 0, 0, 2),
+            Self::Sans10 => strike!(Sans10, "sans10", 16, 13, 3, 0, 0, 2),
+            Self::Fixed => strike!(Fixed, "fixed", 15, 12, 3, 0, 0, 2),
+            Self::Serif => strike!(Serif, "serif", 13, 11, 2, 0, 0, 2),
+            Self::Serif10 => strike!(Serif10, "serif10", 16, 13, 3, 0, 0, 2),
+            Self::Serif12 => strike!(Serif12, "serif12", 19, 15, 3, 0, 0, 2),
+            Self::SymbolRaster => strike!(SymbolRaster, "symbol-vga", 13, 11, 2, 0, 0, 2),
+            Self::Symbol => strike!(Symbol, "symbol", 13, 11, 2, 0, 2, 2),
+            Self::Wingdings => strike!(Wingdings, "wingding", 14, 11, 2, 0, 1, 4),
+            Self::Arial => strike!(Arial, "arial", 14, 11, 3, 0, 1, 2),
+            Self::ArialBold => strike!(ArialBold, "arialb", 14, 11, 3, 0, 1, 2),
+            Self::Arial13 => strike!(Arial13, "arial13", 16, 13, 3, 0, 1, 2),
+            Self::Arial13Bold => strike!(Arial13Bold, "arial13b", 16, 13, 3, 0, 1, 2),
+            Self::Arial15Bold => strike!(Arial15Bold, "arial15b", 18, 14, 3, 0, 1, 4),
+            Self::Arial16Bold => strike!(Arial16Bold, "arial16b", 19, 15, 3, 1, 1, 4),
+            Self::Arial19 => strike!(Arial19, "arial19", 22, 18, 3, 1, 1, 4),
+            Self::Arial20 => strike!(Arial20, "arial20", 23, 19, 3, 1, 1, 4),
+            Self::Arial21 => strike!(Arial21, "arial21", 24, 19, 3, 1, 1, 4),
+            Self::Arial27 => strike!(Arial27, "arial27", 32, 26, 5, 1, 1, 4),
+            Self::Arial28 => strike!(Arial28, "arial28", 32, 26, 4, 1, 1, 4),
+            Self::Courier => strike!(Courier, "courier-vga", 13, 11, 0, 0, 0, 2),
+            Self::Courier10 => strike!(Courier10, "courier-vga10", 16, 13, 0, 0, 0, 2),
+            Self::Courier12 => strike!(Courier12, "courier-vga12", 20, 16, 0, 0, 0, 2),
+            Self::CourierNew18 => strike!(CourierNew18, "cour18", 20, 15, 2, 0, 1, 2),
+            Self::CourierNew25 => strike!(CourierNew25, "cour25", 29, 22, 4, 0, 1, 4),
+            Self::CourierNew => strike!(CourierNew, "courier", 14, 11, 3, 0, 1, 2),
+            Self::Times => strike!(Times, "times", 14, 11, 3, 0, 1, 2),
+            Self::Times13 => strike!(Times13, "times13", 15, 12, 2, 1, 1, 2),
+            Self::Times15 => strike!(Times15, "times15", 17, 13, 2, 1, 1, 2),
+            Self::Times21 => strike!(Times21, "times21", 23, 18, 2, 1, 2, 4),
+            Self::Times29 => strike!(Times29, "times29", 33, 26, 4, 1, 2, 4),
+            Self::Times15Italic => strike!(Times15Italic, "times15i", 16, 13, 1, 1, 2, 4),
         }
     }
 
@@ -148,7 +193,7 @@ impl Font {
         let strike = self.strike();
         let stride = 1 + strike.height as usize * strike.pitch;
         let start = index * stride;
-        Some(&strike.data[start..start + stride])
+        Some(&assets::current().strike(self as usize)[start..start + stride])
     }
 
     // DRIVERS/DISPLAY/4PLANE/CHARWDTH.ASM GetCharWidth, no simulated
@@ -241,6 +286,10 @@ impl Font {
     fn fallback(self, s: &str) -> [u8; MASK_SIZE] {
         #[cfg(target_os = "macos")]
         if let Some(glyph) = super::unicode::rasterize(self, s) {
+            return glyph;
+        }
+        #[cfg(not(target_os = "macos"))]
+        if let Some(glyph) = super::extended::rasterize(self, s) {
             return glyph;
         }
         let _ = s;

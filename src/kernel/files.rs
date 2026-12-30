@@ -2,16 +2,24 @@
 //! _lrw dispatch to native files here. Rust owns descriptor closing and
 //! preserves full macOS path names instead of converting DOS OEM strings.
 
+use crate::platform::fs::{self, Metadata, MetadataExt};
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(not(target_family = "wasm"))]
 use std::{
-    fs::{self, File, Metadata, OpenOptions, Permissions},
-    io::{self, ErrorKind, Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-    path::{Path, PathBuf},
+    fs::{File, OpenOptions},
+    io::{Read, Write},
+    path::PathBuf,
+};
+use std::{
+    io::{self, ErrorKind},
+    path::Path,
 };
 
 /// HMEM.ASM _HREAD/_HWRITE -> hugeIO, including the short-transfer exit.
 /// Use one contiguous allocation in place of segment:offset. The offset
 /// still controls the original 32 KiB cap and 64 KiB boundary split.
+#[cfg(not(target_family = "wasm"))]
 fn huge_io(
     mut offset: u16,
     size: usize,
@@ -79,13 +87,22 @@ fn read_document(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
             format!("File exceeds the {limit} byte limit."),
         ));
     }
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    #[cfg(target_family = "wasm")]
+    return fs::read(path);
+    #[cfg(not(target_family = "wasm"))]
+    read_open(path, &before)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn read_open(path: &Path, before: &Metadata) -> io::Result<Vec<u8>> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let mut file = options.open(path)?;
     let opened = file.metadata()?;
     regular(&opened)?;
-    unchanged(&before, &opened)?;
+    unchanged(before, &opened)?;
 
     let len = opened.len() as usize;
     let mut bytes = Vec::new();
@@ -104,6 +121,7 @@ fn read_document(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
 
 /// LDOPEN.ASM IGetTempFileName: INT 21h / AH=2Ch packs the local clock
 /// into CX and DX, then XORs them to obtain a starting name.
+#[cfg(not(target_family = "wasm"))]
 fn temp_seed((hour, minute, second, hundredth): (u8, u8, u8, u8)) -> u16 {
     u16::from_be_bytes([hour, minute]) ^ u16::from_be_bytes([second, hundredth])
 }
@@ -111,12 +129,14 @@ fn temp_seed((hour, minute, second, hundredth): (u8, u8, u8, u8)) -> u16 {
 /// LDOPEN.ASM IGetTempFileName, automatic-unique path. The three-letter
 /// application prefix is PLS. Retain the four uppercase hex digits and
 /// skip zero on wrap. Force the destination directory so rename is atomic.
+#[cfg(not(target_family = "wasm"))]
 struct Pending {
     path: PathBuf,
     file: File,
     installed: bool,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Pending {
     fn create(target: &Path, mut id: u16) -> io::Result<Self> {
         let name = target
@@ -132,12 +152,11 @@ impl Pending {
                 continue;
             }
             let path = target.with_file_name(candidate);
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&path)
-            {
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            options.mode(0o600);
+            match options.open(&path) {
                 Ok(file) => {
                     return Ok(Self {
                         path,
@@ -162,11 +181,12 @@ impl Pending {
     }
 
     fn install(mut self, path: &Path, prior: Option<&Metadata>) -> io::Result<()> {
+        #[cfg(unix)]
         if let Some(old) = prior {
             // Copy only ordinary permission bits. A rewritten document must
             // never acquire executable privilege via set-id flags.
             self.file
-                .set_permissions(Permissions::from_mode(old.mode() & 0o777))?;
+                .set_permissions(fs::Permissions::from_mode(old.mode() & 0o777))?;
         }
         self.file.sync_all()?;
         if !self.owns_path() {
@@ -185,6 +205,7 @@ impl Pending {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Pending {
     fn drop(&mut self) {
         if !self.installed && self.owns_path() {
@@ -207,10 +228,9 @@ fn install_new(source: &Path, path: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_family = "wasm")))]
 fn install_new(source: &Path, path: &Path) -> io::Result<()> {
-    fs::hard_link(source, path)?;
-    fs::remove_file(source)
+    fs::rename_new(source, path)
 }
 
 /// Complete a save in the same directory. This native extension replaces
@@ -246,9 +266,19 @@ fn write_document(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
         Err(e) if e.kind() == ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
-    let clock =
-        time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
-    let (hour, minute, second, millis) = clock.to_hms_milli();
+    // The browser disk replaces a file in one step and needs no staging name.
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = prior;
+        fs::write(path, bytes)
+    }
+    #[cfg(not(target_family = "wasm"))]
+    write_staged(path, bytes, prior)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn write_staged(path: &Path, bytes: &[u8], prior: Option<Metadata>) -> io::Result<()> {
+    let (hour, minute, second, millis) = crate::platform::now().to_hms_milli();
     let seed = temp_seed((hour, minute, second, (millis / 10) as u8));
     let mut pending = Pending::create(path, seed)?;
     huge_io(bytes.as_ptr().addr() as u16, bytes.len(), |pos, count| {
@@ -334,7 +364,7 @@ mod tests {
         assert_eq!(read_file(&path, 0).unwrap(), b"");
         let mut original = File::open(&path).unwrap();
         assert_eq!(original.metadata().unwrap().mode() & 0o077, 0);
-        fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
         let pattern = (0..0x40021).map(|i| i as u8).collect::<Vec<_>>();
         write_file(&path, &pattern).unwrap();
         assert!(read_file(&path, pattern.len() - 1).is_err());
@@ -353,7 +383,7 @@ mod tests {
         let dir = Scratch::new();
         let regular_file = dir.join("original");
         fs::write(&regular_file, b"original").unwrap();
-        fs::set_permissions(&regular_file, Permissions::from_mode(0o444)).unwrap();
+        fs::set_permissions(&regular_file, fs::Permissions::from_mode(0o444)).unwrap();
         assert!(write_file(&regular_file, b"edit").is_err());
         let link = dir.join("link");
         symlink(&regular_file, &link).unwrap();
@@ -381,6 +411,22 @@ mod tests {
         drop(pending);
         assert_eq!(dir.count(), 1);
         assert_eq!(fs::read(occupied).unwrap(), b"occupied");
+    }
+
+    // Run this with TMPDIR on a FAT volume to cover disks without hard links.
+    #[test]
+    fn a_new_file_is_installed_once_and_never_replaced() {
+        let dir = Scratch::new();
+        let (source, path) = (dir.join("staged"), dir.join("new.txt"));
+        create_file(&path, b"first").unwrap();
+        assert!(create_file(&path, b"second").is_err());
+        fs::write(&source, b"second").unwrap();
+        assert!(install_new(&source, &path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert!(source.exists());
+        install_new(&source, &dir.join("other.txt")).unwrap();
+        assert!(!source.exists());
+        assert_eq!(dir.count(), 2);
     }
 
     #[test]

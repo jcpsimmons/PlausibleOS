@@ -114,7 +114,7 @@ fn date_time_parts(t: OffsetDateTime) -> (String, String) {
     )
 }
 fn local_now() -> OffsetDateTime {
-    OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
+    crate::platform::now()
 }
 
 impl Notepad {

@@ -1,0 +1,59 @@
+[
+  {
+    "id": "card",
+    "title": "Dr. J",
+    "url": "https://win.pdl.wtf/INDEX.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "The business card that was in the box.",
+    "button": "JANUSNOW.GIF"
+  },
+  {
+    "id": "home",
+    "title": "drjoshcsimmons.com",
+    "url": "https://win.pdl.wtf/HOME.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Essays on AI, technology and work."
+  },
+  {
+    "id": "pdl",
+    "title": "Plausible Deniability Labs",
+    "url": "https://win.pdl.wtf/PDL.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Research reports and garments."
+  },
+  {
+    "id": "basedbench",
+    "title": "BasedBench",
+    "url": "https://win.pdl.wtf/BASED.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Ranks AI models by how based they are."
+  },
+  {
+    "id": "meshmog",
+    "title": "meshmog",
+    "url": "https://win.pdl.wtf/MESHMOG.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Your friends have GPUs. Pool them."
+  },
+  {
+    "id": "panemog",
+    "title": "panemog",
+    "url": "https://win.pdl.wtf/PANEMOG.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Six coding agents, one terminal."
+  },
+  {
+    "id": "skrrt",
+    "title": "skrrt",
+    "url": "https://win.pdl.wtf/SKRRT.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "Finds the neuron that steers the model."
+  },
+  {
+    "id": "showreel",
+    "title": "Showreel 95",
+    "url": "https://win.pdl.wtf/SHOWREEL.HTM",
+    "owner": "Dr. Josh C. Simmons",
+    "description": "A Mac screen recorder in 1995 clothes."
+  }
+]

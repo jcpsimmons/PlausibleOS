@@ -1,0 +1,12 @@
+# Guest crates build for wasm32-unknown-unknown only, so they form their own
+# workspace. Nothing in the main build or its tests compiles them.
+[workspace]
+resolver = "3"
+members = ["plausible-app", "apps/hello", "apps/pixels", "apps/script"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

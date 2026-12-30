@@ -19,6 +19,7 @@ mod commands;
 mod dialogs;
 mod edit;
 mod layout;
+pub(crate) use layout::check as check_strikes;
 mod model;
 mod picture;
 mod print;

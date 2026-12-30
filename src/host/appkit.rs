@@ -18,7 +18,7 @@ use objc::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::{event_loop::EventLoopProxy, window::Window};
 
-use super::layout::Mode;
+use crate::layout::Mode;
 
 type Id = *mut Object;
 
@@ -35,6 +35,7 @@ pub(super) use sel;
 pub(super) enum Native {
     Quit,
     About,
+    CheckUpdates,
     Open(PathBuf),
     Mode(Mode),
     Larger,
@@ -129,12 +130,14 @@ const LARGER: isize = 3113;
 const SMALLER: isize = 3114;
 const RESET: isize = 3115;
 const FULL: isize = 3116;
+const UPDATES: isize = 3117;
 
 extern "C" fn menu_action(_: &Object, _: Sel, sender: Id) {
     // SAFETY: Only the NSMenuItems created below target this selector.
     let tag: isize = unsafe { msg_send![sender, tag] };
     let _ = send(match tag {
         ABOUT => Native::About,
+        UPDATES => Native::CheckUpdates,
         VGA => Native::Mode(Mode::Vga),
         RESIZE => Native::Mode(Mode::Resizable),
         LARGER => Native::Larger,
@@ -198,6 +201,9 @@ impl Menu {
                 };
                 let _: () = msg_send![item, setTitle:string(label)];
             }
+            // Directly under About, where Mac apps keep it.
+            let item: Id = msg_send![app_menu,insertItemWithTitle:string(c"Check for Updates…") action:sel!(plausibleMenuAction:) keyEquivalent:string(c"") atIndex:1_isize];
+            set_target(item, delegate, UPDATES);
             let title = string(c"View");
             let parent: Id = msg_send![bar,addItemWithTitle:title action:ptr::null::<()>() keyEquivalent:string(c"")];
             let view: Id = msg_send![Class::get("NSMenu").expect("missing NSMenu"), alloc];

@@ -2,7 +2,10 @@
 //! itself. Keeping the normal rectangle intact while maximized also preserves
 //! fWasMaximizedBeforeMinimized without a second set of position flags.
 use super::*;
-use crate::api::Kind::*;
+use crate::{
+    api::{App, Kind::*},
+    chrome::{CAPTION, MENU},
+};
 
 pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
     match kind {
@@ -11,7 +14,13 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
             None if crate::control::brand_active() => crate::manager::Manager::native(),
             None => crate::manager::Manager::default(),
         }),
-        Browser => Box::new(crate::browser::Browser::new(profile.is_some())),
+        Browser | Webring => Box::new(match profile {
+            Some(p) => crate::browser::Browser::with_settings(true, &p),
+            None => crate::browser::Browser::new(false),
+        }),
+        Kind::Shareware => Box::new(crate::shareware::Shareware::new(
+            crate::shareware::Source::bundled(profile.is_some()),
+        )),
         Pi => Box::new(crate::pi::Pi::new(profile.is_some())),
         Calc => Box::new(crate::calc::Calc::default()),
         Notepad => Box::new(crate::notepad::Notepad::default()),
@@ -37,10 +46,15 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         Cardfile => Box::new(crate::organizer::Cardfile::default()),
         Packager => Box::new(crate::organizer::Packager::default()),
         Recorder => Box::new(crate::organizer::Recorder::default()),
-        Terminal => Box::new(crate::organizer::Terminal::default()),
+        Terminal => Box::new(match profile {
+            Some(p) => crate::organizer::Terminal::with_settings(p.with_file_name("TERMINAL.INI")),
+            None => crate::organizer::Terminal::default(),
+        }),
         MediaPlayer => Box::new(crate::media::MediaPlayer::default()),
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
+        Kind::App(id) => crate::apps::create(id),
+        Game(game) => game.create(profile),
     }
 }
 
@@ -52,7 +66,7 @@ pub struct Window {
     pub maxed: bool,
     pub icon: Option<Rect>,
     pub min_size: (i32, i32),
-    pub revision: Option<std::fs::Metadata>,
+    pub revision: Option<crate::platform::fs::Metadata>,
 }
 impl Window {
     pub fn new(kind: Kind, app: Box<dyn App>, w: i32, h: i32) -> Self {
@@ -62,7 +76,7 @@ impl Window {
             // HINIT.C starts WinHelp in the right two thirds of the display.
             Help => (w / 3, 2, w - w / 3 - 2, h - 4, 332, 194),
             // JANUS.C WinMain centers a 660 by 520 frame on larger displays.
-            Browser => (
+            Browser | Webring => (
                 (w - 660).max(0) / 2,
                 (h - 520).max(0) / 2,
                 w.min(660),
@@ -71,6 +85,7 @@ impl Window {
                 321,
             ),
             Pi => (16, 32, 608, 406, 538, 361),
+            Kind::Shareware => (40, 30, 560, 400, 488, 360),
             Calc => (154, 110, 261, 269, 261, 269),
             Notepad => (28, 22, 608, 386, 224, 156),
             Paint => (22, 22, 614, 386, 308, 262),
@@ -90,13 +105,29 @@ impl Window {
             Packager => (22, 22, 501, 179, 350, 155),
             MediaPlayer => (22, 22, 398, 127, 398, 127),
             SoundRecorder => (22, 22, 317, 140, 317, 140),
+            Kind::App(_) => {
+                let (size, min, border) = match app.layout() {
+                    Some(l) => (l.size, l.min, if l.resizable { 4 } else { 1 }),
+                    None => ((320, 120), (120, 60), 4),
+                };
+                let dx = 2 * border;
+                let dy = dx + CAPTION + if app.menus().is_empty() { 0 } else { MENU };
+                (22, 22, size.0 + dx, size.1 + dy, min.0 + dx, min.1 + dy)
+            }
+            Game(game) => {
+                let info = game.info();
+                let r = info.window;
+                (r.x, r.y, r.w, r.h, info.min.0, info.min.1)
+            }
         };
         let (dx, dy) = if matches!(kind, Help | Browser) {
             (0, 0)
         } else {
             ((w - 640) / 2, (h - 480) / 2)
         };
-        let revision = app.path().and_then(|p| p.symlink_metadata().ok());
+        let revision = app
+            .path()
+            .and_then(|p| crate::platform::fs::symlink_metadata(p).ok());
         Self {
             kind,
             app,
@@ -109,13 +140,17 @@ impl Window {
         }
     }
     pub fn mark_revision(&mut self) {
-        self.revision = self.app.path().and_then(|p| p.symlink_metadata().ok());
+        self.revision = self
+            .app
+            .path()
+            .and_then(|p| crate::platform::fs::symlink_metadata(p).ok());
     }
     pub fn frame(&self, w: i32, h: i32) -> Frame {
         let fixed = matches!(
             self.kind,
             Calc | Setup | Charmap | MediaPlayer | SoundRecorder
-        );
+        ) || matches!(self.kind, Game(game) if game.info().fixed)
+            || self.app.layout().is_some_and(|l| !l.resizable);
         let mut f = Frame {
             show_max: !fixed && self.kind != Control,
             thick: !fixed,
@@ -150,7 +185,7 @@ impl Window {
         let label = match self.kind {
             Manager if crate::control::brand_active() => "PlausibleOS",
             // An arbitrary page title can overflow the parked icon slot.
-            Browser => "Janus Navigator",
+            Browser | Webring => "Janus Navigator",
             _ => name.trim_end(),
         };
         let f = Font::Normal;
@@ -226,6 +261,7 @@ pub(super) fn set_tiled_rect(win: &mut Window, stack: &mut i32, w: i32, h: i32) 
                 | MediaPlayer
                 | SoundRecorder
                 | Packager
+                | Kind::App(_)
         )
     {
         return;

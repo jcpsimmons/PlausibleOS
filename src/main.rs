@@ -15,10 +15,12 @@ const USAGE: &str = "PlausibleOS for Apple Silicon
   PlausibleOS [FILE...]
   PlausibleOS --snapshot VIEW OUTPUT.png
   PlausibleOS --pdf INPUT OUTPUT.pdf
+  PlausibleOS --app COMMAND (package tools, see --app help)
   PlausibleOS --metal-test
   PlausibleOS --host-test
 
-Views: browser, pi, providers, desktop, wallpaper, max, accessories, about, janus, help, notepad, write, paint, calc, scientific.
+Put --assets FOLDER first to use another asset pack, or set PLAUSIBLEOS_ASSETS.
+Views: browser, webring, shareware, pi, providers, desktop, wallpaper, max, accessories, about, janus, help, notepad, write, paint, calc, scientific.
 Prefix a view with dark- to preview PlausibleOS Dark.
 Snapshots draw the live desktop without opening a window or reading saved settings.
 PDF export accepts text, Write and Paintbrush files. Existing files are never replaced.";
@@ -44,6 +46,8 @@ fn snapshot(view: &str, path: &Path) -> Result<(), String> {
         }
         "desktop" => {}
         "browser" => desktop.launch(Kind::Browser),
+        "shareware" => desktop.launch(Kind::Shareware),
+        "webring" => desktop.launch(Kind::Webring),
         "pi" | "providers" => {
             desktop.launch(Kind::Pi);
             if view == "providers" {
@@ -119,7 +123,20 @@ fn snapshot(view: &str, path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn run(args: Vec<OsString>) -> Result<(), String> {
+fn run(mut args: Vec<OsString>) -> Result<(), String> {
+    let mut folder = None;
+    if args.first().is_some_and(|a| a == "--assets") {
+        if args.len() < 2 {
+            return Err(USAGE.into());
+        }
+        folder = Some(PathBuf::from(args.remove(1)));
+        args.remove(0);
+    }
+    let command = args
+        .first()
+        .is_some_and(|a| a != "--" && a.to_string_lossy().starts_with("--"));
+    let settings = plausibleos::platform::settings().filter(|_| !command);
+    plausibleos::assets::launch(folder.as_deref(), settings.as_deref())?;
     match args.first().and_then(|a| a.to_str()) {
         Some("--help" | "-h") => {
             println!("{USAGE}");
@@ -135,6 +152,7 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
         Some("--snapshot") if args.len() == 3 => {
             snapshot(&args[1].to_string_lossy(), Path::new(&args[2]))
         }
+        Some("--app") => plausibleos::apps::command_line(&args[1..]),
         #[cfg(target_os = "macos")]
         Some("--metal-test") if args.len() == 1 => plausibleos::host::metal_test(),
         #[cfg(target_os = "macos")]
@@ -143,17 +161,17 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
             Err(USAGE.into())
         }
         _ => {
-            #[cfg(target_os = "macos")]
+            #[cfg(not(target_family = "wasm"))]
             {
                 let skip = usize::from(
                     args.first()
                         .is_some_and(|s| s == "--" || s.to_string_lossy().starts_with("-psn_")),
                 );
-                plausibleos::host::run(args.into_iter().skip(skip).map(PathBuf::from).collect())
+                plausibleos::host::run(args.into_iter().skip(skip).map(Into::into).collect())
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_family = "wasm")]
             {
-                Err("The native application requires macOS and Metal.".into())
+                Err("Build the web page with scripts/build-web.sh.".into())
             }
         }
     }

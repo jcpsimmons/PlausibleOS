@@ -2,6 +2,7 @@
 //! SpoolerPaint, ShowJobLine and SPWPROC.C queue refresh handling.
 //! CUPS supplies a read-only snapshot in place of Win16 JCB handles.
 use super::*;
+use crate::assets::Asset;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use time::{OffsetDateTime, UtcOffset};
 
@@ -73,15 +74,13 @@ impl Print {
         }
         let (send, recv) = mpsc::channel();
         self.pending = Some(recv);
-        let queued = std::thread::Builder::new()
-            .name("PlausibleOS CUPS".into())
-            .spawn(move || {
-                #[cfg(target_os = "macos")]
-                let snapshot = cups::queues();
-                #[cfg(not(target_os = "macos"))]
-                let snapshot = Err("The queue viewer requires macOS.".to_owned());
-                let _ = send.send(snapshot);
-            });
+        let queued = crate::platform::spawn("PlausibleOS CUPS", move || {
+            #[cfg(target_os = "macos")]
+            let snapshot = cups::queues();
+            #[cfg(not(target_os = "macos"))]
+            let snapshot = Err("The queue viewer requires macOS.".to_owned());
+            let _ = send.send(snapshot);
+        });
         if let Err(e) = queued {
             self.pending = None;
             self.error = Some(e.to_string())
@@ -178,9 +177,9 @@ fn format_time(dt: OffsetDateTime) -> String {
 
 // DrawBitmap. These two CORE/SHELL/PRINTMAN resources are 12x12, 1 bpp
 // BITMAPCOREHEADER images. SRCCOPY expands zero bits to the DC text color.
-const PRINTING: &[u8; 80] = include_bytes!("print/VGAPRTR.BMP");
-const PAUSED: &[u8; 80] = include_bytes!("print/VGAHAND.BMP");
-fn draw_bitmap(c: &mut Canvas, x: i32, y: i32, image: &[u8; 80], ink: Color) {
+static PRINTING: Asset<&'static [u8]> = Asset::new(|p| p.bytes("print/VGAPRTR.BMP"));
+static PAUSED: Asset<&'static [u8]> = Asset::new(|p| p.bytes("print/VGAHAND.BMP"));
+fn draw_bitmap(c: &mut Canvas, x: i32, y: i32, image: &[u8], ink: Color) {
     for row in 0..12 {
         let i = 32 + (11 - row) * 4;
         let bits = u16::from_be_bytes([image[i], image[i + 1]]);
@@ -268,8 +267,8 @@ impl App for Print {
                 Row::Port(i) => {
                     let q = &self.queues[i];
                     match q.state {
-                        "Paused" => draw_bitmap(c, r.x + 3, y, PAUSED, color),
-                        "Printing" => draw_bitmap(c, r.x + 3, y, PRINTING, color),
+                        "Paused" => draw_bitmap(c, r.x + 3, y, &PAUSED, color),
+                        "Printing" => draw_bitmap(c, r.x + 3, y, &PRINTING, color),
                         _ => (),
                     }
                     c.text(
@@ -283,8 +282,8 @@ impl App for Print {
                 Row::Job(i, j) => {
                     let job = &self.queues[i].jobs[j];
                     match job.state {
-                        4 => draw_bitmap(c, status, y, PAUSED, color),
-                        5 => draw_bitmap(c, status, y, PRINTING, color),
+                        4 => draw_bitmap(c, status, y, &PAUSED, color),
+                        5 => draw_bitmap(c, status, y, &PRINTING, color),
                         6 => c.text(status, y, "!", font, color),
                         _ => c.text(status, y, &(j + 1).to_string(), font, color),
                     }

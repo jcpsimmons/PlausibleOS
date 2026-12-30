@@ -4,14 +4,16 @@
 //! Command strings are never passed to a shell or to the macOS process loader.
 
 use crate::control::system_color as sys;
-use crate::{api::*, chrome, gdi::*, icons};
-use std::path::PathBuf;
+use crate::{api::*, chrome, games::Game, gdi::*, icons};
+use std::{path::PathBuf, sync::LazyLock};
 
+mod apps;
 mod dialog;
 mod edit;
 mod group;
 mod grp;
 use grp::Target;
+pub(crate) use grp::valid as valid_group;
 mod hotkey;
 use hotkey::HotKey;
 mod mdi;
@@ -21,6 +23,7 @@ mod transfer;
 use dialog::{Dialog, Form};
 use group::{Bar, Caption, Group, INSET, STEP_X, STEP_Y, Shortcut};
 
+#[derive(Clone, Copy)]
 struct Program {
     kind: Kind,
     name: &'static str,
@@ -62,13 +65,60 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Help, "Windows Help", "WINHELP.EXE"),
     app(Kind::Pi, "Pi", "PI.EXE"),
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
+    app(Kind::Webring, "PDL Webring", "WEBRING.EXE"),
+    app(Kind::Shareware, "Shareware", "SHAREWARE.EXE"),
 ];
 
+// Every program item: the rows above, then the originals from their registry.
+static ALL: LazyLock<Vec<Program>> = LazyLock::new(|| {
+    let games = Game::ALL.iter().map(|&game| {
+        let info = game.info();
+        app(Kind::Game(game), info.name, info.command)
+    });
+    PROGRAMS.iter().copied().chain(games).collect()
+});
+
+fn programs() -> &'static [Program] {
+    &ALL
+}
+
+/// Built-in programs only. An installed app has no entry in the table.
 fn program(kind: Kind) -> &'static Program {
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| p.kind == kind)
         .expect("registered program item")
+}
+
+/// Names an installed app cannot use, so that its message boxes and windows
+/// do not pass for the desktop's. Every program item, games included, is reserved.
+/// Case, spaces, punctuation and invisible characters do not count.
+pub(crate) fn reserved_name(name: &str) -> bool {
+    const DESKTOP: &[&str] = &[
+        "PlausibleOS",
+        "Program Manager",
+        "Task List",
+        "Windows",
+        "Exit Windows",
+        "Exit PlausibleOS",
+        "About PlausibleOS",
+        "Install",
+        "Software Update",
+        "Net Send",
+        "PDL Net",
+    ];
+    let plain = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let name = plain(name);
+    programs()
+        .iter()
+        .map(|p| p.name)
+        .chain(DESKTOP.iter().copied())
+        .any(|s| plain(s) == name)
 }
 
 fn resolve(text: &str) -> Option<Kind> {
@@ -81,7 +131,7 @@ fn resolve(text: &str) -> Option<Kind> {
     if name.contains('"') {
         return None;
     }
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| {
             p.name.eq_ignore_ascii_case(name)
@@ -98,7 +148,7 @@ fn resolve(text: &str) -> Option<Kind> {
             "clipbrd" | "clipboard" => Some(Kind::Clipboard),
             "files" => Some(Kind::Files),
             "browser" | "browser.exe" | "web browser" => Some(Kind::Browser),
-            _ => None,
+            _ => crate::apps::find(name).map(Kind::App),
         })
 }
 
@@ -132,6 +182,9 @@ pub struct Manager {
     profile: Option<settings::Profile>,
     placement: Option<(Rect, bool)>,
     client_size: (i32, i32),
+    /// Catalog generation shown here. None keeps a stock layout stock.
+    apps_seen: Option<u64>,
+    apps_changed: bool,
 }
 
 impl Default for Manager {
@@ -153,6 +206,8 @@ impl Default for Manager {
             profile: None,
             placement: None,
             client_size: (504, 290),
+            apps_seen: None,
+            apps_changed: false,
         }
     }
 }
@@ -438,6 +493,7 @@ impl Manager {
             "how" => return Action::Message("How to Use Help".into(), HOW_TO.into()),
             "tutorial" => return Action::Message("Windows Tutorial".into(), TUTORIAL.into()),
             "about" => return Action::About,
+            "update" => return Action::CheckUpdates,
             other => {
                 if let Some(index) = WINDOW_CMDS
                     .iter()
@@ -698,6 +754,26 @@ fn help() -> Action {
 
 const WINDOW_CMDS: &[&str] = &["group1", "group2", "group3", "group4"];
 const WINDOW_NAMES: &[&str] = &["&1 StartUp", "&2 Games", "&3 Accessories", "&4 Main"];
+// The update item is a PlausibleOS addition. The Windows Default theme keeps
+// the original Help menu, which the reference captures compare.
+fn help_menu() -> Vec<Item> {
+    let mut items = vec![
+        Item::new("&Contents", "help"),
+        Item::new("&Search for Help on...", "search"),
+        Item::sep(),
+        Item::new("&How to Use Help", "how"),
+        Item::new("&Windows Tutorial", "tutorial"),
+        Item::sep(),
+    ];
+    if crate::control::brand_active() {
+        items.push(Item::new("Check for &Updates...", "update"));
+        items.push(Item::new("&About PlausibleOS...", "about"));
+    } else {
+        items.push(Item::new("&About Program Manager...", "about"));
+    }
+    items
+}
+
 impl App for Manager {
     fn title(&self) -> String {
         // USER/MDIWIN.C SetFrameTitle.
@@ -751,6 +827,9 @@ impl App for Manager {
     }
     fn minimize_on_use(&self) -> bool {
         self.min_on_run
+    }
+    fn needs_paint(&self) -> bool {
+        self.apps_changed
     }
     fn menus(&self) -> Vec<Menu> {
         // PROGMAN.RC PROGMANMENU; WM_INITMENU enables commands according
@@ -806,25 +885,7 @@ impl App for Manager {
                 ],
             ),
             ("&Window", window),
-            (
-                "&Help",
-                vec![
-                    Item::new("&Contents", "help"),
-                    Item::new("&Search for Help on...", "search"),
-                    Item::sep(),
-                    Item::new("&How to Use Help", "how"),
-                    Item::new("&Windows Tutorial", "tutorial"),
-                    Item::sep(),
-                    Item::new(
-                        if crate::control::brand_active() {
-                            "&About PlausibleOS..."
-                        } else {
-                            "&About Program Manager..."
-                        },
-                        "about",
-                    ),
-                ],
-            ),
+            ("&Help", help_menu()),
         ]
     }
 
@@ -918,6 +979,11 @@ impl App for Manager {
         }
         if self.system_menu.is_some() {
             return self.system_event(&e, w, h);
+        }
+        if self.drag.is_none() {
+            // A change found on one tick is painted before the next.
+            self.apps_changed = false;
+            self.sync_apps();
         }
         if self.keyboard_frame.is_some() {
             self.keyboard_frame_event(&e, w, h);

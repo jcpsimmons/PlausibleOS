@@ -1,13 +1,12 @@
 //! PI.C szTools, DoRead, DoWrite and DoEdit. Only run after approval.
 //! Relative names address the selected folder. No DOS process or DLL reload.
-use crate::files::{Folder, Staged, open_at};
+use crate::files::{Folder, Staged};
+use crate::platform::fs::{self, Metadata};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     ffi::CString,
-    fs::{self, Metadata},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::MetadataExt,
     path::Path,
 };
 
@@ -16,12 +15,13 @@ const CB_FILE: usize = 60_000;
 const CB_EDIT: usize = 58_000;
 const MAX_READ: usize = 1_048_576;
 
+pub(super) fn function(name: &str, desc: &str, fields: Value, required: &[&str]) -> Value {
+    json!({"type":"function","function":{"name":name, "description":desc,
+        "parameters":{"type":"object","properties":fields,"required":required,"additionalProperties":false}
+    }})
+}
+
 pub(super) fn definitions() -> Value {
-    fn function(name: &str, desc: &str, fields: Value, required: &[&str]) -> Value {
-        json!({"type":"function","function":{"name":name, "description":desc,
-            "parameters":{"type":"object","properties":fields,"required":required,"additionalProperties":false}
-        }})
-    }
     let path = json!({"type":"string","description":"Relative file path inside the selected folder. No hidden files or links."});
     let text = json!({"type":"string"});
     let line = json!({"type":"integer","minimum":1});
@@ -71,7 +71,27 @@ pub(super) struct Tool {
     action: Action,
 }
 
-fn text(s: &str) -> bool {
+/// Windows can also reach a long or dotted name by its 8.3 alias, such as
+/// GIT~1 for .git. The approval prompt must show the real name.
+fn short_name(part: &str) -> bool {
+    part.split('~')
+        .skip(1)
+        .any(|s| s.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// The real location must be the approved name below the real workspace.
+/// This catches links, junctions and aliases however the host spells them.
+fn same_place(root: &Path, name: &Path) -> bool {
+    let (Ok(root), Ok(found)) = (fs::canonicalize(root), fs::canonicalize(root.join(name))) else {
+        return false;
+    };
+    let expected = root.join(name);
+    let mut pairs = expected.components().zip(found.components());
+    expected.components().count() == found.components().count()
+        && pairs.all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+}
+
+pub(super) fn text(s: &str) -> bool {
     !s.chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
@@ -95,6 +115,7 @@ impl Tool {
             || !path.is_ascii()
             || !text(&path)
             || path.contains([':', '\n', '\t', '\r'])
+            || (cfg!(windows) && path.split('/').any(short_name))
             || path
                 .split('/')
                 .any(|s| s.is_empty() || s.len() > 255 || s.starts_with('.') || s.trim() != s)
@@ -134,7 +155,39 @@ impl Tool {
     }
 
     pub(super) fn run(&self, root: &Path) -> Result<String, String> {
-        if !root.is_absolute()
+        let max = match self.action {
+            Action::Read(..) => MAX_READ,
+            Action::Edit(..) => CB_EDIT,
+            Action::Write(..) => CB_FILE,
+        };
+        let file = TextFile::open(
+            root,
+            &self.path,
+            max,
+            matches!(self.action, Action::Write(_)),
+        )?;
+        let (next, response) = match &self.action {
+            Action::Read(start, count) => return Ok(read_lines(&file.data, *start, *count)),
+            Action::Write(s) => (s.clone(), format!("Wrote {} bytes", s.len())),
+            Action::Edit(old, new) => (replace_once(&file.data, old, new)?, "Edited".to_string()),
+        };
+        file.save(&next)?;
+        Ok(response)
+    }
+}
+
+/// One text file inside the workspace, checked for links, hidden folders
+/// and changes behind Pi's back.
+pub(super) struct TextFile {
+    folder: Folder,
+    name: CString,
+    prior: Option<Metadata>,
+    pub data: String,
+}
+impl TextFile {
+    /// `path` has passed `Tool::parse` or is one of Pi's own fixed names.
+    pub fn open(root: &Path, path: &str, max: usize, create: bool) -> Result<Self, String> {
+        if !crate::platform::absolute(root)
             || root.parent().is_none()
             || root
                 .components()
@@ -142,81 +195,84 @@ impl Tool {
         {
             return Err("Select a workspace folder.".into());
         }
-        let full = root.join(&self.path);
+        let full = root.join(path);
         let parent = full.parent().unwrap();
         let folder = Folder::open(parent)
             .map_err(|_| "Cannot open folder. Check for links or missing folders.")?;
-        // Finder can hide a directory even without a leading dot.
-        #[cfg(target_os = "macos")]
+        // The desktop can hide a directory even without a leading dot.
         for dir in parent.ancestors().take_while(|dir| *dir != root) {
             let meta = fs::symlink_metadata(dir).map_err(|_| "Folder unavailable.")?;
             if !meta.is_dir() || hidden(&meta) {
                 return Err("Choose a visible folder without links.".into());
             }
         }
+        if !same_place(root, Path::new(path).parent().unwrap()) {
+            return Err("Choose a visible folder without links.".into());
+        }
         let name = CString::new(full.file_name().unwrap().as_encoded_bytes())
             .map_err(|_| "Invalid name.")?;
-        let max = match self.action {
-            Action::Read(..) => MAX_READ,
-            Action::Edit(..) => CB_EDIT,
-            Action::Write(..) => CB_FILE,
-        };
         let (prior, data) = match fs::symlink_metadata(&full) {
-            Err(e)
-                if e.kind() == ErrorKind::NotFound && matches!(self.action, Action::Write(_)) =>
-            {
-                (None, String::new())
-            }
+            Err(e) if e.kind() == ErrorKind::NotFound && create => (None, String::new()),
             Err(_) => return Err("File unavailable.".into()),
             Ok(meta) => {
-                if !meta.is_file() || meta.nlink() != 1 || hidden(&meta) {
+                if !meta.is_file() || hidden(&meta) || !same_place(root, Path::new(path)) {
                     return Err("Choose a regular text file without links.".into());
                 }
                 if meta.len() > max as u64 {
                     return Err(format!("File exceeds {max} bytes."));
                 }
-                let file =
-                    open_at(&folder.fd, &name, libc::O_RDONLY).map_err(|_| "Cannot open file.")?;
-                let check = || {
+                let mut file = folder.read(&name).map_err(|_| "Cannot open file.")?;
+                if fs::links(&file).map_err(|_| "File unavailable.")? != 1 {
+                    return Err("Choose a regular text file without links.".into());
+                }
+                let check = |file: &fs::File| {
                     file.metadata()
                         .and_then(|m| crate::kernel::unchanged(&meta, &m))
                         .map_err(|_| "File changed.")
                 };
-                check()?;
+                check(&file)?;
                 let mut s = String::new();
-                (&file)
+                (&mut file)
                     .take(max as u64 + 1)
                     .read_to_string(&mut s)
                     .map_err(|_| "Cannot read UTF-8 text.")?;
-                check()?;
+                check(&file)?;
                 if s.len() > max || !text(&s) {
                     return Err("Expected a UTF-8 text file.".into());
                 }
                 (Some(meta), s)
             }
         };
-        let (next, response) = match &self.action {
-            Action::Read(start, count) => return Ok(read_lines(&data, *start, *count)),
-            Action::Write(s) => (s.clone(), format!("Wrote {} bytes", s.len())),
-            Action::Edit(old, new) => (replace_once(&data, old, new)?, "Edited".to_string()),
-        };
+        Ok(Self {
+            folder,
+            name,
+            prior,
+            data,
+        })
+    }
+
+    pub fn save(&self, next: &str) -> Result<(), String> {
         if next.len() > CB_FILE {
             return Err("Result exceeds 60000 bytes.".into());
         }
-        if prior.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        if self
+            .prior
+            .as_ref()
+            .is_some_and(|m| m.permissions().readonly())
+        {
             return Err("File is read-only.".into());
         }
-        let mut staged =
-            Staged::new(&folder.fd, &name).map_err(|_| "Cannot create temporary file.")?;
+        let mut staged = Staged::new(&self.folder.fd, &self.name)
+            .map_err(|_| "Cannot create temporary file.")?;
         staged
             .file
             .write_all(next.as_bytes())
             .map_err(|_| "Cannot write temporary file.")?;
-        folder
+        self.folder
             .verify()
-            .and_then(|()| staged.install(&name, prior.as_ref()))
+            .and_then(|()| staged.install(&self.name, self.prior.as_ref()))
             .map_err(|_| "Could not save. Check the file and try again.")?;
-        Ok(response)
+        Ok(())
     }
 }
 
@@ -225,7 +281,13 @@ fn hidden(meta: &Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
     meta.st_flags() & libc::UF_HIDDEN != 0
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn hidden(meta: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 2;
+    meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 fn hidden(_: &Metadata) -> bool {
     false
 }
@@ -282,7 +344,7 @@ fn replace_once(data: &str, old: &str, new: &str) -> Result<String, String> {
 mod tests {
     use super::*;
     use std::{
-        os::unix::fs::symlink,
+        os::unix::fs::{MetadataExt, symlink},
         path::PathBuf,
         sync::atomic::{AtomicUsize, Ordering},
     };
@@ -376,6 +438,42 @@ mod tests {
         ] {
             assert!(Tool::parse(name, &args.to_string()).is_err());
         }
+    }
+
+    #[test]
+    fn aliases_and_nested_links_are_not_the_approved_place() {
+        for name in ["GIT~1", "LONGNA~2.TXT", "a~b~3"] {
+            assert!(short_name(name));
+        }
+        for name in ["git", "backup~", "a~b", "note1.txt"] {
+            assert!(!short_name(name));
+        }
+        let outside = &Workspace::new().0;
+        let root = &Workspace::new().0;
+        fs::create_dir_all(outside.join("sub")).unwrap();
+        fs::write(outside.join("sub/file.txt"), "private").unwrap();
+        fs::create_dir(root.join("real")).unwrap();
+        fs::write(root.join("real/file.txt"), "shared").unwrap();
+        symlink(outside, root.join("link")).unwrap();
+        symlink(root.join("real"), root.join("alias")).unwrap();
+        assert!(same_place(root, Path::new("real/file.txt")));
+        assert!(same_place(root, Path::new("")));
+        for path in [
+            "link/sub",
+            "link/sub/file.txt",
+            "alias",
+            "alias/file.txt",
+            "gone",
+        ] {
+            assert!(!same_place(root, Path::new(path)), "{path}");
+        }
+        let read = tool("read", json!({"path":"link/sub/file.txt"}));
+        assert!(read.run(root).is_err());
+        assert!(
+            tool("read", json!({"path":"real/file.txt"}))
+                .run(root)
+                .is_ok()
+        );
     }
 
     #[test]

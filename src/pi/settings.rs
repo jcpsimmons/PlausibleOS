@@ -534,7 +534,10 @@ impl Settings {
             );
         }
         let hint = if self.status.is_empty() {
-            "Choose a server from the Base URL list or enter an OpenAI-compatible address. Type a model ID or use Get List. Pi saves API keys in macOS Keychain."
+            &format!(
+                "Choose a server from the Base URL list or enter an OpenAI-compatible address. Type a model ID or use Get List. {}",
+                crate::platform::words::PI_KEYS
+            )
         } else {
             &self.status
         };

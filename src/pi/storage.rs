@@ -3,12 +3,9 @@
 //! so changing an address in Pi.json cannot redirect credentials.
 use super::Provider;
 use crate::kernel::{read_file, write_file};
+use crate::platform::fs;
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 const LIMIT: usize = 1024 * 1024;
 const INVALID: &str = "Invalid Pi.json. Check your saved providers.";
@@ -39,6 +36,10 @@ trait Vault {
     fn get(&self, account: &str) -> Result<Vec<u8>, String>;
     fn put(&self, account: &str, bytes: &[u8]) -> Result<(), String>;
     fn remove(&self, account: &str);
+    /// An account can outlive its secrets when they are only in memory.
+    fn forgets(&self) -> bool {
+        false
+    }
 }
 
 struct Keychain;
@@ -63,19 +64,33 @@ impl Vault for Keychain {
 }
 #[cfg(not(target_os = "macos"))]
 impl Vault for Keychain {
-    fn get(&self, _: &str) -> Result<Vec<u8>, String> {
-        Err(LOCKED.into())
+    fn get(&self, account: &str) -> Result<Vec<u8>, String> {
+        SESSION.with_borrow(|keys| keys.get(account).cloned().ok_or_else(|| LOCKED.into()))
     }
-    fn put(&self, _: &str, _: &[u8]) -> Result<(), String> {
-        Err(LOCKED.into())
+    fn put(&self, account: &str, bytes: &[u8]) -> Result<(), String> {
+        SESSION.with_borrow_mut(|keys| keys.insert(account.into(), bytes.into()));
+        Ok(())
     }
-    fn remove(&self, _: &str) {}
+    fn remove(&self, account: &str) {
+        SESSION.with_borrow_mut(|keys| keys.remove(account));
+    }
+    fn forgets(&self) -> bool {
+        true
+    }
+}
+
+// Without Keychain, keep keys in memory on the event thread. Pi.json never
+// contains one, and closing the app or browser tab discards them.
+#[cfg(not(target_os = "macos"))]
+thread_local! {
+    static SESSION: std::cell::RefCell<std::collections::HashMap<String, Vec<u8>>> =
+        Default::default();
 }
 
 fn path() -> Result<PathBuf, String> {
-    std::env::var_os("HOME")
-        .filter(|h| Path::new(h).is_absolute())
-        .map(|h| PathBuf::from(h).join("Library/Application Support/PlausibleOS/Pi.json"))
+    crate::platform::settings()
+        .filter(|dir| dir.has_root())
+        .map(|dir| dir.join("Pi.json"))
         .ok_or_else(|| "Cannot find the Pi settings folder.".into())
 }
 
@@ -125,8 +140,10 @@ fn restore(path: &Path, vault: &impl Vault) -> Result<(Vec<Provider>, usize), St
         })
         .collect();
     if let Some(account) = profile.account {
-        let secrets: Vec<Secret> =
-            serde_json::from_slice(&vault.get(&account)?).map_err(|_| LOCKED)?;
+        let secrets: Vec<Secret> = match vault.get(&account) {
+            Err(_) if vault.forgets() => vec![],
+            bytes => serde_json::from_slice(&bytes?).map_err(|_| LOCKED)?,
+        };
         for secret in secrets {
             let p = providers
                 .iter_mut()
@@ -170,11 +187,8 @@ fn store(
         }
     }
     if !secrets.is_empty() {
-        let mut random = [0; 16];
-        fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut random))
-            .map_err(|_| "Cannot allocate a Pi Keychain account.")?;
-        profile.account = Some(format!("{:032x}", u128::from_le_bytes(random)));
+        let id = crate::platform::random().map_err(|_| "Cannot allocate a Pi Keychain account.")?;
+        profile.account = Some(format!("{id:032x}"));
     }
     let bytes = serde_json::to_vec_pretty(&profile).map_err(|_| INVALID)?;
     if bytes.len() > LIMIT {

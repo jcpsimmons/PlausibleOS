@@ -19,11 +19,15 @@ mod raster;
 pub use button::ButtonStyle;
 pub use dither::{color_dither, nearest_color};
 pub use raster::{PALETTE, Rop3, vga};
+#[cfg(any(test, not(target_os = "macos")))]
+#[path = "gdi/extended.rs"]
+mod extended;
 #[path = "gdi/text.rs"]
 mod text;
 #[cfg(target_os = "macos")]
 #[path = "gdi/unicode.rs"]
 mod unicode;
+pub(crate) use text::FACES;
 pub use text::Font;
 
 pub type Color = u32;

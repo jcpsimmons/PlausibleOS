@@ -40,3 +40,17 @@ $('#copy').onclick = async () => {
     $('#status').textContent = 'Copied';
   } catch { $('#status').textContent = 'Select the command and copy it.'; }
 };
+// docs/bounties.json, copied by build-site.sh. The buttons work without it.
+fetch('bounties.json').then(r => r.ok ? r.json() : Promise.reject()).then(board => {
+  const list = $('#bounties');
+  const url = 'https://github.com/jcpsimmons/PlausibleOS/blob/master/docs/BOUNTIES.md#';
+  for (const b of board.bounties.filter(b => b.first).slice(0,8)) {
+    const a = document.createElement('a');
+    a.href = url + b.id.toLowerCase();
+    a.textContent = b.title;
+    const li = document.createElement('li');
+    li.append(a);
+    list.append(li);
+  }
+  list.hidden = !list.children.length;
+}).catch(() => {});

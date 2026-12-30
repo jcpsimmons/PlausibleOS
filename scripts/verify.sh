@@ -6,11 +6,11 @@ cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="$PWD/target"
 cargo fmt --all -- --check
 rustfmt --edition 2024 --check src/help/topics/pack.rs
-cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 if [[ "${CHECK_CUPS:-0}" = 1 ]]; then
-  cargo test --all-targets --locked -- --include-ignored
+  cargo test --workspace --all-targets --locked -- --include-ignored
 else
-  cargo test --all-targets --locked
+  cargo test --workspace --all-targets --locked
 fi
 archive="${WIN31_ARCHIVE:-$HOME/Downloads/Win31-source/WIN31.7z}"
 if [[ -f "$archive" || -n "${WIN31_ARCHIVE:-}" ]]; then
@@ -52,10 +52,14 @@ cmp "$check/before" "$check/Doc.pdf"
 # Verify the actual packaged renderer against the frames just checked
 # pixel-by-pixel by cargo test. The two Rust PNG encoders are identical.
 while read -r view name frame; do
-  "$exe" --snapshot "$view" "dist/$name.png"
   if [[ "$view" == dark-* ]]; then
+    "$exe" --snapshot "$view" "dist/$name.png"
     cmp "dist/$name.png" "docs/screenshots/$name.png"
-  elif [[ "$frame" != - ]]; then
+    continue
+  fi
+  # The original look comes from the classic folder, outside the app.
+  "$exe" --assets assets/classic --snapshot "$view" "dist/$name.png"
+  if [[ "$frame" != - ]]; then
     cmp "dist/$name.png" "target/screens/$frame.png"
   fi
 done <<'VIEWS'
@@ -67,6 +71,7 @@ dark-about DarkAbout -
 dark-pi Pi -
 dark-providers Providers -
 dark-browser Navigator -
+dark-webring Webring -
 accessories Accessories stockacc
 help Help stockhelpcontents
 notepad Notepad stocknp

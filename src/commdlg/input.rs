@@ -119,7 +119,7 @@ impl FileDialog {
                 'd' => self.set_focus(Folders),
                 't' => self.set_focus(Type),
                 'v' => self.set_focus(Drives),
-                'm' => return Response::Native,
+                _ if mnemonic(self.native_label()) == Some(ch) => return Response::Native,
                 _ => {}
             }
             return Response::Pending;
@@ -396,7 +396,7 @@ impl FileDialog {
                 }
             }
             Input::Drop(ref path) => {
-                if path.is_dir() {
+                if crate::platform::fs::is_dir(path) {
                     self.change_dir(path.to_path_buf());
                 } else if let Some(s) = path.to_str() {
                     self.name.set_text(s);
@@ -407,6 +407,11 @@ impl FileDialog {
         }
         Response::Pending
     }
+}
+
+fn mnemonic(label: &str) -> Option<char> {
+    let (_, rest) = label.split_once('&')?;
+    rest.chars().next().map(|c| c.to_ascii_lowercase())
 }
 
 fn next_row(i: usize, count: usize, page: usize, key: Key) -> usize {

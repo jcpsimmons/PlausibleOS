@@ -1,4 +1,9 @@
-use plausibleos::{api::*, desktop::Desktop, gdi::*};
+//! Pixel comparisons with Windows 3.1. Every test here selects the classic
+//! asset folder first. tests/pdl.rs covers the pack the app ships with.
+use plausibleos::{api::*, assets, desktop::Desktop, gdi::*};
+fn classic() {
+    assets::select(assets::classic_for_tests());
+}
 fn save(c: &Canvas, path: &str) {
     let img = image::RgbImage::from_fn(c.w as u32, c.h as u32, |x, y| {
         let [_, r, g, b] = c.pixels[(x + y * c.w as u32) as usize].to_be_bytes();
@@ -46,6 +51,7 @@ fn alt(d: &mut Desktop, ch: char) {
 }
 #[test]
 fn vga() {
+    classic();
     let mut d = Desktop::new(640, 480);
     let mut n = compare(&mut d, "stockvga");
     for (ch, name) in [
@@ -160,6 +166,7 @@ fn vga() {
 
 #[test]
 fn user_build_with_pointer() {
+    classic();
     let mut d = Desktop::new(640, 480);
     let c = &mut d.render().clone();
     plausibleos::pointer::draw_cursor(c, 320, 240, Cursor::Arrow);
@@ -198,6 +205,7 @@ fn silent_wave(path: &std::path::Path, rate: u32, bits: u16) {
 
 #[test]
 fn loaded_media() {
+    classic();
     let root = std::env::temp_dir().join(format!("plausible-wave-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     let mut n = 0;
@@ -279,6 +287,7 @@ fn sequence(d: &mut Desktop, keys: &str) {
 
 #[test]
 fn system_menus() {
+    classic();
     let mut n = 0;
     for (name, keys) in [
         ("npsystem", "f10 left down"),
@@ -327,6 +336,7 @@ fn system_menus() {
 /// displays a cursor, composite the live VGA pointer at its hotspot.
 #[test]
 fn keyboard_workflows() {
+    classic();
     let mut n = 0;
     for (kind, name, keys, ms, pointer) in [
         (Kind::Manager, "stocka", "f10 w 3 f10 w a", 0, false),
@@ -580,6 +590,7 @@ fn keyboard_workflows() {
 /// Wall times come from the source-built Clock and Calendar VGA captures.
 #[test]
 fn accessory_dialogs() {
+    classic();
     use plausibleos::accessories::with_wall_time;
     use time::macros::datetime;
 
@@ -612,6 +623,7 @@ fn accessory_dialogs() {
 /// These five captures include the Windows mouse pointer at the VGA center.
 #[test]
 fn accessory_windows() {
+    classic();
     use plausibleos::accessories::with_wall_time;
     use time::macros::datetime;
     let mut n = 0;
@@ -663,6 +675,7 @@ fn accessory_windows() {
 /// through USER, then compare the original binary as well as the VGA image.
 #[test]
 fn calendar_saved() {
+    classic();
     use plausibleos::accessories::with_wall_time;
     use time::macros::datetime;
     with_wall_time(datetime!(2026-12-28 22:29 -07:00), || {
@@ -692,6 +705,7 @@ fn calendar_saved() {
 /// Tile all four real group files, including the original program items.
 #[test]
 fn program_groups() {
+    classic();
     let mut changed = 0;
     for (name, keys) in [
         ("stockpit", "f10 w t"),
@@ -711,6 +725,7 @@ fn program_groups() {
 /// while the live Mac session supplies a PDF printer. Neither test spools.
 #[test]
 fn printer_installed() {
+    classic();
     let mut n = 0;
     for (kind, name, keys, ms) in [
         (Kind::Notepad, "printtty_npf10", "f10 f", 0),

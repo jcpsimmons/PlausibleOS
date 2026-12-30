@@ -1,10 +1,10 @@
 //! Keep presentation and hit testing on exactly the same physical pixel grid.
-use winit::dpi::{PhysicalPosition, PhysicalSize};
+use dpi::{PhysicalPosition, PhysicalSize};
 
-pub(super) const VGA: PhysicalSize<u32> = PhysicalSize::new(640, 480);
+pub(crate) const VGA: PhysicalSize<u32> = PhysicalSize::new(640, 480);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
-pub(super) enum Mode {
+pub(crate) enum Mode {
     #[default]
     Vga,
     Resizable,
@@ -12,7 +12,7 @@ pub(super) enum Mode {
 
 /// Screen rectangle in physical pixels. Black bars always cover whole pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Area {
+pub(crate) struct Area {
     pub x: u32,
     pub y: u32,
     pub w: u32,
@@ -20,23 +20,25 @@ pub(super) struct Area {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Layout {
+pub(crate) struct Layout {
     pub desktop: PhysicalSize<u32>,
     pub area: Area,
     pub scale: u32,
 }
 
-pub(super) fn vga_fit(size: PhysicalSize<u32>) -> u32 {
+pub(crate) fn vga_fit(size: PhysicalSize<u32>) -> u32 {
     (size.width / VGA.width)
         .min(size.height / VGA.height)
         .max(1)
 }
 
-pub(super) fn vga_window(scale: u32) -> PhysicalSize<u32> {
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn vga_window(scale: u32) -> PhysicalSize<u32> {
     PhysicalSize::new(VGA.width * scale, VGA.height * scale)
 }
 
-pub(super) fn default_window(monitor: PhysicalSize<u32>, dpi: f64) -> PhysicalSize<u32> {
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn default_window(monitor: PhysicalSize<u32>, dpi: f64) -> PhysicalSize<u32> {
     let room = PhysicalSize::new(
         monitor.width.saturating_sub((48.0 * dpi) as u32),
         monitor.height.saturating_sub((100.0 * dpi) as u32),
@@ -45,7 +47,7 @@ pub(super) fn default_window(monitor: PhysicalSize<u32>, dpi: f64) -> PhysicalSi
 }
 
 impl Layout {
-    pub fn new(size: PhysicalSize<u32>, mode: Mode, dpi: f64, zoom: Option<u32>) -> Self {
+    pub fn new(size: PhysicalSize<u32>, mode: Mode, density: f64, zoom: Option<u32>) -> Self {
         let width = size.width.max(1);
         let height = size.height.max(1);
         let max_scale = vga_fit(size);
@@ -58,7 +60,7 @@ impl Layout {
                     .max(height.div_ceil(3072))
                     .min(max_scale);
                 let scale = zoom
-                    .unwrap_or(dpi.round() as u32)
+                    .unwrap_or(density.round() as u32)
                     .clamp(min_scale, max_scale);
                 let desktop = PhysicalSize::new(
                     (width / scale).clamp(VGA.width, 4096),

@@ -1,10 +1,8 @@
 //! Filesystem side of SDK/COMMDLG/FILEDLG.C. Native paths are never
 //! lowercased or converted to a DOS 8.3 name. Directory changes are local
 //! to this picker, so two windows can't alter each other's working directory.
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use crate::platform::fs;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub(super) struct Listing {
@@ -133,7 +131,7 @@ pub(super) fn directory(path: &Path) -> Result<PathBuf, String> {
     if !meta.is_dir() {
         return Err("Select a directory, not a file or link.".into());
     }
-    path.canonicalize().map_err(|e| e.to_string())
+    fs::canonicalize(path).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

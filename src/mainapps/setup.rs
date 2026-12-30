@@ -3,6 +3,7 @@
 //! The boot names are the original VGA profile's compatibility aliases.
 //! Options can expose the corresponding host devices without installing drivers.
 use super::*;
+use crate::platform::words;
 
 #[derive(Default)]
 pub struct Setup {
@@ -54,11 +55,11 @@ impl Setup {
             return description.into();
         }
         match i {
-            0 => format!("Metal / {w} x {h} desktop"),
+            0 => format!("{} / {w} x {h} desktop", words::DISPLAY),
             1 => self
                 .keyboard
                 .as_ref()
-                .map(|s| format!("macOS / {s}"))
+                .map(|s| format!("{} / {s}", words::SYSTEM))
                 .unwrap_or_else(|| description.into()),
             2 => {
                 let handed = if crate::control::swap_mouse_buttons() {
@@ -67,7 +68,7 @@ impl Setup {
                     "right"
                 };
                 let ms = crate::control::double_click_ms();
-                format!("macOS / {handed}-handed / {ms} ms")
+                format!("{} / {handed}-handed / {ms} ms", words::SYSTEM)
             }
             _ => description.into(),
         }
@@ -98,19 +99,19 @@ const DRIVERS: [Driver; 4] = [
         label: "Display:",
         key: "display.drv",
         boot: "vga.drv",
-        description: "Metal / VGA pixel buffer",
+        description: words::DISPLAY_DRIVER,
     },
     Driver {
         label: "Keyboard:",
         key: "keyboard.typ",
         boot: "",
-        description: "macOS keyboard and text input",
+        description: words::KEYBOARD_DRIVER,
     },
     Driver {
         label: "Mouse:",
         key: "mouse.drv",
         boot: "mouse.drv",
-        description: "macOS pointer and trackpad",
+        description: words::MOUSE_DRIVER,
     },
     Driver {
         label: "Network:",
@@ -199,10 +200,17 @@ mod tests {
             ["vga.drv", "keyboard.typ", "mouse.drv", ""]
         );
         s.event(Event::Command("native"), 385, 74);
-        assert_eq!(s.device(0, 640, 480), "Metal / 640 x 480 desktop");
-        assert_eq!(s.device(0, 1024, 768), "Metal / 1024 x 768 desktop");
+        let (display, system) = (words::DISPLAY, words::SYSTEM);
+        assert_eq!(
+            s.device(0, 640, 480),
+            format!("{display} / 640 x 480 desktop")
+        );
+        assert_eq!(
+            s.device(0, 1024, 768),
+            format!("{display} / 1024 x 768 desktop")
+        );
         s.keyboard = Some("U.S.".into());
-        assert_eq!(s.device(1, 640, 480), "macOS / U.S.");
+        assert_eq!(s.device(1, 640, 480), format!("{system} / U.S."));
         assert!(s.device(2, 640, 480).contains(" ms"));
         s.event(
             Event::Down(30, 11, Mouse::Left, Mods::default(), 2),

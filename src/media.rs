@@ -4,6 +4,11 @@
 
 mod confirm;
 mod controls;
+#[cfg_attr(target_family = "wasm", path = "media/web.rs")]
+#[cfg_attr(
+    not(any(target_os = "macos", target_family = "wasm")),
+    path = "media/unavailable.rs"
+)]
 mod native;
 mod recorder;
 mod track;

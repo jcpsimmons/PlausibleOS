@@ -12,17 +12,17 @@ static GUTTER: LazyLock<Vec<Color>> = LazyLock::new(|| {
         .collect()
 });
 
-struct Layout {
+pub(super) struct Layout {
     view: Rect,
     input: Rect,
     primary: Rect,
-    stop: Rect,
+    pub(super) stop: Rect,
     provider: Rect,
     folder: Rect,
     status: Rect,
 }
 impl Layout {
-    fn new(r: Rect) -> Self {
+    pub(super) fn new(r: Rect) -> Self {
         let at = |x, y, w, h| Rect::new(r.x + x, r.y + y, w, h);
         Self {
             view: at(7, 38, r.w - 14, r.h - 132),
@@ -35,7 +35,7 @@ impl Layout {
         }
     }
     // Separate Allow from Send so a second click never grants permission.
-    fn allow(&self) -> Rect {
+    pub(super) fn allow(&self) -> Rect {
         self.stop.offset(-84, 0)
     }
     fn rows(&self) -> usize {
@@ -82,12 +82,16 @@ impl Pi {
         let req = self.pending.front()?;
         let root = self.folder.as_deref()?;
         let provider = &self.providers[self.active];
+        let what = match req.call {
+            Call::App(_) => "wants to work on an app from",
+            _ => "requests file access in",
+        };
         Some(format!(
-            "{} requests file access in {}.\nThe result will go to {}.\n\n{}",
+            "{} {what} {}.\nThe result will go to {}.\n\n{}",
             provider.name,
             root.display(),
             provider.url,
-            req.tool.preview()
+            req.preview.as_deref()?
         ))
     }
     fn rows<'a>(&'a self, layout: &Layout, preview: Option<&'a str>) -> Vec<Row<'a>> {
@@ -294,15 +298,15 @@ impl App for Pi {
         crate::kernel::write_file(path, self.transcript_text().as_bytes())
     }
     fn import(&mut self, op: &str, path: &Path) -> Result<(), String> {
-        if op != "pi_workspace" || !path.is_dir() || self.busy() {
+        if op != "pi_workspace" || !crate::platform::fs::is_dir(path) || self.busy() {
             return Err("Choose a workspace folder.".into());
         }
-        let folder = path.canonicalize().map_err(|e| e.to_string())?;
+        let folder = crate::platform::fs::canonicalize(path).map_err(|e| e.to_string())?;
         self.reset();
         self.folder = Some(folder);
         self.say(
             Speaker::Tool,
-            "I'll ask before reading, writing or editing a file.",
+            "I'll ask before I touch a file or install an app.",
         );
         Ok(())
     }
@@ -310,6 +314,7 @@ impl App for Pi {
         if let Event::Tick(ms) = e {
             self.now = ms;
             self.poll();
+            self.watch();
         }
         if matches!(e, Event::Command("exit")) {
             return Action::Close;
@@ -332,9 +337,9 @@ impl App for Pi {
         } else if !self.pending.is_empty() {
             if let Event::Down(x, y, Mouse::Left, _, 1) = e {
                 if l.allow().contains(x, y) {
-                    self.decide(true);
+                    return self.decide(true);
                 } else if l.stop.contains(x, y) {
-                    self.decide(false);
+                    return self.decide(false);
                 }
             }
         } else {
@@ -354,7 +359,8 @@ impl App for Pi {
                         "Pi for PlausibleOS\n\n",
                         "Model > Endpoint Settings adds a provider.\n",
                         "Enter sends a message. Esc stops Pi.\n",
-                        "Choose a workspace for file tools."
+                        "Choose a workspace for file tools.\n",
+                        "Then ask for an app, such as a dice roller."
                     );
                     return Action::Message("About Pi".into(), help.into());
                 }
