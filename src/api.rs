@@ -121,6 +121,8 @@ pub enum Action {
     ResizeClient(i32, i32),
     Launch(Kind),
     LaunchMinimized(Kind),
+    /// Open next to this window, which keeps the focus when both fit.
+    LaunchBeside(Kind),
     Browse(String),
     OpenFile(PathBuf),
     LaunchFile(Kind, PathBuf),

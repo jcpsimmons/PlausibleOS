@@ -8,6 +8,9 @@ fn dispatch(pi: &mut Pi, e: Event) {
 fn key(k: Key) -> Event {
     Event::Key(k, Mods::default())
 }
+/// With apps, a system prompt comes first and there are six more tools.
+const APPS: bool = cfg!(feature = "apps");
+
 fn wait(pi: &mut Pi) {
     let start = Instant::now();
     while pi.job.is_some() {
@@ -38,15 +41,25 @@ fn configure_list_send_and_approve_a_file() {
         );
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["model"], "unit/model");
-        assert_eq!(body["messages"][0]["content"], "Write hello");
-        assert_eq!(body["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            body["messages"][usize::from(APPS)]["content"],
+            "Write hello"
+        );
+        assert_eq!(
+            body["messages"][0]["role"],
+            if APPS { "system" } else { "user" }
+        );
+        assert_eq!(
+            body["tools"].as_array().unwrap().len(),
+            if APPS { 9 } else { 3 }
+        );
         let (_, body) = serve(
             &listener,
             "200 OK",
             r#"{"choices":[{"message":{"content":"Saved."}}]}"#,
         );
         let body: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["messages"][2]["tool_call_id"], "1");
+        assert_eq!(body["messages"][2 + usize::from(APPS)]["tool_call_id"], "1");
     });
     let mut pi = Pi::new(false);
     dispatch(&mut pi, Event::Command("providers"));

@@ -470,6 +470,13 @@ pub fn reload_package(package: &Package) -> Result<usize, String> {
     Ok(windows.len())
 }
 
+/// Run a package offscreen for a moment and report what stops it, if
+/// anything does. Installs nothing and opens nothing. Its requests for
+/// dialogs, message boxes and the clipboard are dropped.
+pub fn rehearse(package: &Package) -> Result<(), String> {
+    Live::rehearse(package)
+}
+
 /// Open windows, the last fault and the log of one app.
 pub fn status(id: AppId) -> Status {
     let mut s = Status::default();

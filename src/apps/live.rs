@@ -219,6 +219,85 @@ impl Live {
     }
 }
 
+impl Live {
+    /// Start the app offscreen, paint it and poke it with clicks, keys and
+    /// timer ticks. Nothing it asks for happens. The error says which step
+    /// stopped it.
+    pub fn rehearse(package: &Package) -> Result<(), String> {
+        let mut live = Self::new(package.id(), Ok(package.clone()));
+        let window = package.manifest.window;
+        let (w, h) = (window.width, window.height);
+        let mut spent = 0;
+        let mut step = |live: &mut Self, what: &str, events: &[(i32, [i32; 4], &str)]| {
+            for (kind, a, data) in events {
+                live.deliver(*kind, *a, data.as_bytes().into(), true);
+            }
+            if let Some(g) = &mut live.guest {
+                // Requests for dialogs, message boxes and closing end here.
+                g.io_mut().actions.clear();
+                spent += g.take_spent();
+            }
+            live.next_paint = 0;
+            live.paint(true, false, 0);
+            spent += live.next_paint * runtime::CALL_FUEL / 1000;
+            match live.fault.take() {
+                Some(why) => Err(format!("{what}: {why}")),
+                // Enough to judge by. An app this slow is still allowed.
+                None => Ok(spent < 4 * runtime::CALL_FUEL),
+            }
+        };
+        if let Some(why) = live.fault.take() {
+            return Err(format!("When it started: {why}"));
+        }
+        live.size = (w, h);
+        step(
+            &mut live,
+            "When it first painted",
+            &[(event::RESIZE, [w, h, 0, 0], "")],
+        )?;
+        for i in 1..=4 {
+            let tick = [(event::TICK, [i * 100, 0, 0, 0], "")];
+            if !step(&mut live, "When its timer ran", &tick)? {
+                return Ok(());
+            }
+        }
+        // Every button 20 pixels tall gets pressed. The points are taken
+        // out of order, so a slow app is still tried all over.
+        let (columns, rows) = ((w / 20).max(1), (h / 20).max(1));
+        for i in 0..columns * rows {
+            let n = i * 7 % (columns * rows);
+            let n = if columns * rows % 7 == 0 { i } else { n };
+            let (x, y) = (n % columns * 20 + 10, n / columns * 20 + 10);
+            let what = format!("When the window was clicked at {x}, {y}");
+            let click = [
+                (event::MOUSE_DOWN, [x, y, 0, 1], ""),
+                (event::MOUSE_UP, [x, y, 0, 0], ""),
+            ];
+            if !step(&mut live, &what, &click)? {
+                return Ok(());
+            }
+        }
+        for (name, key) in [
+            ("ArrowRight", Key::Right),
+            ("ArrowUp", Key::Up),
+            ("Enter", Key::Enter),
+        ] {
+            let what = format!("When {name} was pressed");
+            let key = [(event::KEY, [abi::key_code(key), 0, 0, 0], "")];
+            if !step(&mut live, &what, &key)? {
+                return Ok(());
+            }
+        }
+        for text in [" ", "a", "1"] {
+            let what = format!("When {text:?} was typed");
+            if !step(&mut live, &what, &[(event::TEXT, [1, 0, 0, 0], text)])? {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct GuestWindow {
     live: Rc<RefCell<Live>>,
     /// The document's path and the epoch in which it was opened.
