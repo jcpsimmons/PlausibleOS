@@ -60,7 +60,9 @@ impl Desktop {
                         continue;
                     }
                     let kind = self.win(id).kind;
-                    if kind == Kind::Calendar
+                    // Both can raise a message box, which must not replace
+                    // a dialog that is waiting for an answer.
+                    if matches!(kind, Kind::Calendar | Kind::Terminal)
                         && (self.picker.is_some()
                             || self.dialog.is_some()
                             || self.task_list.is_some())
@@ -75,9 +77,11 @@ impl Desktop {
                                 | Kind::SoundRecorder
                                 | Kind::Pi
                                 | Kind::Browser
+                                | Kind::Terminal
                         )
                     {
                         self.dispatch(id, Event::Tick(ms));
+                        redraw |= self.win_mut(id).app.repaint();
                         redraw |= match kind {
                             Kind::Pi | Kind::Browser => {
                                 self.win(id).icon.is_none() && old / 200 != ms / 200

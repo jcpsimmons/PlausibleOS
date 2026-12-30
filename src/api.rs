@@ -220,6 +220,10 @@ pub trait App {
     fn minimize_on_use(&self) -> bool {
         false
     }
+    /// Asked after each tick. True when the window has something new to show.
+    fn repaint(&mut self) -> bool {
+        false
+    }
     fn audible(&self) -> bool {
         true
     }

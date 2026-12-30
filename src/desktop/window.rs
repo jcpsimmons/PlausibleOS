@@ -37,7 +37,10 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         Cardfile => Box::new(crate::organizer::Cardfile::default()),
         Packager => Box::new(crate::organizer::Packager::default()),
         Recorder => Box::new(crate::organizer::Recorder::default()),
-        Terminal => Box::new(crate::organizer::Terminal::default()),
+        Terminal => Box::new(match profile {
+            Some(p) => crate::organizer::Terminal::with_settings(p.with_file_name("TERMINAL.INI")),
+            None => crate::organizer::Terminal::default(),
+        }),
         MediaPlayer => Box::new(crate::media::MediaPlayer::default()),
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
