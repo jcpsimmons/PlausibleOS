@@ -103,7 +103,18 @@ const evaluate = async (expression) => {
   return r.result.value;
 };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const frame = () => sleep(150);
+/** Wait, then let the page tick and draw. A busy runner can be slow at both. */
+const settle = async (ms) => {
+  await sleep(ms);
+  await evaluate(`Promise.race([new Promise((ok) => setTimeout(ok, 2000)), new Promise((ok) =>
+    setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(ok)), 60))]).then(() => 0)`);
+};
+const frame = () => settle(150);
+/** Wait up to 15 seconds for a result that depends on more than one step. */
+const eventually = async (test, what) => {
+  for (let i = 0; i < 150; i++) { if (await test()) return; await sleep(100); }
+  assert.fail(`Timed out waiting for ${what}`);
+};
 const until = async (expression, what) => {
   for (let i = 0; i < 100; i++) { if (await evaluate(expression)) return; await sleep(100); }
   throw new Error(`Timed out waiting for ${what}`);
@@ -252,7 +263,7 @@ try {
     const before = await hash();
     await evaluate(`(() => { const d = new DataTransfer(); d.items.add(new File(["dropped text"], "drop.txt"));
       window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
-    await sleep(300);
+    await settle(300);
     assert.notEqual(await hash(), before);
     await shot("dropped");
   });
@@ -309,7 +320,7 @@ try {
     });
     for (let i = 0; i < 100 && (await there("document.documentElement?.dataset.ready")) !== "1"; i++) await sleep(100);
     await there(`localStorage["PlausibleOS:/Documents/shared.txt"] = "other tab"`);
-    await sleep(300);
+    await settle(300);
     await type("mine");
     await press("f", "KeyF", ALT); await press("s", "KeyS"); await frame();
     await shot("two-tabs");
@@ -331,11 +342,11 @@ try {
   });
   await check("an empty folder survives a reload", async () => {
     await open();
-    await run("winfile"); await sleep(300);
+    await run("winfile"); await settle(300);
     await press("f", "KeyF", ALT); await press("e", "KeyE"); await frame();
     await type("Empty"); await press("Enter"); await frame();
     await shot("mkdir");
-    await press("y", "KeyY", ALT); await sleep(300);
+    await press("y", "KeyY", ALT); await settle(300);
     const key = await evaluate(`Object.keys(localStorage).find((k) => k.endsWith("/Empty/"))`);
     assert.ok(key, "a folder marker is stored");
     await open();
@@ -351,7 +362,7 @@ try {
     await run("command");
     for (const command of ["date", "time"]) {
       const before = await hash();
-      await type(command); await press("Enter"); await sleep(300);
+      await type(command); await press("Enter"); await settle(300);
       assert.notEqual(await hash(), before);
     }
     await shot("prompt");
@@ -360,7 +371,7 @@ try {
     for (const name of PROGRAMS) {
       await open();
       const before = await hash();
-      await run(name); await sleep(250);
+      await run(name); await settle(250);
       assert.notEqual(await hash(), before, name);
       assert.equal(await evaluate(`document.getElementById("note").textContent`), "", name);
       // Chromium logs the request that Janus makes and this test blocks.
@@ -382,7 +393,7 @@ try {
       for (let i = 0; i < rate; i++) b.setUint8(44 + i, 128 + 60 * Math.sin(i / 4));
       const d = new DataTransfer(); d.items.add(new File([b.buffer], "tone.wav"));
       window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
-    await sleep(400);
+    await settle(400);
     await shot("wav");
     await press(" ", "Space");
     await until("plays.length > 0", "playback to start");
@@ -393,8 +404,11 @@ try {
     await open();
     await run("pi");
     await mouse("mousePressed", 78, 93); await mouse("mouseReleased", 78, 93); await frame();
-    const paste = async (value) => (await press("v", "KeyV", CTRL), evaluate(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(value)});
-      window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, cancelable: true })); })()`));
+    // Page events, not browser input: on Linux a real Ctrl+V also pastes the
+    // empty headless clipboard.
+    const paste = (value) => evaluate(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(value)});
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true, cancelable: true }));
+      window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, cancelable: true })); })()`);
     for (const [letter, value] of [["n", "Test"], ["u", `${origin}/v1`], ["k", "sk-test-only"], ["o", "m"]]) {
       if (letter !== "n") await press(letter, `Key${letter.toUpperCase()}`, ALT);
       else await press("m", "KeyM", ALT);
@@ -404,8 +418,8 @@ try {
     await press("Enter"); await frame();
     await shot("pi");
     await type("hi"); await press("Enter");
-    for (let i = 0; i < 50 && !provider; i++) await sleep(100);
-    await sleep(300);
+    await eventually(() => provider, "the provider to be asked");
+    await settle(300);
     assert.equal(provider?.messages.at(-1).content, "hi");
     await shot("pi-reply");
     assert.equal(provider.key, "Bearer sk-test-only");
@@ -419,7 +433,7 @@ try {
       providers: [{ name: "Moved", url: "${origin}/moved/v1", model: "m" }], account: null })`);
     await open();
     await run("pi");
-    await type("secret"); await press("Enter"); await sleep(700);
+    await type("secret"); await press("Enter"); await settle(700);
     await shot("pi-redirect");
     assert.equal(stolen, 0);
     problems.length = 0; // Chromium logs the refused redirect itself.
@@ -427,7 +441,7 @@ try {
   await check("Janus Navigator shows its saved page when a site refuses", async () => {
     await open();
     await run("janus");
-    await sleep(1000);
+    await settle(1000);
     await shot("janus");
     await run("notepad"); // still responsive after the refusal
     problems.length = 0; // Chromium logs the refused request itself.
@@ -454,19 +468,19 @@ try {
       send("Fetch.fulfillRequest", { requestId, responseCode: 200, body: page[1],
         responseHeaders: [{ name: "content-type", value: page[0] }, { name: "access-control-allow-origin", value: "*" }] });
     };
-    const go = async (url) => { await press("l", "KeyL", CTRL); await type(url); await press("Enter"); await sleep(600); };
+    const go = async (url) => { await press("l", "KeyL", CTRL); await type(url); await press("Enter"); await settle(600); };
     await open();
     await run("janus");
     await go("https://ring.test/");
     await shot("ring");
-    assert.ok(asked.includes("https://ring.test/p.gif"), "the picture is requested");
-    await mouse("mousePressed", 80, 136); await mouse("mouseReleased", 80, 136); await type("me"); await press("Enter"); await sleep(600);
+    await eventually(() => asked.includes("https://ring.test/p.gif"), "the picture request");
+    await mouse("mousePressed", 80, 136); await mouse("mouseReleased", 80, 136); await type("me"); await press("Enter"); await settle(600);
     await shot("ring-form");
-    assert.ok(asked.includes("https://ring.test/sign?who=me"), asked.join());
+    await eventually(() => asked.includes("https://ring.test/sign?who=me"), "the form request");
     assert.equal(inside, 0, "a picture on this network is not requested");
     await go("https://ring.test/lure");
     const before = await hash();
-    await mouse("mousePressed", LINK[0], LINK[1]); await mouse("mouseReleased", LINK[0], LINK[1]); await sleep(400);
+    await mouse("mousePressed", LINK[0], LINK[1]); await mouse("mouseReleased", LINK[0], LINK[1]); await settle(400);
     await shot("ring-lure");
     assert.notEqual(await hash(), before, "the refusal is shown");
     assert.equal(inside, 0, "a link into this network is not requested");
@@ -480,7 +494,7 @@ try {
     await open();
     await run("terminal");
     const before = await hash();
-    await press("p", "KeyP", ALT); await press("d", "KeyD"); await sleep(400);
+    await press("p", "KeyP", ALT); await press("d", "KeyD"); await settle(400);
     await shot("dial");
     assert.notEqual(await hash(), before);
     await press("s", "KeyS", ALT); await press("n", "KeyN"); await frame();
@@ -496,7 +510,7 @@ try {
     await shot("updates");
     assert.notEqual(await hash(), before);
     await press("Enter"); await frame();
-    assert.equal(await hash(), before);
+    await eventually(async () => await hash() === before, "the message to close");
   });
   await check("a dropped .pos app asks, installs, survives a reload and runs", async () => {
     await open();
@@ -505,18 +519,18 @@ try {
       d.items.add(new File([Uint8Array.from(atob("${app}"), (c) => c.charCodeAt(0))], "pixels.pos"));
       window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, cancelable: true })); })()`);
     const installed = () => evaluate(`Object.keys(localStorage).filter((k) => k.endsWith(".pos"))`);
-    await give(); await sleep(400);
+    await give(); await settle(400);
     await shot("app-question");
     assert.deepEqual(await installed(), []);
     await press("n", "KeyN"); await frame();
     assert.deepEqual(await installed(), []);
-    await give(); await sleep(400);
+    await give(); await settle(400);
     await press("y", "KeyY"); await frame();
     await shot("app-installed");
-    assert.equal((await installed()).length, 1);
+    await eventually(async () => (await installed()).length === 1, "the app to install");
     await open();
     const before = await hash();
-    await run("pixels"); await sleep(400);
+    await run("pixels"); await settle(400);
     await shot("app");
     assert.notEqual(await hash(), before);
     await mouse("mousePressed", 250, 200); await mouse("mouseReleased", 250, 200); await frame();
@@ -530,12 +544,12 @@ try {
     const clear = () => evaluate(`Object.keys(localStorage).filter((k) => k.endsWith(".pos")).forEach((k) => localStorage.removeItem(k))`);
     await clear();
     await open();
-    await run("shareware"); await sleep(400);
-    await press("Enter"); await sleep(600);
+    await run("shareware"); await settle(400);
+    await press("Enter"); await settle(600);
     await shot("shareware-offline");
     assert.deepEqual(await installed(), []);
-    await press("Enter"); await sleep(300);
-    assert.equal((await installed()).length, 1, "the bundled app installs with the network blocked");
+    await press("Enter"); await settle(300);
+    await eventually(async () => (await installed()).length === 1, "the bundled app to install with the network blocked");
     problems.length = 0; // Chromium logs the blocked index itself.
 
     // The same app with a zip comment, so its hash is not a bundled one.
@@ -567,11 +581,13 @@ try {
       await clear();
       await open();
       [answer, asked] = [reply, []];
-      await run("shareware"); await sleep(400);
-      await press("Enter"); await sleep(800);
+      await run("shareware"); await settle(400);
+      await press("Enter");
+      await eventually(() => asked.length === 2, `${name}: the download`);
+      await settle(800);
       await shot(`shareware-${name}`);
       assert.deepEqual(await installed(), [], `${name}: nothing installs before a yes`);
-      await press("Tab", "Tab"); await press("Enter"); await sleep(400);
+      await press("Tab", "Tab"); await press("Enter"); await settle(400);
       assert.equal((await installed()).length, installs, name);
       assert.deepEqual(asked, [`${live}index.json`, listed.url], name);
       problems.length = 0; // Chromium logs the refused redirect itself.
@@ -582,7 +598,7 @@ try {
   });
   await check("game options are saved in this browser", async () => {
     await open();
-    await run("patience"); await sleep(300);
+    await run("patience"); await settle(300);
     await press("F4", "F4", ALT); await frame();
     assert.ok(await evaluate(`Object.keys(localStorage).some((k) => /PATIENCE/i.test(k))`), "the game profile");
   });
