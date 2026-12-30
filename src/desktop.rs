@@ -74,8 +74,7 @@ impl Desktop {
     }
 
     pub fn with_profile(w: i32, h: i32) -> Self {
-        let profile = std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("Library/Application Support/PlausibleOS/PROGMAN.INI"));
+        let profile = crate::platform::settings().map(|dir| dir.join("PROGMAN.INI"));
         if let Some(p) = &profile {
             crate::control::load_settings(p.with_file_name("CONTROL.INI"));
         } else {
@@ -87,8 +86,8 @@ impl Desktop {
     /// arguments have been checked. Headless desktops have no profile.
     pub fn welcome(&mut self) {
         if let Some(dir) = self.profile.as_deref().and_then(Path::parent)
-            && std::fs::create_dir_all(dir).is_ok()
-            && std::fs::File::create_new(dir.join("browser-welcome.seen")).is_ok()
+            && crate::platform::fs::create_dir_all(dir).is_ok()
+            && crate::platform::fs::create_marker(&dir.join("browser-welcome.seen"))
         {
             self.launch(Kind::Browser);
         }

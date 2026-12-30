@@ -3,21 +3,40 @@
 //! Operations are limited to one listed, regular source and one destination.
 //! Preparing a request never creates a file or reads document contents.
 use super::{Entry, FileType, Listing, Location};
+use crate::platform::fs::{self, File, Metadata, MetadataExt};
 use std::{
     ffi::{CStr, CString, OsStr},
-    fs::{self, File, Metadata, OpenOptions},
     io::{self, ErrorKind},
+    path::{Component, Path, PathBuf},
+    sync::mpsc::{self, Receiver},
+};
+#[cfg(target_os = "macos")]
+use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt};
+#[cfg(unix)]
+use std::{
     os::unix::{
-        ffi::OsStrExt,
-        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+        fs::PermissionsExt,
         io::{AsRawFd, FromRawFd},
     },
-    path::{Component, Path, PathBuf},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        mpsc::{self, Receiver},
-    },
+    sync::atomic::{AtomicU64, Ordering},
 };
+
+/// Windows and the browser disk have no directory descriptors. They repeat
+/// the identity checks on paths instead.
+#[cfg(not(unix))]
+#[path = "by_path.rs"]
+mod by_path;
+#[cfg(not(unix))]
+pub(crate) use by_path::Staged;
+#[cfg(not(unix))]
+use by_path::{Directory, make_dir, open_at};
+#[cfg(unix)]
+type Directory = File;
+
+#[cfg(unix)]
+const PATH_MAX: usize = libc::PATH_MAX as usize;
+#[cfg(not(unix))]
+const PATH_MAX: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Operation {
@@ -170,7 +189,8 @@ fn qualify(input: &str, loc: &Location, home: &Path) -> io::Result<PathBuf> {
     for part in Path::new(tail).components() {
         match part {
             Component::Normal(name)
-                if name.as_bytes().len() <= 255 && !name.as_bytes().contains(&b':') =>
+                if name.as_encoded_bytes().len() <= 255
+                    && !name.as_encoded_bytes().contains(&b':') =>
             {
                 result.push(name)
             }
@@ -181,24 +201,26 @@ fn qualify(input: &str, loc: &Location, home: &Path) -> io::Result<PathBuf> {
             _ => return Err(invalid("Invalid name or path outside the drive.")),
         }
     }
-    if result.as_os_str().as_bytes().len() >= libc::PATH_MAX as usize {
+    if result.as_os_str().as_encoded_bytes().len() >= PATH_MAX {
         return Err(invalid("The path is too long."));
     }
     Ok(result)
 }
 
 fn c_name(name: &OsStr) -> io::Result<CString> {
-    if name.as_bytes().contains(&b'/') || matches!(name.as_bytes(), b"." | b".." | b"") {
+    if name.as_encoded_bytes().contains(&b'/')
+        || matches!(name.as_encoded_bytes(), b"." | b".." | b"")
+    {
         return Err(invalid("Invalid file name."));
     }
-    Ok(CString::new(name.as_bytes())?)
+    Ok(CString::new(name.as_encoded_bytes())?)
 }
 
 /// Hold the destination directory across confirmation. Relative syscalls
 /// use this descriptor even if another process later changes a pathname.
 pub(crate) struct Folder {
     path: PathBuf,
-    pub(crate) fd: File,
+    pub(crate) fd: Directory,
 }
 impl Folder {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
@@ -207,7 +229,9 @@ impl Folder {
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW_ANY)
             .open(path)?;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(unix))]
+        let fd = Directory::open(path)?;
+        #[cfg(all(unix, not(target_os = "macos")))]
         let fd = {
             let mut fd = File::open("/")?;
             for part in path.components() {
@@ -234,7 +258,8 @@ impl Folder {
     }
 }
 
-pub(crate) fn open_at(dir: &File, name: &CStr, flags: libc::c_int) -> io::Result<File> {
+#[cfg(unix)]
+fn open_at(dir: &File, name: &CStr, flags: libc::c_int) -> io::Result<File> {
     // SAFETY: name is one NUL-terminated component. The borrowed directory
     // is live and the returned descriptor is uniquely owned on success.
     let fd = unsafe {
@@ -250,6 +275,26 @@ pub(crate) fn open_at(dir: &File, name: &CStr, flags: libc::c_int) -> io::Result
     }
     // SAFETY: openat succeeded, and ownership passes to File exactly once.
     Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+#[cfg(unix)]
+fn make_dir(dir: &File, name: &CStr) -> io::Result<()> {
+    // SAFETY: mkdirat creates only the named new component.
+    // A concurrent directory, symlink or file returns EEXIST.
+    if unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o755) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+impl Folder {
+    /// Open one regular file for reading without following a link.
+    pub(crate) fn read(&self, name: &CStr) -> io::Result<File> {
+        #[cfg(unix)]
+        return open_at(&self.fd, name, libc::O_RDONLY);
+        #[cfg(not(unix))]
+        self.fd.read(name)
+    }
 }
 
 struct Source {
@@ -298,7 +343,7 @@ impl Source {
         if !self.stamp.matches(&fs::symlink_metadata(&self.path)?) {
             return Err(changed());
         }
-        let file = open_at(&self.folder.fd, &self.name, libc::O_RDONLY)?;
+        let file = self.folder.read(&self.name)?;
         if !self.stamp.matches(&file.metadata()?) {
             return Err(changed());
         }
@@ -403,13 +448,13 @@ impl Plan {
         } else {
             let mut current = self.folder.fd;
             for (i, name) in self.names.iter().enumerate() {
-                // SAFETY: mkdirat creates only the named new component.
-                // A concurrent directory, symlink or file returns EEXIST.
-                if unsafe { libc::mkdirat(current.as_raw_fd(), name.as_ptr(), 0o755) } != 0 {
-                    return Err(io::Error::last_os_error());
-                }
+                make_dir(&current, name)?;
                 if i + 1 < self.names.len() {
-                    current = open_at(&current, name, libc::O_RDONLY | libc::O_DIRECTORY)?;
+                    #[cfg(unix)]
+                    let flags = libc::O_RDONLY | libc::O_DIRECTORY;
+                    #[cfg(not(unix))]
+                    let flags = ();
+                    current = open_at(&current, name, flags)?;
                 }
             }
         }
@@ -418,18 +463,18 @@ impl Plan {
     /// Start only on a confirmed Yes. No blocking copy runs on the event loop.
     pub fn start(self) -> io::Result<Receiver<io::Result<PathBuf>>> {
         let (send, recv) = mpsc::channel();
-        std::thread::Builder::new()
-            .name(self.op.title().into())
-            .spawn(move || {
-                let _ = send.send(self.execute());
-            })?;
+        crate::platform::spawn(self.op.title(), move || {
+            let _ = send.send(self.execute());
+        })?;
         Ok(recv)
     }
 }
 
 /// Darwin's RENAME_EXCL (Linux RENAME_NOREPLACE) performs the existence
 /// check and name change as a single operation. Never retry as fs::rename.
-fn move_exclusive(from: &File, old: &CStr, to: &File, new: &CStr) -> io::Result<()> {
+fn move_exclusive(from: &Directory, old: &CStr, to: &Directory, new: &CStr) -> io::Result<()> {
+    #[cfg(not(unix))]
+    return fs::rename_new(&from.join(old), &to.join(new));
     #[cfg(target_os = "macos")]
     // SAFETY: borrowed directory descriptors and single-component C strings
     // remain live throughout this call.
@@ -453,13 +498,14 @@ fn move_exclusive(from: &File, old: &CStr, to: &File, new: &CStr) -> io::Result<
             libc::RENAME_NOREPLACE,
         )
     };
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
     let result = {
         return Err(io::Error::new(
             ErrorKind::Unsupported,
             "Exclusive rename is unavailable.",
         ));
     };
+    #[cfg(unix)]
     if result == 0 {
         Ok(())
     } else {
@@ -469,12 +515,14 @@ fn move_exclusive(from: &File, old: &CStr, to: &File, new: &CStr) -> io::Result<
 
 /// The exclusive staging file keeps incomplete bytes out of the requested
 /// destination. Only clean up our own unpublished inode, never user files.
+#[cfg(unix)]
 pub(crate) struct Staged<'a> {
     dir: &'a File,
     name: CString,
     pub(crate) file: File,
     installed: bool,
 }
+#[cfg(unix)]
 impl<'a> Staged<'a> {
     pub(crate) fn new(dir: &'a File, target: &CStr) -> io::Result<Self> {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -501,6 +549,9 @@ impl<'a> Staged<'a> {
             }
         }
         Err(conflict())
+    }
+    fn len(&self) -> io::Result<u64> {
+        Ok(self.file.metadata()?.len())
     }
     /// Use the pinned directory even if its pathname changes while staging.
     /// Only an explicitly approved replacement can bypass exclusive creation.
@@ -542,6 +593,7 @@ impl<'a> Staged<'a> {
         }
     }
 }
+#[cfg(unix)]
 impl Drop for Staged<'_> {
     fn drop(&mut self) {
         if !self.installed && self.owned() {
@@ -553,7 +605,10 @@ impl Drop for Staged<'_> {
     }
 }
 
-fn copy_file(source: &Source, input: &File, dir: &File, target: &CStr) -> io::Result<()> {
+fn copy_file(source: &Source, input: &File, dir: &Directory, target: &CStr) -> io::Result<()> {
+    #[cfg(not(unix))]
+    let mut staged = Staged::new(dir, target)?;
+    #[cfg(unix)]
     let staged = Staged::new(dir, target)?;
     #[cfg(target_os = "macos")]
     {
@@ -572,20 +627,38 @@ fn copy_file(source: &Source, input: &File, dir: &File, target: &CStr) -> io::Re
             return Err(io::Error::last_os_error());
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(unix))]
+    {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        source
+            .folder
+            .read(&source.name)?
+            .take(source.stamp.len)
+            .read_to_end(&mut bytes)?;
+        io::Write::write_all(&mut staged.file, &bytes)?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::io::Read;
         io::copy(&mut input.take(source.stamp.len), &mut &staged.file)?;
     }
     let after = input.metadata()?;
-    if !source.stamp.matches(&after) || staged.file.metadata()?.len() != source.stamp.len {
+    if !source.stamp.matches(&after) || staged.len()? != source.stamp.len {
         return Err(changed());
     }
+    #[cfg(unix)]
+    inherit(&staged.file, &after)?;
+    staged.install(target, None)
+}
+
+#[cfg(unix)]
+fn inherit(file: &File, after: &Metadata) -> io::Result<()> {
     let mut times = fs::FileTimes::new();
     if let Ok(mtime) = after.modified() {
         times = times.set_modified(mtime);
     }
-    staged.file.set_times(times)?;
+    file.set_times(times)?;
     // WFSetAttr preserves DOS read-only status. A new private copy never
     // inherits executable or set-id permission bits.
     let mode = if after.permissions().readonly() {
@@ -593,10 +666,7 @@ fn copy_file(source: &Source, input: &File, dir: &File, target: &CStr) -> io::Re
     } else {
         0o600
     };
-    staged
-        .file
-        .set_permissions(fs::Permissions::from_mode(mode))?;
-    staged.install(target, None)
+    file.set_permissions(fs::Permissions::from_mode(mode))
 }
 
 #[cfg(test)]

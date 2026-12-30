@@ -1,8 +1,9 @@
 //! One user-initiated document at a time. The system HTTP client performs
 //! TLS verification. We follow redirects ourselves to recheck each address.
+#[cfg(not(target_family = "wasm"))]
 use std::{
     io::{Read, Write},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
@@ -10,9 +11,14 @@ use std::{
 use url::{Host, Url};
 
 const INVALID: &str = "Enter an HTTPS address without a username or password.";
+#[cfg(not(target_family = "wasm"))]
 const STOPPED: &str = "Stopped.";
+#[cfg(target_os = "macos")]
 const TOO_BIG: &str = "Page too large. Open it in your Mac browser.";
+#[cfg(not(target_os = "macos"))]
+const TOO_BIG: &str = "Page too large. Open it in your own browser.";
 const LIMIT: usize = 512 * 1024;
+#[cfg(not(target_family = "wasm"))]
 const MAX_OUTPUT: usize = LIMIT + 96 * 1024;
 
 fn local(url: &Url) -> bool {
@@ -47,6 +53,7 @@ pub(super) fn address(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), String> {
     let mut current = address(url.as_str())?;
     for _ in 0..=5 {
@@ -68,35 +75,7 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
             serde_json::from_slice(metadata).map_err(|_| "Invalid response status.")?;
         match meta["http_code"].as_u64().ok_or("Missing HTTP status.")? {
             200..=299 => {
-                let mime = meta["content_type"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .split(';')
-                    .next()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_ascii_lowercase();
-                if !matches!(
-                    mime.as_str(),
-                    "" | "text/html" | "application/xhtml+xml" | "text/plain"
-                ) || page.contains(&0)
-                {
-                    return Err("This browser displays HTML and text only.".into());
-                }
-                let text = match std::str::from_utf8(page) {
-                    Ok(s) => s.to_owned(),
-                    Err(_) => encoding_rs::WINDOWS_1252.decode(page).0.into_owned(),
-                };
-                let html = if mime == "text/plain" {
-                    format!(
-                        "<pre>{}</pre>",
-                        text.replace('&', "&amp;")
-                            .replace('<', "&lt;")
-                            .replace('>', "&gt;")
-                    )
-                } else {
-                    text
-                };
+                let html = document(meta["content_type"].as_str().unwrap_or_default(), page)?;
                 return Ok((current, html));
             }
             301 | 302 | 303 | 307 | 308 => {
@@ -118,11 +97,76 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
     Err("Too many redirects.".into())
 }
 
+/// Decode a complete HTML or text response.
+fn document(content_type: &str, page: &[u8]) -> Result<String, String> {
+    let mime = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    if !matches!(
+        mime.as_str(),
+        "" | "text/html" | "application/xhtml+xml" | "text/plain"
+    ) || page.contains(&0)
+    {
+        return Err("This browser displays HTML and text only.".into());
+    }
+    let text = match std::str::from_utf8(page) {
+        Ok(s) => s.to_owned(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode(page).0.into_owned(),
+    };
+    Ok(if mime == "text/plain" {
+        format!(
+            "<pre>{}</pre>",
+            text.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        )
+    } else {
+        text
+    })
+}
+
+/// The web page fetches with CORS rules and no cookies. The outer browser
+/// follows redirects, so only the final address can be checked here.
+#[cfg(target_family = "wasm")]
+pub(super) fn start(
+    url: &Url,
+    done: impl FnOnce(Result<(Url, String), String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    use crate::web::{Call, Failure, Fetch};
+    let current = address(url.as_str())?;
+    let call = Call {
+        url: current.to_string(),
+        headers: serde_json::json!({}),
+        body: None,
+        seconds: 12,
+        limit: LIMIT,
+    };
+    Ok(Fetch::start(call, move |result| {
+        done(match result {
+            Ok(page) if !(200..=299).contains(&page.status) => {
+                Err(format!("HTTP {}. Could not load the page.", page.status))
+            }
+            Ok(page) => address(&page.url).and_then(|last| {
+                if !local(&current) && local(&last) {
+                    return Err("Unsafe redirect blocked.".into());
+                }
+                Ok((last, document(&page.content_type, &page.data)?))
+            }),
+            Err(Failure::TimedOut) => Err("The server timed out.".into()),
+            Err(Failure::TooLarge) => Err(TOO_BIG.into()),
+            Err(Failure::Blocked) => Err("This site blocks other web pages. Try New Tab.".into()),
+        })
+    }))
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn request(url: &Url, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
     // Keep URLs out of process arguments. Disable personal curl configs,
     // proxies and URL globbing. No cookies, credentials or referrer.
-    let mut child = Command::new("/usr/bin/curl")
-        .env_clear()
+    let mut child = crate::platform::curl()
         .args([
             "-q",
             "--silent",

@@ -329,7 +329,7 @@ impl Manager {
             _ => {}
         }
         if let Some(parent) = p.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         write_file(&p.path, current.as_bytes())
     }

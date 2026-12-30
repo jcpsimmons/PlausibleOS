@@ -12,8 +12,13 @@ pub mod gdi;
 pub mod help;
 #[cfg(target_os = "macos")]
 pub mod host;
+#[cfg(not(any(target_os = "macos", target_family = "wasm")))]
+#[path = "host/portable.rs"]
+pub mod host;
 pub mod icons;
 pub mod kernel;
+#[path = "host/layout.rs"]
+mod layout;
 pub mod mainapps;
 pub mod manager;
 pub mod media;
@@ -22,6 +27,10 @@ pub mod notepad;
 pub mod organizer;
 pub mod paint;
 pub mod pi;
+pub mod platform;
 pub mod pointer;
+mod present;
 pub mod printing;
+#[cfg(target_family = "wasm")]
+pub mod web;
 pub mod write;

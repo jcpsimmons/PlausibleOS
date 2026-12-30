@@ -9,10 +9,10 @@ use metal::{
 use objc::rc::autoreleasepool;
 use winit::{dpi::PhysicalSize, window::Window};
 
-use super::layout::{Area, Layout, Mode};
 use crate::{
     api::Cursor,
     gdi::Canvas,
+    layout::{Area, Layout, Mode},
     pointer::{self, Patch},
 };
 

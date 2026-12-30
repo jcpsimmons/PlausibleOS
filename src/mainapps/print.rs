@@ -73,15 +73,13 @@ impl Print {
         }
         let (send, recv) = mpsc::channel();
         self.pending = Some(recv);
-        let queued = std::thread::Builder::new()
-            .name("PlausibleOS CUPS".into())
-            .spawn(move || {
-                #[cfg(target_os = "macos")]
-                let snapshot = cups::queues();
-                #[cfg(not(target_os = "macos"))]
-                let snapshot = Err("The queue viewer requires macOS.".to_owned());
-                let _ = send.send(snapshot);
-            });
+        let queued = crate::platform::spawn("PlausibleOS CUPS", move || {
+            #[cfg(target_os = "macos")]
+            let snapshot = cups::queues();
+            #[cfg(not(target_os = "macos"))]
+            let snapshot = Err("The queue viewer requires macOS.".to_owned());
+            let _ = send.send(snapshot);
+        });
         if let Err(e) = queued {
             self.pending = None;
             self.error = Some(e.to_string())

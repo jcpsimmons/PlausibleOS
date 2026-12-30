@@ -94,7 +94,7 @@ impl File {
             _ => {}
         }
         if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         write_file(&self.path, next.as_bytes())?;
         self.loaded = Some(next);

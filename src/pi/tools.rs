@@ -1,13 +1,12 @@
 //! PI.C szTools, DoRead, DoWrite and DoEdit. Only run after approval.
 //! Relative names address the selected folder. No DOS process or DLL reload.
-use crate::files::{Folder, Staged, open_at};
+use crate::files::{Folder, Staged};
+use crate::platform::fs::{self, Metadata, MetadataExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     ffi::CString,
-    fs::{self, Metadata},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::MetadataExt,
     path::Path,
 };
 
@@ -175,20 +174,19 @@ impl Tool {
                 if meta.len() > max as u64 {
                     return Err(format!("File exceeds {max} bytes."));
                 }
-                let file =
-                    open_at(&folder.fd, &name, libc::O_RDONLY).map_err(|_| "Cannot open file.")?;
-                let check = || {
+                let mut file = folder.read(&name).map_err(|_| "Cannot open file.")?;
+                let check = |file: &fs::File| {
                     file.metadata()
                         .and_then(|m| crate::kernel::unchanged(&meta, &m))
                         .map_err(|_| "File changed.")
                 };
-                check()?;
+                check(&file)?;
                 let mut s = String::new();
-                (&file)
+                (&mut file)
                     .take(max as u64 + 1)
                     .read_to_string(&mut s)
                     .map_err(|_| "Cannot read UTF-8 text.")?;
-                check()?;
+                check(&file)?;
                 if s.len() > max || !text(&s) {
                     return Err("Expected a UTF-8 text file.".into());
                 }

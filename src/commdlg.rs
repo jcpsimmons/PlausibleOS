@@ -9,6 +9,7 @@ mod input;
 mod tests;
 mod view;
 
+use crate::platform::fs::{self, MetadataExt};
 use crate::{
     api::{Action, Cursor, Event, Input, Key, Mouse},
     gdi::Rect,
@@ -18,11 +19,7 @@ use crate::{
     },
 };
 use files::Listing;
-use std::{
-    fs,
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
@@ -113,10 +110,7 @@ pub struct FileDialog {
 impl FileDialog {
     /// Passed a filename for Save As, or None for Open.
     pub fn new(name: Option<String>, extensions: Vec<&'static str>) -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home = crate::platform::home();
         Self::at(home, name, extensions)
     }
 
@@ -342,6 +336,15 @@ impl FileDialog {
         Response::Pending
     }
 
+    /// The way out to the host's own file panel.
+    fn native_label(&self) -> &'static str {
+        use crate::platform::words;
+        if self.save {
+            words::NATIVE_SAVE
+        } else {
+            words::NATIVE_PICKER
+        }
+    }
     // FILEOPEN.C::OKButtonPressed, FListAll and AppendExt. Evaluate an
     // existing directory before interpreting missing extensions or filters.
     fn accept(&mut self) -> Response {

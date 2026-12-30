@@ -3,6 +3,7 @@
 //! The boot names are the original VGA profile's compatibility aliases.
 //! Options can expose the corresponding host devices without installing drivers.
 use super::*;
+use crate::platform::words;
 
 #[derive(Default)]
 pub struct Setup {
@@ -54,11 +55,11 @@ impl Setup {
             return description.into();
         }
         match i {
-            0 => format!("Metal / {w} x {h} desktop"),
+            0 => format!("{} / {w} x {h} desktop", words::DISPLAY),
             1 => self
                 .keyboard
                 .as_ref()
-                .map(|s| format!("macOS / {s}"))
+                .map(|s| format!("{} / {s}", words::SYSTEM))
                 .unwrap_or_else(|| description.into()),
             2 => {
                 let handed = if crate::control::swap_mouse_buttons() {
@@ -67,7 +68,7 @@ impl Setup {
                     "right"
                 };
                 let ms = crate::control::double_click_ms();
-                format!("macOS / {handed}-handed / {ms} ms")
+                format!("{} / {handed}-handed / {ms} ms", words::SYSTEM)
             }
             _ => description.into(),
         }
@@ -98,19 +99,19 @@ const DRIVERS: [Driver; 4] = [
         label: "Display:",
         key: "display.drv",
         boot: "vga.drv",
-        description: "Metal / VGA pixel buffer",
+        description: words::DISPLAY_DRIVER,
     },
     Driver {
         label: "Keyboard:",
         key: "keyboard.typ",
         boot: "",
-        description: "macOS keyboard and text input",
+        description: words::KEYBOARD_DRIVER,
     },
     Driver {
         label: "Mouse:",
         key: "mouse.drv",
         boot: "mouse.drv",
-        description: "macOS pointer and trackpad",
+        description: words::MOUSE_DRIVER,
     },
     Driver {
         label: "Network:",

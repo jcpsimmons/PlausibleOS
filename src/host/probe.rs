@@ -16,9 +16,11 @@ use winit::{
 use super::{
     Session,
     appkit::{self, Native},
+};
+use crate::{
+    api::{Cursor, HostAction, Input, Key, Kind, Mods},
     layout::{Mode, VGA},
 };
-use crate::api::{Cursor, HostAction, Input, Key, Kind, Mods};
 
 pub fn host_test() -> Result<(), String> {
     let events = EventLoop::<Native>::with_user_event()

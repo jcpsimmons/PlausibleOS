@@ -210,7 +210,7 @@ impl Paint {
         let (w, h) = layout.tile;
         let mut job = PrintJob::new(self.title());
         let mut sheet = blank_page();
-        let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+        let now = crate::platform::now();
         for y in (0..image.h).step_by(h as usize) {
             for x in (0..image.w).step_by(w as usize) {
                 if !job.is_empty() {

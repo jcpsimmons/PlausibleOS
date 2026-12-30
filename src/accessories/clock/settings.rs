@@ -181,7 +181,7 @@ impl Clock {
             return Err("Clock settings file is too large.".into());
         }
         if let Some(parent) = profile.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            crate::platform::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         write_file(&profile.path, output.as_bytes())
     }

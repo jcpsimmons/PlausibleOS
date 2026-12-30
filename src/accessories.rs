@@ -35,9 +35,7 @@ pub fn with_wall_time<T>(instant: OffsetDateTime, run: impl FnOnce() -> T) -> T 
 }
 
 fn local_time() -> OffsetDateTime {
-    REPLAY_TIME.get().unwrap_or_else(|| {
-        OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
-    })
+    REPLAY_TIME.get().unwrap_or_else(crate::platform::now)
 }
 
 #[test]

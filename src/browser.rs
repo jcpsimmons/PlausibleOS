@@ -12,14 +12,12 @@ use crate::{
     },
 };
 use page::Page;
-use std::{
-    cell::RefCell,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+#[cfg(not(target_family = "wasm"))]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
+use std::{cell::RefCell, sync::mpsc};
 use url::Url;
 
 fn home() -> Url {
@@ -39,9 +37,36 @@ pub(crate) fn external_url(raw: &str) -> Option<String> {
 }
 
 struct Transfer {
+    #[cfg(not(target_family = "wasm"))]
     cancel: Arc<AtomicBool>,
+    #[cfg(target_family = "wasm")]
+    _fetch: Option<crate::web::Fetch>,
     rx: mpsc::Receiver<Result<(Url, String), String>>,
 }
+#[cfg(target_family = "wasm")]
+impl Transfer {
+    fn start(url: Url) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let failed = tx.clone();
+        let fetch = net::start(&url, move |result| drop(tx.send(result)))
+            .map_err(|e| drop(failed.send(Err(e))))
+            .ok();
+        Self { _fetch: fetch, rx }
+    }
+}
+#[cfg(not(target_family = "wasm"))]
+impl Transfer {
+    fn start(url: Url) -> Self {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(net::fetch(&url, &flag));
+        });
+        Self { cancel, rx }
+    }
+}
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Transfer {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
@@ -121,13 +146,7 @@ impl Browser {
         let local = assets::local(&url);
         self.set_html(local.unwrap_or_default().to_owned(), local.is_some());
         if self.live {
-            let cancel = Arc::new(AtomicBool::new(false));
-            let flag = cancel.clone();
-            let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = tx.send(net::fetch(&url, &flag));
-            });
-            self.job = Some(Transfer { cancel, rx });
+            self.job = Some(Transfer::start(url));
             self.status = "Connecting...".into();
         } else {
             self.status = if local.is_some() {
@@ -330,7 +349,7 @@ impl App for Browser {
                 "&File",
                 vec![
                     Item::new("Open &Location...\tCtrl+L", "location"),
-                    Item::new("Open in &Mac Browser", "external"),
+                    Item::new(crate::platform::words::OPEN_EXTERNAL, "external"),
                     Item::new("&Copy Address", "copy"),
                     Item::sep(),
                     Item::new("E&xit", "exit"),

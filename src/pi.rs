@@ -9,14 +9,15 @@ mod view;
 use crate::{api::*, gdi::*, notepad::dialogs::Field};
 use serde_json::{Value, json};
 use settings::{Outcome, Settings};
+#[cfg(not(target_family = "wasm"))]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::mpsc,
 };
 use tools::Tool;
 
@@ -33,11 +34,47 @@ enum Reply {
     Chat(Result<Value, String>),
 }
 
+/// One request to a provider, with everything the worker needs.
+enum Ask {
+    Models(Provider),
+    Chat(Provider, Vec<Value>, bool),
+}
+
 struct Job {
+    #[cfg(not(target_family = "wasm"))]
     cancel: Arc<AtomicBool>,
+    #[cfg(target_family = "wasm")]
+    _fetch: Option<crate::web::Fetch>,
     rx: mpsc::Receiver<Reply>,
 }
+#[cfg(target_family = "wasm")]
 impl Job {
+    /// Dropping the fetch aborts it, as the flag does for a worker.
+    fn ask(ask: Ask) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let reply = tx.clone();
+        let (started, failed): (_, fn(String) -> Reply) = match ask {
+            Ask::Models(p) => (
+                backend::start_models(&p, move |r| drop(tx.send(Reply::Models(r)))),
+                |e| Reply::Models(Err(e)),
+            ),
+            Ask::Chat(p, history, tools) => (
+                backend::start_chat(&p, &history, tools, move |r| drop(tx.send(Reply::Chat(r)))),
+                |e| Reply::Chat(Err(e)),
+            ),
+        };
+        let fetch = started.map_err(|e| drop(reply.send(failed(e)))).ok();
+        Self { _fetch: fetch, rx }
+    }
+}
+#[cfg(not(target_family = "wasm"))]
+impl Job {
+    fn ask(ask: Ask) -> Self {
+        Self::start(move |flag| match ask {
+            Ask::Models(p) => Reply::Models(backend::models(&p, flag)),
+            Ask::Chat(p, history, tools) => Reply::Chat(backend::chat(&p, &history, tools, flag)),
+        })
+    }
     fn start(f: impl FnOnce(&AtomicBool) -> Reply + Send + 'static) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
@@ -48,6 +85,7 @@ impl Job {
         Self { cancel, rx }
     }
 }
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Job {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
@@ -121,6 +159,12 @@ impl Pi {
             pi.say(
                 Speaker::Tool,
                 "Choose Providers to add a server and pick a model.",
+            );
+        }
+        if live && crate::platform::KEYS_LAST_ONE_SESSION {
+            pi.say(
+                Speaker::Tool,
+                "API keys stay in memory here. Enter yours again next time.",
             );
         }
         pi
@@ -220,9 +264,7 @@ impl Pi {
         let history = self.messages.clone();
         let tools = self.folder.is_some();
         self.status = "Thinking...".into();
-        self.job = Some(Job::start(move |flag| {
-            Reply::Chat(backend::chat(&p, &history, tools, flag))
-        }));
+        self.job = Some(Job::ask(Ask::Chat(p, history, tools)));
     }
     fn answer(&mut self, msg: Value) -> Result<(), String> {
         let text = msg["content"].as_str().unwrap_or_default();
@@ -312,11 +354,7 @@ impl Pi {
             Outcome::None => {}
             Outcome::Copy(t) => return Action::Copy(t),
             Outcome::Paste => return Action::Paste,
-            Outcome::List(p) => {
-                self.job = Some(Job::start(move |flag| {
-                    Reply::Models(backend::models(&p, flag))
-                }))
-            }
+            Outcome::List(p) => self.job = Some(Job::ask(Ask::Models(p))),
             Outcome::Cancel => {
                 self.job = None;
                 self.settings = None;

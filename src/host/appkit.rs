@@ -18,7 +18,7 @@ use objc::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::{event_loop::EventLoopProxy, window::Window};
 
-use super::layout::Mode;
+use crate::layout::Mode;
 
 type Id = *mut Object;
 

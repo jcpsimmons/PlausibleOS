@@ -5,7 +5,8 @@
 //! handles common commands and never forwards input to a shell.
 use super::*;
 use crate::kernel::read_file;
-use std::{collections::VecDeque, fs, path::PathBuf};
+use crate::platform::fs;
+use std::{collections::VecDeque, path::PathBuf};
 use time::OffsetDateTime;
 
 // WIN386R/VMDOSAPP/FONTS/EGA12.FNT. The 8x12 strike's glyphs are
@@ -33,9 +34,7 @@ pub struct Prompt {
 }
 impl Default for Prompt {
     fn default() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home = crate::platform::home();
         Self {
             cwd: home.clone(),
             home,
@@ -223,7 +222,7 @@ impl Prompt {
     }
     fn set_directory(&mut self, arg: &str) -> Result<(), &'static str> {
         let (drive, path) = self.resolve(arg)?;
-        if !path.is_dir() {
+        if !fs::is_dir(&path) {
             return Err("Invalid directory");
         }
         self.drive_dirs[Self::drive_slot(self.drive)] = Some(self.cwd.clone());
@@ -245,7 +244,7 @@ impl Prompt {
             (false, arg)
         };
         let (drive, mut path) = self.resolve(arg)?;
-        let pattern = if path.is_dir() {
+        let pattern = if fs::is_dir(&path) {
             "*".to_owned()
         } else {
             let mask = path

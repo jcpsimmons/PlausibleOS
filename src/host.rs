@@ -4,7 +4,6 @@ mod appkit;
 mod clipboard;
 mod gpu;
 mod input;
-mod layout;
 mod print;
 mod probe;
 mod sheet;
@@ -31,12 +30,12 @@ use winit::{
     window::{Fullscreen, Window, WindowId},
 };
 
+use crate::layout::{Layout, Mode, VGA, default_window, vga_window};
 use crate::{
     api::{HostAction, Input, Mods},
     desktop::Desktop,
 };
 use appkit::{Menu, Native};
-use layout::{Layout, Mode, VGA, default_window, vga_window};
 
 pub use gpu::metal_test;
 pub use probe::host_test;

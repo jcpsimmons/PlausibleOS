@@ -3,12 +3,7 @@ use plausibleos::{
     api::{Input, Key, Kind, Mods},
     desktop::Desktop,
 };
-use std::{
-    env,
-    ffi::OsString,
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::{env, ffi::OsString, path::Path, process::ExitCode};
 
 const USAGE: &str = "PlausibleOS for Apple Silicon
 
@@ -143,17 +138,17 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
             Err(USAGE.into())
         }
         _ => {
-            #[cfg(target_os = "macos")]
+            #[cfg(not(target_family = "wasm"))]
             {
                 let skip = usize::from(
                     args.first()
                         .is_some_and(|s| s == "--" || s.to_string_lossy().starts_with("-psn_")),
                 );
-                plausibleos::host::run(args.into_iter().skip(skip).map(PathBuf::from).collect())
+                plausibleos::host::run(args.into_iter().skip(skip).map(Into::into).collect())
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_family = "wasm")]
             {
-                Err("The native application requires macOS and Metal.".into())
+                Err("Build the web page with scripts/build-web.sh.".into())
             }
         }
     }

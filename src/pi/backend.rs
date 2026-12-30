@@ -2,10 +2,11 @@
 //! system HTTP client with a private pipe in place of the Win16 modem.
 use super::Provider;
 use serde_json::{Value, json};
+use std::net::{IpAddr, Ipv6Addr};
+#[cfg(not(target_family = "wasm"))]
 use std::{
     io::{Read, Write},
-    net::{IpAddr, Ipv6Addr},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
@@ -13,6 +14,7 @@ use std::{
 
 const BAD_URL: &str = "Enter an HTTPS base URL or a local HTTP address.";
 const BAD_REPLY: &str = "Expected an OpenAI chat completion.";
+#[cfg(not(target_family = "wasm"))]
 const STOPPED: &str = "Stopped.";
 const MAX_REPLY: usize = 8 * 1024 * 1024;
 const MAX_INPUT: usize = 2 * 1024 * 1024;
@@ -93,8 +95,12 @@ pub(super) fn validate(p: &Provider) -> Result<(), String> {
     endpoint(p).map(|_| ())
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn models(p: &Provider, cancel: &AtomicBool) -> Result<Vec<String>, String> {
-    let response = request(p, None, cancel)?;
+    model_ids(request(p, None, cancel)?)
+}
+
+fn model_ids(response: Value) -> Result<Vec<String>, String> {
     let items = response["data"]
         .as_array()
         .ok_or("No model list. Enter the model ID manually.")?;
@@ -110,12 +116,18 @@ pub(super) fn models(p: &Provider, cancel: &AtomicBool) -> Result<Vec<String>, S
     Ok(ids)
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn chat(
     p: &Provider,
     messages: &[Value],
     tools: bool,
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
+    let response = request(p, Some(&turn(p, messages, tools)?), cancel)?;
+    assistant(&response["choices"][0]["message"], tools)
+}
+
+fn turn(p: &Provider, messages: &[Value], tools: bool) -> Result<Value, String> {
     if p.model.trim().is_empty() {
         return Err("Choose a model first.".into());
     }
@@ -123,8 +135,7 @@ pub(super) fn chat(
     if tools {
         body["tools"] = super::tools::definitions();
     }
-    let response = request(p, Some(&body), cancel)?;
-    assistant(&response["choices"][0]["message"], tools)
+    Ok(body)
 }
 
 // Do not relay arbitrary response fields or accept a provider-supplied
@@ -172,16 +183,80 @@ fn assistant(message: &Value, tools: bool) -> Result<Value, String> {
     Ok(reply)
 }
 
-fn request(p: &Provider, body: Option<&Value>, cancel: &AtomicBool) -> Result<Value, String> {
-    if cancel.load(Ordering::Relaxed) {
-        return Err(STOPPED.into());
-    }
+fn address(p: &Provider, body: Option<&Value>) -> Result<(String, Option<String>), String> {
     let suffix = if body.is_some() {
         "/chat/completions"
     } else {
         "/models"
     };
     let url = format!("{}{suffix}", endpoint(p)?);
+    let data = body.map(Value::to_string);
+    if data.as_ref().is_some_and(|data| data.len() > MAX_INPUT) {
+        return Err("Conversation too long. Start a new session.".into());
+    }
+    Ok((url, data))
+}
+
+/// The browser sends the same request through fetch. The page's origin must
+/// be allowed by the provider's CORS policy.
+#[cfg(target_family = "wasm")]
+fn request(
+    p: &Provider,
+    body: Option<&Value>,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    let (url, data) = address(p, body)?;
+    let mut headers = json!({"Accept":"application/json","Content-Type":"application/json"});
+    if !p.key.is_empty() {
+        headers["Authorization"] = json!(format!("Bearer {}", p.key));
+    }
+    let seconds = if body.is_some() { 180 } else { 30 };
+    let call = crate::web::Call {
+        url,
+        headers,
+        body: data,
+        seconds,
+        limit: MAX_REPLY,
+    };
+    Ok(crate::web::Fetch::start(call, move |result| {
+        use crate::web::Failure;
+        done(match result {
+            Ok(page) => decode(page.status.to_string().as_bytes(), &page.data),
+            Err(Failure::TimedOut) => Err("Provider timed out.".into()),
+            Err(Failure::TooLarge) => Err("Provider reply too large.".into()),
+            Err(Failure::Blocked) => {
+                Err("Cannot connect. The server must allow browser requests (CORS).".into())
+            }
+        })
+    }))
+}
+
+#[cfg(target_family = "wasm")]
+pub(super) fn start_models(
+    p: &Provider,
+    done: impl FnOnce(Result<Vec<String>, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    request(p, None, move |reply| done(reply.and_then(model_ids)))
+}
+
+#[cfg(target_family = "wasm")]
+pub(super) fn start_chat(
+    p: &Provider,
+    messages: &[Value],
+    tools: bool,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) -> Result<crate::web::Fetch, String> {
+    request(p, Some(&turn(p, messages, tools)?), move |reply| {
+        done(reply.and_then(|r| assistant(&r["choices"][0]["message"], tools)))
+    })
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn request(p: &Provider, body: Option<&Value>, cancel: &AtomicBool) -> Result<Value, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(STOPPED.into());
+    }
+    let (url, data) = address(p, body)?;
     // Quoted curl config lines use backslash and double quote escaping.
     // JSON-quoting a serialized JSON document preserves its original bytes.
     let mut config = format!("url = {}\n", json!(url));
@@ -191,17 +266,12 @@ fn request(p: &Provider, body: Option<&Value>, cancel: &AtomicBool) -> Result<Va
             json!(format!("Authorization: Bearer {}", p.key))
         ));
     }
-    if let Some(body) = body {
-        let data = body.to_string();
-        if data.len() > MAX_INPUT {
-            return Err("Conversation too long. Start a new session.".into());
-        }
+    if let Some(data) = data {
         config.push_str(&format!("data-raw = {}\n", json!(data)));
     }
     // No .curlrc, implicit proxies, redirects, secrets in arguments, or
     // provider/curl error bodies in GUI messages.
-    let mut child = Command::new("/usr/bin/curl")
-        .env_clear()
+    let mut child = crate::platform::curl()
         .args([
             "-q",
             "--silent",
@@ -271,19 +341,23 @@ fn request(p: &Provider, body: Option<&Value>, cancel: &AtomicBool) -> Result<Va
         _ => return Err("Cannot connect. Check the provider URL.".into()),
     }
     let status = data.split_off(data.len() - 3);
-    match status.as_slice() {
+    decode(&status, &data)
+}
+
+fn decode(status: &[u8], data: &[u8]) -> Result<Value, String> {
+    match status {
         b"401" | b"403" => return Err("Access denied. Check the API key.".into()),
         b"429" => return Err("Provider rate limit. Try again later.".into()),
         [b'2', _, _] => {}
         _ => {
             return Err(format!(
                 "HTTP {}. Check provider settings.",
-                String::from_utf8_lossy(&status)
+                String::from_utf8_lossy(status)
             ));
         }
     }
     let response: Value =
-        serde_json::from_slice(&data).map_err(|_| "Invalid JSON. Check the provider URL.")?;
+        serde_json::from_slice(data).map_err(|_| "Invalid JSON. Check the provider URL.")?;
     if !response["error"].is_null() {
         return Err("Provider rejected the request.".into());
     }
