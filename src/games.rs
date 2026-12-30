@@ -39,7 +39,7 @@ static PATIENCE: Info = Info {
     name: "Janus Patience",
     command: "PATIENCE.EXE",
     window: Rect::new(12, 6, 616, 462),
-    min: (520, 380),
+    min: (520, 400),
     fixed: false,
     icon: art::patience_icon,
     create: |dir| Box::new(patience::Patience::new(dir.map(|d| d.join("PATIENCE.INI")))),

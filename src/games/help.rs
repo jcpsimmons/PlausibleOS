@@ -101,6 +101,7 @@ static PATIENCE: LazyLock<Book> = LazyLock::new(|| {
                 body: &[
                     "Standard scoring starts each deal at zero. A card to a foundation earns 10, from the waste to a column 5, and turning up a card 5. Taking a card back from a foundation costs 15. Gathering the waste costs 100 when drawing one and 20 when drawing three. The score stops at zero.",
                     "Cumulative scoring carries a total from deal to deal. A deal costs 52 on your first move, and each card on a foundation pays 5. You get one pass through the stock when drawing one and three passes when drawing three. Options, Zero the total starts over.",
+                    "Changing the draw or the scoring restarts the deal.",
                 ],
             },
         ],
