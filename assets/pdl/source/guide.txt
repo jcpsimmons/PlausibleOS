@@ -10,7 +10,7 @@ Program Manager is home base. Programs live in groups, and closing Program Manag
 Double-click an icon to start it. If you would rather type, use [File, Run>run].
 == run | Start a program | run, start, launch, command line
 Double-click a program icon, or select it with the arrow keys and press Enter. Hold Shift while you do it and the program starts minimized.
-Or choose *Run* from the *File* menu and type a name: NOTEPAD, PBRUSH, CALC, WRITE, WINFILE, PI or JANUS. You can put one document after the name. Use quotes if the path has spaces.
+Or choose *Run* from the *File* menu and type a name: NOTEPAD, PBRUSH, CALC, WRITE, WINFILE, PI, JANUS or WEBRING. You can put one document after the name. Use quotes if the path has spaces.
 - NOTEPAD "~/Documents/My notes.txt"
 - WRITE A:\letter.wri
 Run only starts the programs that ship inside PlausibleOS. It never hands your text to a Mac shell, and it cannot start a Windows EXE.
@@ -353,6 +353,12 @@ Ctrl+L :: Open an address
 F5 :: Reload
 Alt+Left :: Back
 Alt+Right :: Forward
+== webring | PDL Webring | webring, ring, hotlist, bookmark, guestbook, join
+A ring of hand-made pages with no JavaScript. Choose *PDL Webring* in the *Main* group, or *Ring Directory* from the *Ring* menu in [Janus Navigator>janus].
+*Previous Site*, *Next Site* and *Random Site* on the *Ring* menu walk the ring. The list that ships inside the app works without a network.
+*Add This Page* on the *Hotlist* menu saves an address. *Show Hotlist* lists what you saved, with a link to remove each one.
+To fill in a form, click a box and type. Tab goes to the next one and Enter sends it.
+To put your own page in the ring, read docs/WEBRING.md in the PlausibleOS source.
 
 = glossary | Glossary
 == asset pack | asset pack

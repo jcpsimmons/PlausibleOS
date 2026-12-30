@@ -35,6 +35,8 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ![Janus Navigator showing the bundled homepage](docs/screenshots/Navigator.png)
 
+Navigator is also the way into the PlausibleOS webring, a ring of hand-made pages with no JavaScript. Open **Main → PDL Webring** or use the **Ring** menu. **Hotlist** saves the addresses you want back. [How to make a page and join](docs/WEBRING.md).
+
 ## PDL Net
 
 Terminal can call a bulletin board now. PDL Net is one you run yourself, with message boards, private mail, a wall and net send.

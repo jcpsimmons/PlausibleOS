@@ -9,7 +9,8 @@ use std::fmt::Write;
 
 const LEGACY: &str = "; PlausibleOS Program Manager 1";
 const PI_LAYOUT: &str = "; PlausibleOS Program Manager 2";
-const HEADER: &str = "; PlausibleOS Program Manager 3";
+const BROWSER_LAYOUT: &str = "; PlausibleOS Program Manager 3";
+const HEADER: &str = "; PlausibleOS Program Manager 4";
 const LIMIT: usize = 2 * 1024 * 1024;
 
 // PMGSEG.C WriteINIFile and PMINIT.C ReadConfigFile. Save the normal
@@ -44,6 +45,7 @@ impl Manager {
         let mut manager = Self::default();
         manager.install(Kind::Pi);
         manager.install(Kind::Browser);
+        manager.install(Kind::Webring);
         manager.replace_dead_games();
         // The stock group has nothing left in it once the dead pair is gone.
         if let Some(group) = manager.games_group() {
@@ -260,7 +262,9 @@ impl Manager {
         }
         let mut lines = s.lines();
         let version = lines.next()?;
-        if !matches!(version, LEGACY | PI_LAYOUT | HEADER) || lines.next()? != "[Settings]" {
+        if !matches!(version, LEGACY | PI_LAYOUT | BROWSER_LAYOUT | HEADER)
+            || lines.next()? != "[Settings]"
+        {
             return None;
         }
         let mut m = Self::default();
@@ -280,6 +284,7 @@ impl Manager {
             None => {
                 m.install(Kind::Pi);
                 m.install(Kind::Browser);
+                m.install(Kind::Webring);
                 return Some(m);
             }
             Some("[Groups]") => {}
@@ -360,8 +365,11 @@ impl Manager {
         if version == LEGACY {
             m.install(Kind::Pi);
         }
-        if version != HEADER {
+        if matches!(version, LEGACY | PI_LAYOUT) {
             m.install(Kind::Browser);
+        }
+        if version != HEADER {
+            m.install(Kind::Webring);
         }
         Some(m)
     }
@@ -437,7 +445,7 @@ mod tests {
         {
             let shell = Manager::with_settings(path.clone());
             let items = &shell.groups[3].items;
-            assert_eq!(items.len(), 10);
+            assert_eq!(items.len(), 11);
             for (a, b) in items.iter().zip(&original.groups[3].items) {
                 assert_eq!((a.target, a.x, a.y), (b.target, b.x, b.y));
             }

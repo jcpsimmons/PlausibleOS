@@ -2,8 +2,35 @@
 use super::*;
 use std::sync::LazyLock;
 
+/// The bytes behind a bundled picture, for the webring validator.
+pub(super) fn picture_bytes(url: &Url) -> Option<&'static [u8]> {
+    raw(entry(url)?.as_str())
+}
+
+const IMAGE_SIDE: u32 = 1024;
+
+/// Decode a downloaded GIF, BMP or PNG. Limits keep a small file from
+/// expanding into a huge canvas.
+pub(super) fn decode(bytes: &[u8]) -> Option<Canvas> {
+    use image::ImageFormat::{Bmp, Gif, Png};
+    if !matches!(image::guess_format(bytes), Ok(Gif | Bmp | Png)) {
+        return None;
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(IMAGE_SIDE);
+    limits.max_image_height = Some(IMAGE_SIDE);
+    limits.max_alloc = Some(16 * 1024 * 1024);
+    reader.limits(limits);
+    Some(canvas(reader.decode().ok()?.to_rgba8()))
+}
+
 fn bitmap(bytes: &[u8]) -> Canvas {
-    let src = image::load_from_memory(bytes).unwrap().to_rgba8();
+    canvas(image::load_from_memory(bytes).unwrap().to_rgba8())
+}
+fn canvas(src: image::RgbaImage) -> Canvas {
     let mut dst = Canvas::new(src.width() as i32, src.height() as i32);
     for (pixel, p) in dst.pixels.iter_mut().zip(src.pixels()) {
         *pixel = if p[3] == 0 {
@@ -43,11 +70,17 @@ macro_rules! pages {
 
 macro_rules! pictures {
     ($($file:literal),*) => {
-        pub(super) fn picture(url:&Url)->Option<&'static Canvas>{
+        fn raw(name: &str) -> Option<&'static [u8]> {
+            match name {
+                $($file=>Some(include_bytes!(concat!("../../assets/browser/",$file))),)*
+                _=>None,
+            }
+        }
+        pub(super) fn picture(url:&Url)->Option<Arc<Canvas>>{
             match entry(url)?.as_str(){
                 $($file=>{
-                    static IMAGE:LazyLock<Canvas>=LazyLock::new(||bitmap(include_bytes!(concat!("../../assets/browser/",$file))));
-                    Some(&IMAGE)
+                    static IMAGE:LazyLock<Arc<Canvas>>=LazyLock::new(||Arc::new(bitmap(include_bytes!(concat!("../../assets/browser/",$file)))));
+                    Some(IMAGE.clone())
                 },)*
                 _=>None,
             }
@@ -65,6 +98,7 @@ pages!(
     "PANEMOG.HTM",
     "PATREON.HTM",
     "PDL.HTM",
+    "RING.HTM",
     "SHOWREEL.HTM",
     "SKRRT.HTM",
     "X.HTM",

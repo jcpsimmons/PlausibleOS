@@ -95,7 +95,7 @@ fn program(kind: Kind) -> &'static Icon {
         Kind::SoundRecorder => icon!("soundrec"),
         Kind::Help => icon!("winhelp"),
         Kind::Pi => icon!("pi"),
-        Kind::Browser => icon!("janus"),
+        Kind::Browser | Kind::Webring => icon!("janus"),
         // draw() asks the app catalog for these.
         Kind::App(_) => icon!("pmgroup"),
         Kind::Game(game) => (game.info().icon)(),
