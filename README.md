@@ -101,3 +101,9 @@ This is a partial desktop and application port. The Games group contains the ori
 Open **dist/Compare.html** to compare original and Rust frames offline. The report embeds both images for each tested state. Choose **Tiled program groups** to inspect all four groups together. **1**, **2** and **3** select the original, Rust and difference mask. Use the arrow keys to move between captures and **/** to filter.
 
 [Verification notes](docs/VERIFICATION.md) cover the original build, capture provenance, source audit and hardware checks. [Port architecture](docs/PORT.md) follows a request from AppKit through the translated subsystems to Metal.
+
+## Get involved
+
+You can fix something here in an evening. The [bounty board](docs/BOUNTIES.md) lists what each program is still missing, how big the job is and which file to open first. Start with the [good first ports](docs/BOUNTIES.md#good-first-ports). None of them need a copy of Windows.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the build, the tests and what a pull request needs. If something looks wrong or an old file won't open, [send a bug report](https://github.com/jcpsimmons/PlausibleOS/issues/new/choose) with a screenshot.
