@@ -32,6 +32,7 @@ from pathlib import Path
 import re
 import sys
 
+sys.dont_write_bytecode = True  # verify-source.py is imported below
 ROOT = Path(__file__).resolve().parent.parent
 BOARD = Path('community/board')
 OUT_MD = Path('docs/BOUNTIES.md')
