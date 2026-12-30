@@ -1,12 +1,19 @@
 //! Pi for PlausibleOS. PI.C's conversation, tool queue and Stop semantics
 //! use a cancellable worker in place of polling PINET.DLL from the UI.
+mod apps;
 mod backend;
+mod build;
+mod guide;
+// Only the sandboxed interpreter uses all of it. The desktop parses.
+#[allow(dead_code)]
+mod script;
 mod settings;
 mod storage;
 mod tools;
 mod view;
 
-use crate::{api::*, gdi::*, notepad::dialogs::Field};
+use crate::{api::*, apps::AppId, gdi::*, notepad::dialogs::Field};
+use apps::{AppTool, Outcome as AppOutcome, Step};
 use serde_json::{Value, json};
 use settings::{Outcome, Settings};
 #[cfg(not(target_family = "wasm"))]
@@ -99,10 +106,32 @@ enum Speaker {
     Tool,
     Warning,
 }
+enum Call {
+    File(Tool),
+    App(AppTool),
+    /// Arguments Pi has to correct. The user never sees these.
+    Bad(String),
+}
 struct Request {
     id: String,
-    tool: Tool,
+    call: Call,
+    /// What the user is asked to allow, once the call is ready to run.
+    preview: Option<String>,
 }
+/// An app that was just installed. Its result waits for the first paint.
+struct Settling {
+    id: String,
+    app: AppId,
+    how: String,
+    since: u64,
+}
+/// Requests one message may cause. PI.C stops at eight. Building an app
+/// takes a guide, a script or three and an install.
+const FILE_ROUNDS: usize = 8;
+const APP_ROUNDS: usize = 20;
+/// Time a new window gets to paint before Pi hears how it went.
+const SETTLE_MS: u64 = 400;
+
 pub struct Pi {
     live: bool,
     locked: bool,
@@ -112,7 +141,16 @@ pub struct Pi {
     job: Option<Job>,
     folder: Option<PathBuf>,
     pending: VecDeque<Request>,
+    settling: Option<Settling>,
+    /// Apps installed in this window, with the last fault Pi was told of.
+    watched: Vec<(AppId, Option<String>)>,
+    /// Faults since the last message, for the next one to carry.
+    news: Vec<String>,
+    guided: bool,
+    /// The current reply has already had its unprompted test run.
+    tested: bool,
     rounds: usize,
+    allowed: usize,
     messages: Vec<Value>,
     start: usize,
     transcript: VecDeque<(Speaker, String)>,
@@ -121,6 +159,11 @@ pub struct Pi {
     now: u64,
     scroll: usize,
     drag: Option<i32>,
+}
+fn definitions() -> Value {
+    let mut all = tools::definitions();
+    all.as_array_mut().unwrap().extend(apps::definitions());
+    all
 }
 impl Pi {
     pub fn new(live: bool) -> Self {
@@ -142,7 +185,13 @@ impl Pi {
             job: None,
             folder: None,
             pending: VecDeque::new(),
+            settling: None,
+            watched: vec![],
+            news: vec![],
+            guided: false,
+            tested: false,
             rounds: 0,
+            allowed: FILE_ROUNDS,
             messages: vec![],
             start: 0,
             transcript: VecDeque::new(),
@@ -170,7 +219,7 @@ impl Pi {
         pi
     }
     fn busy(&self) -> bool {
-        self.job.is_some() || !self.pending.is_empty()
+        self.job.is_some() || !self.pending.is_empty() || self.settling.is_some()
     }
     fn say(&mut self, who: Speaker, text: &str) {
         self.scroll = 0;
@@ -202,6 +251,9 @@ impl Pi {
     fn reset(&mut self) {
         self.job = None;
         self.pending.clear();
+        self.settling = None;
+        self.news.clear();
+        self.guided = false;
         self.messages.clear();
         self.transcript.clear();
         self.start = 0;
@@ -211,6 +263,7 @@ impl Pi {
     fn fail(&mut self, msg: String) {
         self.job = None;
         self.pending.clear();
+        self.settling = None;
         if self.prompt.text().is_empty()
             && let Some(text) = self
                 .messages
@@ -238,6 +291,7 @@ impl Pi {
         self.prompt = Field::default();
         self.say(Speaker::User, &text);
         self.rounds = 0;
+        self.allowed = FILE_ROUNDS;
         // PI.C CB_TRIM, retaining complete user turns including tool outputs.
         while !self.messages.is_empty() && serde_json::to_vec(&self.messages).unwrap().len() > 50000
         {
@@ -249,20 +303,30 @@ impl Pi {
                 .find(|(_, m)| m["role"] == "user")
                 .map_or(self.messages.len(), |(i, _)| i);
             self.messages.drain(..n);
+            self.guided = false;
         }
         self.start = self.messages.len();
+        let text = if self.news.is_empty() || self.folder.is_none() {
+            text
+        } else {
+            format!("[{}] {text}", self.news.join(" "))
+        };
+        self.news.clear();
         self.messages.push(json!({"role":"user","content":text}));
         self.ask();
     }
     fn ask(&mut self) {
         self.rounds += 1;
-        if self.rounds > 8 {
-            self.fail("Stopped after eight requests.".into());
+        if self.rounds > self.allowed {
+            self.fail(format!("Stopped after {} requests.", self.allowed));
             return;
         }
         let p = self.providers[self.active].clone();
-        let history = self.messages.clone();
+        let mut history = self.messages.clone();
         let tools = self.folder.is_some();
+        if tools && cfg!(feature = "apps") {
+            history.insert(0, json!({"role":"system","content":guide::SYSTEM}));
+        }
         self.status = "Thinking...".into();
         self.job = Some(Job::ask(Ask::Chat(p, history, tools)));
     }
@@ -275,39 +339,173 @@ impl Pi {
             if self.folder.is_none() || calls.len() > 8 {
                 return Err("Unexpected tool request.".into());
             }
+            self.tested = false;
             for call in calls {
                 let f = &call["function"];
                 let id = call["id"].as_str().ok_or("Missing tool ID.")?.to_owned();
-                let tool = Tool::parse(
-                    f["name"].as_str().unwrap_or_default(),
-                    f["arguments"].as_str().unwrap_or_default(),
-                )?;
-                self.pending.push_back(Request { id, tool });
+                let name = f["name"].as_str().unwrap_or_default();
+                let args = f["arguments"].as_str().unwrap_or_default();
+                let call = match AppTool::parse(name, args) {
+                    Some(Ok(t)) => Call::App(t),
+                    Some(Err(e)) => Call::Bad(e),
+                    None => Call::File(Tool::parse(name, args)?),
+                };
+                if !matches!(call, Call::File(_)) {
+                    self.allowed = APP_ROUNDS;
+                }
+                self.pending.push_back(Request {
+                    id,
+                    call,
+                    preview: None,
+                });
             }
-            self.status = "Waiting for permission".into();
+            self.messages.push(msg);
             self.scroll = 0;
+            self.advance();
+            return Ok(());
         } else {
             self.status = "Ready".into();
         }
         self.messages.push(msg);
         Ok(())
     }
-    fn decide(&mut self, allow: bool) {
-        let Some(req) = self.pending.pop_front() else {
-            return;
-        };
-        let result = if allow {
-            req.tool
-                .run(self.folder.as_deref().unwrap())
-                .unwrap_or_else(|e| format!("Error: {e}"))
-        } else {
-            "User denied this request.".into()
-        };
-        self.say(Speaker::Tool, &result);
-        self.messages
-            .push(json!({"role":"tool","tool_call_id":req.id,"content":result}));
+    /// Work through the queue until something needs the user.
+    fn advance(&mut self) {
+        let root = self.folder.clone().unwrap_or_default();
+        while let Some(req) = self.pending.front_mut() {
+            let result = match &mut req.call {
+                Call::File(tool) => {
+                    req.preview = Some(tool.preview());
+                    break;
+                }
+                Call::Bad(e) => Err(std::mem::take(e)),
+                Call::App(tool) => {
+                    self.guided |= tool.is_guide();
+                    let step = if tool.is_run() && std::mem::replace(&mut self.tested, true) {
+                        Step::Done(Err("Only one app_run per reply. Call it again.".into()))
+                    } else {
+                        tool.prepare(&root)
+                    };
+                    match step {
+                        Step::Ask(preview) => {
+                            req.preview = Some(preview);
+                            break;
+                        }
+                        Step::Done(r) => r,
+                    }
+                }
+            };
+            let req = self.pending.pop_front().unwrap();
+            let quiet = matches!(&req.call, Call::App(t) if t.is_guide());
+            self.answer_tool(req.id, result, quiet);
+        }
         if self.pending.is_empty() {
             self.ask();
+        } else {
+            self.status = "Waiting for permission".into();
+            self.scroll = 0;
+        }
+    }
+    fn answer_tool(&mut self, id: String, result: Result<String, String>, quiet: bool) {
+        let result = result.unwrap_or_else(|e| format!("Error: {e}"));
+        self.say(
+            Speaker::Tool,
+            if quiet {
+                "Read the app guide."
+            } else {
+                &result
+            },
+        );
+        self.messages
+            .push(json!({"role":"tool","tool_call_id":id,"content":result}));
+    }
+    fn decide(&mut self, allow: bool) -> Action {
+        let Some(req) = self.pending.pop_front() else {
+            return Action::None;
+        };
+        let root = self.folder.clone().unwrap_or_default();
+        let mut result = match req.call {
+            _ if !allow => {
+                let text = "User denied this request.";
+                self.say(Speaker::Tool, text);
+                self.messages
+                    .push(json!({"role":"tool","tool_call_id":req.id,"content":text}));
+                self.advance();
+                return Action::None;
+            }
+            Call::File(tool) => tool.run(&root),
+            Call::Bad(e) => Err(e),
+            Call::App(tool) => match tool.run(&root) {
+                AppOutcome::Text(r) => r,
+                AppOutcome::Started(app, how) => {
+                    self.status = "Starting the app".into();
+                    self.watched.retain(|(a, _)| *a != app);
+                    self.watched.push((app, None));
+                    let open = crate::apps::status(app).windows > 0;
+                    self.settling = Some(Settling {
+                        id: req.id,
+                        app,
+                        how,
+                        since: self.now,
+                    });
+                    return if open {
+                        Action::None
+                    } else {
+                        Action::LaunchBeside(Kind::App(app))
+                    };
+                }
+            },
+        };
+        // A model that skipped the guide gets it with its first mistake.
+        if let Err(e) = &mut result
+            && self.allowed == APP_ROUNDS
+            && !self.guided
+            && e.contains("app_write again")
+        {
+            self.guided = true;
+            self.say(Speaker::Tool, &format!("Error: {e}"));
+            let content = format!("Error: {e}\n\n{}", guide::GUIDE);
+            self.messages
+                .push(json!({"role":"tool","tool_call_id":req.id,"content":content}));
+        } else {
+            self.answer_tool(req.id, result, false);
+        }
+        self.advance();
+        Action::None
+    }
+    /// Report a new app once it has painted, and notice later faults.
+    fn watch(&mut self) {
+        if let Some(s) = &self.settling {
+            let status = crate::apps::status(s.app);
+            let age = self.now.saturating_sub(s.since);
+            if status.fault.is_none() && (age < SETTLE_MS || status.windows == 0 && age < 3000) {
+                return;
+            }
+            let s = self.settling.take().unwrap();
+            if let Some(w) = self.watched.iter_mut().find(|(a, _)| *a == s.app) {
+                w.1 = status.fault;
+            }
+            self.answer_tool(s.id, Ok(apps::report(s.app, &s.how)), false);
+            self.advance();
+            return;
+        }
+        let mut stopped = vec![];
+        for (app, told) in &mut self.watched {
+            let fault = crate::apps::status(*app).fault;
+            if fault != *told {
+                if let Some(why) = &fault {
+                    stopped.push((app.name(), why.clone()));
+                }
+                *told = fault;
+            }
+        }
+        for (name, why) in stopped {
+            self.say(
+                Speaker::Warning,
+                &format!("The app {name} stopped. {why}\nAsk Pi to fix it. Your next message tells Pi only which line stopped."),
+            );
+            self.news
+                .push(format!("The app {name} stopped. {}", apps::stopped(&why)));
         }
     }
     fn poll(&mut self) {
@@ -384,5 +582,7 @@ impl Pi {
     }
 }
 
+#[cfg(all(test, feature = "apps"))]
+mod app_tests;
 #[cfg(test)]
 mod tests;

@@ -295,6 +295,7 @@ This needs `clock`.
 | --- | --- |
 | Work per call into the app | 50 million units. An instruction costs about one. Painting costs more for larger areas |
 | Memory | 16 MB |
+| Nested calls | 10,000 deep, with 8 MiB of stack outside the app's own memory |
 | Ticks and paints | The more work one takes, the longer until the next. A tick or paint that uses the full work allowance is followed by a pause of one second |
 | A document, paste, copy or saved state | 4 MB |
 | One string | 16384 bytes |
@@ -303,6 +304,8 @@ This needs `clock`.
 | Installed apps | 50 |
 
 An app that exceeds the work or memory limit, crashes or passes a bad pointer is stopped. The desktop shows a message box with the reason and the window stays open. Its unsaved work is gone. Everything else keeps running.
+
+The nested call limits were 1,000 calls and 1,000,000 bytes before Pi could write apps. Its interpreter makes several calls for each one in a script. The larger stack grows only when an app uses it, and costs at most about 7 MB more for each app that is open.
 
 A menu, copy or document that is too large is refused with 0 and the app carries on.
 

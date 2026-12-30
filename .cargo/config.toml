@@ -1,0 +1,8 @@
+# Windows gives the main thread 1 MB of stack, and the other hosts give it 8.
+# Pi's script checker recurses as deep as its limits allow, which a debug
+# build cannot do in 1 MB.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/STACK:8388608"]
+
+[target.'cfg(all(windows, target_env = "gnu"))']
+rustflags = ["-C", "link-arg=-Wl,--stack,8388608"]

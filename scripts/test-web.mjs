@@ -33,6 +33,7 @@ let stolen = 0; // requests that followed a redirect to another origin
 let inside = 0; // requests that a public page aimed at this machine
 let onFetch; // answers requests to other sites while a test runs
 let provider; // what Pi's fake server last received
+const replies = []; // messages the fake server sends before its usual one
 const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/v1/chat/completions") {
@@ -40,7 +41,7 @@ const server = createServer((req, res) => {
     req.on("data", (d) => (body += d)).on("end", () => {
       provider = { key: req.headers.authorization, ...JSON.parse(body) };
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Hello from fetch." } }] }));
+      res.end(JSON.stringify({ choices: [{ message: { role: "assistant", ...(replies.shift() ?? { content: "Hello from fetch." }) } }] }));
     });
     return;
   }
@@ -152,11 +153,9 @@ const compare = (png, scale, x0, y0) => evaluate(`(async () => {
   }
   return bad;
 })()`);
-const hash = () => evaluate(`(async () => {
-  const s = document.getElementById("screen");
-  const d = s.getContext("2d").getImageData(0, 0, s.width, s.height).data;
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", d))).join();
-})()`);
+/** Whether the page looks different. This reads the screen, because some
+ *  Chromium builds return an old canvas after many getImageData calls. */
+const hash = async () => createHash("sha256").update((await send("Page.captureScreenshot", { format: "png" })).data).digest("hex");
 const ALT = 1, CTRL = 2;
 const LINK = [22, 98]; // the first line of a page in Janus
 const PROGRAMS = ["write", "pbrush", "calc", "winfile", "winhelp", "control", "printman", "clipbrd", "setup", "pifedit",
@@ -437,6 +436,61 @@ try {
     await shot("pi-redirect");
     assert.equal(stolen, 0);
     problems.length = 0; // Chromium logs the refused redirect itself.
+  });
+  await check("Pi writes, tests and installs an app, one permission at a time", async () => {
+    const at = (path) => evaluate(`Object.keys(localStorage).filter((k) => k.includes(${JSON.stringify(path)}))`);
+    const click = async ([x, y]) => { await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); await frame(); };
+    const WORKSPACE = [556, 93], ALLOW = [489, 387], DENY = [573, 387], PROMPT = [200, 371];
+    const call = (name, args) => ({ content: null, tool_calls: [{ id: `call-${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+    const code = `let count = 0
+function draw(w, h) { text("Count: " + count, 10, 10); button("Add", 10, 40, 80, 24) }
+function onPress(id) { count++ }`;
+    const nested = (n) => `${code}\nlog(${"(".repeat(n)}1${")".repeat(n)})`;
+    /** Answer the prompt on screen, then return what the tool told the model. */
+    const answer = async (where, reply) => {
+      if (reply) replies.push(reply);
+      provider = undefined;
+      await settle(600); // Pi ignores the second half of a double click.
+      await click(where);
+      await eventually(() => provider, "Pi to report to the model");
+      await settle(300);
+      return provider.messages.at(-1).content;
+    };
+    await open("?reference");
+    await evaluate(`localStorage["PlausibleOS:/WINDOWS/Pi.json"] = JSON.stringify({ active: 0,
+      providers: [{ name: "Test", url: "${origin}/v1", model: "m" }], account: null })`);
+    await open();
+    await run("pi");
+    await click(WORKSPACE);
+    await click(PROMPT);
+    provider = undefined;
+    replies.push(call("app_write", { name: "counter", code: nested(5000) }));
+    await type("go"); await press("Enter");
+    await eventually(() => provider, "the first request"); await settle(400);
+    await shot("pi-app-script");
+    assert.deepEqual(await at("/apps/"), [], "nothing is saved before a yes");
+    // A script this deep has to be refused, not run the tab out of stack.
+    assert.match(await answer(ALLOW, call("app_write", { name: "counter", code: nested(100) })), /does not build.*(nest|deep)/is);
+    const script = (body) => call("app_write", { name: "counter", code: `function f(n) { return f(n + 1) }\nfunction draw(w, h) { ${body} }` });
+    assert.match(await answer(ALLOW, script("while (true) {}")), /passed its test run/);
+    assert.match(await answer(ALLOW, script("f(1)")), /Line 2: This ran for too long/);
+    assert.match(await answer(ALLOW, script("for (let i = 0; i < 5000; i++) w += i; rect(0, 0, 9, 9, 'red')")), /f calls itself too many times/);
+    assert.match(await answer(ALLOW, call("app_write", { name: "counter", code, title: "Counter", width: 240, height: 140 })), /passed its test run/);
+    assert.match(await answer(ALLOW, call("app_run", { name: "counter" })), /passed its test run/);
+    await shot("pi-app-install");
+    assert.match(await answer(DENY, call("app_run", { name: "counter" })), /denied/);
+    assert.deepEqual([...await at("PiApps.json"), ...await at("pi.counter.pos")], [], "a no installs nothing");
+    assert.match(await answer(ALLOW), /Running with no errors/);
+    await shot("pi-app");
+    assert.equal(await saved("/Documents/apps/counter/app.js"), code);
+    assert.equal((await at("PiApps.json")).length, 1);
+    assert.equal((await at("pi.counter.pos")).length, 1);
+    await open();
+    const before = await hash();
+    await run("counter"); // the installed app is still here after a reload
+    await shot("pi-app-later");
+    assert.notEqual(await hash(), before);
+    await evaluate(`Object.keys(localStorage).filter((k) => /PiApps|pi\\.counter/.test(k)).forEach((k) => localStorage.removeItem(k))`);
   });
   await check("Janus Navigator shows its saved page when a site refuses", async () => {
     await open();

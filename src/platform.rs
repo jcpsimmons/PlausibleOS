@@ -177,6 +177,16 @@ pub fn settings() -> Option<PathBuf> {
     Some(fs::SETTINGS.into())
 }
 
+/// Rust never calls a path absolute on wasm32-unknown-unknown, where it knows
+/// of no filesystem. The browser disk starts at `/`.
+pub fn absolute(path: &std::path::Path) -> bool {
+    if cfg!(target_family = "wasm") {
+        path.has_root()
+    } else {
+        path.is_absolute()
+    }
+}
+
 /// A document opened from here has no lasting home, so Save asks for one.
 pub fn session_only(path: &std::path::Path) -> bool {
     #[cfg(target_family = "wasm")]

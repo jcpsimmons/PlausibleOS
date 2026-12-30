@@ -59,7 +59,11 @@ fn engine() -> Engine {
     config
         .consume_fuel(true)
         .enforced_limits(EnforcedLimits::strict())
-        .wasm_multi_memory(false);
+        .wasm_multi_memory(false)
+        // An interpreter uses several calls for each one its script makes.
+        // wasmi keeps guest frames on its own bounded stack, not on ours.
+        .set_max_recursion_depth(10_000)
+        .set_max_stack_height(8 << 20);
     Engine::new(&config)
 }
 

@@ -16,6 +16,8 @@ Every feature works or says why it cannot. "Tab" is any browser tab. Nobody has 
 | Install questions and file type checks | Yes | Yes | Yes. Drop the package on the page. |
 | Shareware catalog | Yes | Yes | Yes. The page fetches it from GitHub, which allows requests from web pages. |
 | Catalog checks: fixed address, no redirects, size, SHA-256, manifest | Yes | Yes | Yes. The same code checks the bytes before it asks you. |
+| Pi builds apps | Yes | Yes | Yes, with a provider that allows requests from web pages. The workspace is drive A:, which this browser stores. |
+| Prompts and limits for apps Pi builds | Yes | Yes | Yes. The same code asks, and the same limits stop a runaway script. |
 | `--app` package tools | Yes | Yes | No command line |
 | Calling PDL Net from Terminal | Yes | Yes | No. A web page cannot open a telnet or TLS socket. Dial says so. The phone book still saves entries. |
 | Webring, Hotlist and GET forms | Yes | Yes | Only for sites that allow requests from web pages. The bundled ring list always opens. |

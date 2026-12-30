@@ -19,6 +19,8 @@ The port translates selected C and assembly routines from the supplied source tr
 
 Open Pi in Program Manager, point it at a local model or a cloud provider, and give it a folder to work in. Pi asks before it reads, writes or edits a file.
 
+Pi can also build small desktop apps. Ask for a dice roller, approve the script and the install, and it opens beside the chat. [Have Pi build an app](docs/PI-APPS.md) shows how.
+
 | Pi | Provider settings |
 |:---:|:---:|
 | ![Pi chat](docs/screenshots/Pi.png) | ![Add a provider and choose a model](docs/screenshots/Providers.png) |
@@ -97,7 +99,7 @@ Program Manager, Clock and Control Panel keep app-local settings under `~/Librar
 
 ## Run it in a browser
 
-The same desktop also builds for a browser tab. It takes about 1.8 MB with brotli and needs no server code.
+The same desktop also builds for a browser tab. It takes about 1.9 MB with brotli and needs no server code.
 
 ```sh
 rustup target add wasm32-unknown-unknown

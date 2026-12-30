@@ -130,18 +130,19 @@ impl Live {
         }
     }
 
-    fn paint(&mut self, active: bool, theming: bool, now: u64) {
+    /// Returns the work the painting took.
+    fn paint(&mut self, active: bool, theming: bool, now: u64) -> u64 {
         let (w, h) = self.size;
         let Some(g) = self.guest.as_mut().filter(|_| self.fault.is_none()) else {
-            return;
+            return 0;
         };
         if self.painted == Some((w, h, active, theming)) && !g.io().redraw {
-            return;
+            return 0;
         }
         // Keep showing the last picture until an expensive guest is due.
         if self.surface.is_some() && now < self.next_paint {
             g.io_mut().redraw = true;
-            return;
+            return 0;
         }
         let earlier = g.take_spent();
         g.io_mut().active = active;
@@ -149,13 +150,15 @@ impl Live {
         c.theming = theming;
         c.clear(WHITE);
         let (surface, result) = g.draw(c);
-        self.next_paint = now + pause(g.take_spent());
+        let spent = g.take_spent();
+        self.next_paint = now + pause(spent);
         self.tick_spent += earlier;
         self.surface = surface;
         self.painted = Some((w, h, active, theming));
         if let Err(e) = result {
             self.stop(e);
         }
+        spent
     }
 
     /// Next queued request, or the report that the guest was stopped.
@@ -216,6 +219,97 @@ impl Live {
         next.next_tick = self.next_tick;
         *self = next;
         Ok(())
+    }
+}
+
+/// What a test run may cost. The step that crosses the line is the last.
+const REHEARSAL_FUEL: u64 = 4 * runtime::CALL_FUEL;
+/// Every point of a window up to 400 by 320, and a spread over larger ones.
+const REHEARSAL_CLICKS: i32 = 320;
+
+impl Live {
+    /// Start the app offscreen, paint it and poke it with clicks, keys and
+    /// timer ticks. Nothing it asks for happens. The error says which step
+    /// stopped it.
+    /// This runs on the desktop's own thread, so both the work and the
+    /// number of steps are bounded whatever the package holds.
+    pub fn rehearse(package: &Package) -> Result<(), String> {
+        Self::rehearsal(package).map(|_| ())
+    }
+    /// Returns the steps taken and the work they cost.
+    pub fn rehearsal(package: &Package) -> Result<(i32, u64), String> {
+        let mut live = Self::new(package.id(), Ok(package.clone()));
+        let window = package.manifest.window;
+        let (w, h) = (window.width, window.height);
+        let (mut steps, mut spent) = (0, 0);
+        let mut step = |live: &mut Self, what: &str, events: &[(i32, [i32; 4], &str)]| {
+            for (kind, a, data) in events {
+                live.deliver(*kind, *a, data.as_bytes().into(), true);
+            }
+            if let Some(g) = &mut live.guest {
+                // Requests for dialogs, message boxes and closing end here.
+                g.io_mut().actions.clear();
+                spent += g.take_spent();
+            }
+            live.next_paint = 0;
+            spent += live.paint(true, false, 0);
+            steps += 1;
+            match live.fault.take() {
+                Some(why) => Err(format!("{what}: {why}")),
+                // Enough to judge by. An app this slow is still allowed.
+                None if spent >= REHEARSAL_FUEL => Ok(Some((steps, spent))),
+                None => Ok(None),
+            }
+        };
+        if let Some(why) = live.fault.take() {
+            return Err(format!("When it started: {why}"));
+        }
+        live.size = (w, h);
+        let first = [(event::RESIZE, [w, h, 0, 0], "")];
+        if let Some(done) = step(&mut live, "When it first painted", &first)? {
+            return Ok(done);
+        }
+        for i in 1..=4 {
+            let tick = [(event::TICK, [i * 100, 0, 0, 0], "")];
+            if let Some(done) = step(&mut live, "When its timer ran", &tick)? {
+                return Ok(done);
+            }
+        }
+        // Every button 20 pixels tall gets pressed. The points are taken
+        // out of order, so a slow app or a large window is tried all over.
+        let (columns, rows) = ((w / 20).max(1), (h / 20).max(1));
+        let points = columns * rows;
+        let stride = [7, 11, 13, 17].into_iter().find(|p| points % p != 0);
+        for i in 0..points.min(REHEARSAL_CLICKS) {
+            let n = i * stride.unwrap_or(1) % points;
+            let (x, y) = (n % columns * 20 + 10, n / columns * 20 + 10);
+            let what = format!("When the window was clicked at {x}, {y}");
+            let click = [
+                (event::MOUSE_DOWN, [x, y, 0, 1], ""),
+                (event::MOUSE_UP, [x, y, 0, 0], ""),
+            ];
+            if let Some(done) = step(&mut live, &what, &click)? {
+                return Ok(done);
+            }
+        }
+        for (name, key) in [
+            ("ArrowRight", Key::Right),
+            ("ArrowUp", Key::Up),
+            ("Enter", Key::Enter),
+        ] {
+            let what = format!("When {name} was pressed");
+            let key = [(event::KEY, [abi::key_code(key), 0, 0, 0], "")];
+            if let Some(done) = step(&mut live, &what, &key)? {
+                return Ok(done);
+            }
+        }
+        for text in [" ", "a", "1"] {
+            let what = format!("When {text:?} was typed");
+            if let Some(done) = step(&mut live, &what, &[(event::TEXT, [1, 0, 0, 0], text)])? {
+                return Ok(done);
+            }
+        }
+        Ok((steps, spent))
     }
 }
 

@@ -275,6 +275,39 @@ impl Desktop {
         }
         id
     }
+    #[cfg(all(test, feature = "apps"))]
+    pub(crate) fn launch_app(&mut self, kind: Kind, app: Box<dyn App>) {
+        self.launch_window(kind, Some(app));
+    }
+    #[cfg(all(test, feature = "apps"))]
+    pub(crate) fn client_of(&self, kind: Kind) -> Option<Rect> {
+        let id = self.z.iter().find(|&&id| self.win(id).kind == kind)?;
+        Some(self.frame(*id).client())
+    }
+    /// Open a window next to its launcher. On a VGA desktop the launcher
+    /// gives up width, below its usual minimum if it has to. A window that
+    /// still does not fit goes in front, against the right edge.
+    fn launch_beside(&mut self, id: Handle, kind: Kind) {
+        const NARROW: i32 = 340;
+        let (w, h) = self.bounds();
+        let new = self.launch_window(kind, None);
+        let side = self.win(new).normal;
+        let first = self.win_mut(id);
+        first.maxed = false;
+        let room = w - side.w;
+        first.min_size.0 = first.min_size.0.min(NARROW);
+        first.normal.w = first.normal.w.min(room.max(NARROW));
+        first.normal.x = first.normal.x.min((room - first.normal.w).max(0));
+        first.clamp(w, h);
+        let main = first.normal;
+        let win = self.win_mut(new);
+        win.normal.x = main.right().min(room.max(0));
+        win.normal.y = main.y;
+        win.clamp(w, h);
+        if main.right() <= win.normal.x {
+            self.activate(id);
+        }
+    }
     // DTPARK.C ParkIcon. Search the bottom row first, skipping slots
     // intersecting already parked icons, including ones moved by dragging.
     fn park(&self, id: Handle) -> Rect {
@@ -487,6 +520,7 @@ impl Desktop {
                     self.minimize(new_id)
                 }
             }
+            Action::LaunchBeside(kind) => self.launch_beside(id, kind),
             Action::ResizeClient(width, height) => {
                 let (w, h) = self.bounds();
                 let win = self.win_mut(id);

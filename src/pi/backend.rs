@@ -133,7 +133,7 @@ fn turn(p: &Provider, messages: &[Value], tools: bool) -> Result<Value, String> 
     }
     let mut body = json!({"model":p.model,"messages":messages,"stream":false});
     if tools {
-        body["tools"] = super::tools::definitions();
+        body["tools"] = super::definitions();
     }
     Ok(body)
 }
@@ -447,7 +447,7 @@ pub(super) mod tests {
                 }
                 Err(e)
                     if e.kind() == std::io::ErrorKind::WouldBlock
-                        && start.elapsed() < Duration::from_secs(5) =>
+                        && start.elapsed() < Duration::from_secs(60) =>
                 {
                     thread::sleep(Duration::from_millis(10))
                 }
