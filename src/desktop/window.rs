@@ -14,7 +14,10 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
             None if crate::control::brand_active() => crate::manager::Manager::native(),
             None => crate::manager::Manager::default(),
         }),
-        Browser => Box::new(crate::browser::Browser::new(profile.is_some())),
+        Browser | Webring => Box::new(match profile {
+            Some(p) => crate::browser::Browser::with_settings(true, &p),
+            None => crate::browser::Browser::new(false),
+        }),
         Kind::Shareware => Box::new(crate::shareware::Shareware::new(
             crate::shareware::Source::bundled(profile.is_some()),
         )),
@@ -43,11 +46,15 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         Cardfile => Box::new(crate::organizer::Cardfile::default()),
         Packager => Box::new(crate::organizer::Packager::default()),
         Recorder => Box::new(crate::organizer::Recorder::default()),
-        Terminal => Box::new(crate::organizer::Terminal::default()),
+        Terminal => Box::new(match profile {
+            Some(p) => crate::organizer::Terminal::with_settings(p.with_file_name("TERMINAL.INI")),
+            None => crate::organizer::Terminal::default(),
+        }),
         MediaPlayer => Box::new(crate::media::MediaPlayer::default()),
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
         Kind::App(id) => crate::apps::create(id),
+        Game(game) => game.create(profile),
     }
 }
 
@@ -69,7 +76,7 @@ impl Window {
             // HINIT.C starts WinHelp in the right two thirds of the display.
             Help => (w / 3, 2, w - w / 3 - 2, h - 4, 332, 194),
             // JANUS.C WinMain centers a 660 by 520 frame on larger displays.
-            Browser => (
+            Browser | Webring => (
                 (w - 660).max(0) / 2,
                 (h - 520).max(0) / 2,
                 w.min(660),
@@ -107,6 +114,11 @@ impl Window {
                 let dy = dx + CAPTION + if app.menus().is_empty() { 0 } else { MENU };
                 (22, 22, size.0 + dx, size.1 + dy, min.0 + dx, min.1 + dy)
             }
+            Game(game) => {
+                let info = game.info();
+                let r = info.window;
+                (r.x, r.y, r.w, r.h, info.min.0, info.min.1)
+            }
         };
         let (dx, dy) = if matches!(kind, Help | Browser) {
             (0, 0)
@@ -132,7 +144,8 @@ impl Window {
         let fixed = matches!(
             self.kind,
             Calc | Setup | Charmap | MediaPlayer | SoundRecorder
-        ) || self.app.layout().is_some_and(|l| !l.resizable);
+        ) || matches!(self.kind, Game(game) if game.info().fixed)
+            || self.app.layout().is_some_and(|l| !l.resizable);
         let mut f = Frame {
             show_max: !fixed && self.kind != Control,
             thick: !fixed,
@@ -167,7 +180,7 @@ impl Window {
         let label = match self.kind {
             Manager if crate::control::brand_active() => "PlausibleOS",
             // An arbitrary page title can overflow the parked icon slot.
-            Browser => "Janus Navigator",
+            Browser | Webring => "Janus Navigator",
             _ => name.trim_end(),
         };
         let f = Font::Normal;

@@ -59,6 +59,7 @@ pub enum Input {
     Quit,
     Blur,
     About,
+    CheckUpdates,
     Opened(Option<PathBuf>),
     Saved(Option<PathBuf>), // paths from native dialogs, None on cancel
 }
@@ -107,8 +108,12 @@ pub enum Kind {
     Pi,
     Browser,
     Shareware,
+    /// Opens Janus Navigator at the webring directory.
+    Webring,
     /// An installed package. See `crate::apps`.
     App(crate::apps::AppId),
+    /// A PlausibleOS original from the registry in src/games.rs.
+    Game(crate::games::Game),
 }
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -133,6 +138,7 @@ pub enum Action {
     Paste,
     Message(String, String),
     About,
+    CheckUpdates,
 }
 #[derive(Clone, Debug)]
 pub enum Event {
@@ -236,6 +242,10 @@ pub trait App {
     }
     fn save_placement(&mut self, _r: Rect, _maximized: bool) {}
     fn minimize_on_use(&self) -> bool {
+        false
+    }
+    /// Asks for frequent repaints while something is moving.
+    fn animating(&self) -> bool {
         false
     }
     fn audible(&self) -> bool {

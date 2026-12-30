@@ -126,12 +126,13 @@ fn click(s: &mut Shareware, x: i32, y: i32) -> Action {
     s.event(Event::Up(x, y, Mouse::Left, Mods::default()), W, H)
 }
 
-/// Tick a whole desktop until `done`.
-fn tick_until(d: &mut Desktop, done: impl Fn() -> bool) {
+/// Tick until the package has arrived and the screen changes.
+fn wait_for_package(d: &mut Desktop) {
+    let busy = d.render().pixels.clone();
     let end = Instant::now() + Duration::from_secs(60);
     let mut now = 0;
-    while !done() {
-        assert!(Instant::now() < end, "the desktop never finished");
+    while d.render().pixels == busy {
+        assert!(Instant::now() < end, "the package never arrived");
         now += 50;
         d.event(Input::Tick(now));
         std::thread::sleep(Duration::from_millis(5));
@@ -293,8 +294,12 @@ fn the_question_names_the_publisher_and_id() {
     s.attach();
     let mut w = Shareware::new(Source::bundled(false));
     send(&mut w, "install");
+    settle(&mut w);
     let asked = w.question().expect("a question");
-    assert!(asked.contains("By Dr. Josh C. Simmons"), "{asked}");
+    assert!(
+        asked.contains("Author, by its own account: \"Dr. Josh C. Simmons\""),
+        "{asked}"
+    );
     assert!(asked.contains("App id: org.pdl.hello"), "{asked}");
 }
 
@@ -406,14 +411,15 @@ fn a_seed_installs_offline_and_runs_from_program_manager() {
     };
     // Install asks first. Cancelling writes nothing.
     key(&mut d, Key::Enter);
+    // The package is checked away from the desktop's thread.
+    wait_for_package(&mut d);
     assert!(d.render().pixels != listed);
     key(&mut d, Key::Escape);
     assert!(s.packages().is_empty());
     key(&mut d, Key::Enter);
-    key(&mut d, Key::Enter);
-    // The package is checked away from the desktop's thread.
+    wait_for_package(&mut d);
     assert!(s.packages().is_empty());
-    tick_until(&mut d, || !s.packages().is_empty());
+    key(&mut d, Key::Enter);
     assert_eq!(s.packages(), ["org.pdl.hello.pos"]);
 
     d.event(Input::Key(
@@ -440,6 +446,7 @@ fn an_app_that_asks_for_something_needs_a_deliberate_yes() {
     let mut w = Shareware::new(Source::bundled(false));
     press(&mut w, Key::Down);
     press(&mut w, Key::Enter);
+    settle(&mut w);
     assert!(w.asking());
     // Focus starts on Cancel, so a second Enter grants nothing.
     press(&mut w, Key::Enter);
@@ -447,11 +454,10 @@ fn an_app_that_asks_for_something_needs_a_deliberate_yes() {
     assert!(s.packages().is_empty());
     // With the mouse it is two clicks, Install and then Install.
     click(&mut w, 290, H - 49);
-    assert!(w.asking());
-    click(&mut w, 220, 300);
-    assert_eq!(w.status(), "Installing Pixels...");
-    assert!(s.packages().is_empty());
     settle(&mut w);
+    assert!(w.asking());
+    assert!(s.packages().is_empty());
+    click(&mut w, 220, 300);
     assert_eq!(s.packages(), ["org.pdl.pixels.pos"]);
     assert_eq!(w.status(), "Pixels 1.0.0 is installed.");
     // Open launches it.
@@ -472,7 +478,6 @@ fn a_download_with_the_wrong_hash_is_refused() {
     *wrong.last_mut().unwrap() ^= 1;
     let mut w = remote(&entry, wrong);
     send(&mut w, "install");
-    press(&mut w, Key::Enter);
     let why = refusal(settle(&mut w));
     assert!(why.contains("SHA-256"), "{why}");
     assert!(s.packages().is_empty());
@@ -489,7 +494,6 @@ fn an_oversized_download_is_refused() {
     long.push(0);
     let mut w = remote(&entry, long);
     send(&mut w, "install");
-    press(&mut w, Key::Enter);
     let why = refusal(settle(&mut w));
     assert!(why.contains("larger than the catalog allows"), "{why}");
     assert!(s.packages().is_empty());
@@ -504,10 +508,30 @@ fn a_package_that_asks_for_more_than_listed_is_refused() {
     entry.capabilities.clear();
     let mut w = remote(&entry, bytes);
     send(&mut w, "install");
-    press(&mut w, Key::Enter);
     let why = refusal(settle(&mut w));
     assert!(why.contains("does not match its catalog entry"), "{why}");
     assert!(s.packages().is_empty());
+}
+
+#[test]
+fn a_file_type_another_app_holds_is_refused() {
+    let s = Scratch::new();
+    s.attach();
+    let holder = custom(
+        "org.example.tally",
+        "Tally",
+        "1.0.0",
+        r#""files""#,
+        r#""pix""#,
+    );
+    apps::install(&holder).unwrap();
+    let mut w = Shareware::new(Source::bundled(false));
+    press(&mut w, Key::Down);
+    send(&mut w, "install");
+    let why = refusal(settle(&mut w));
+    assert!(why.contains("pix belongs to Tally"), "{why}");
+    assert!(!w.asking());
+    assert_eq!(s.packages(), ["org.example.tally.pos"]);
 }
 
 #[test]
@@ -728,10 +752,11 @@ fn frames() {
     };
     key(&mut d, Key::Down);
     key(&mut d, Key::Enter);
+    wait_for_package(&mut d);
     save(&mut d, &out.join("SharewareAsk.png"));
     key(&mut d, Key::Tab);
     key(&mut d, Key::Enter);
-    tick_until(&mut d, || !s.packages().is_empty());
+    assert!(!s.packages().is_empty());
     save(&mut d, &out.join("SharewareInstalled.png"));
     // The same list after a newer index arrives.
     let mut entries = registry::parse(&Source::bundled(false).index).unwrap();
@@ -766,5 +791,8 @@ fn frames() {
     };
     d.event(Input::Key(Key::Char('w'), alt));
     key(&mut d, Key::Char('4'));
+    // It is on the third row.
+    key(&mut d, Key::Down);
+    key(&mut d, Key::Down);
     save(&mut d, &out.join("SharewareIcon.png"));
 }

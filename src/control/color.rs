@@ -77,17 +77,27 @@ pub(super) struct Presets {
     pub custom: [Color; 16],
     pub has_brand: bool,
 }
+fn parse_scheme(rhs: &str) -> Option<[Color; 21]> {
+    let mut scheme = DEFAULT_COLORS;
+    for (value, index) in rhs.split(',').zip(XLAT) {
+        let raw = Color::from_str_radix(value.trim(), 16).ok()?;
+        let [red, green, blue, flags] = raw.to_le_bytes();
+        scheme[index] = u32::from_be_bytes([flags, red, green, blue]);
+    }
+    Some(scheme)
+}
+pub(crate) fn check_schemes(text: &str) -> Result<(), String> {
+    for (name, rhs) in text.lines().filter_map(|l| l.split_once('=')) {
+        parse_scheme(rhs).ok_or_else(|| format!("bad color in {name}"))?;
+    }
+    Ok(())
+}
 impl Default for Presets {
     fn default() -> Self {
         let mut schemes = vec![("Windows Default".into(), DEFAULT_COLORS)];
-        for line in include_str!("../../assets/control/SCHEMES.INI").lines() {
+        for line in crate::assets::text("control/SCHEMES.INI").lines() {
             if let Some((name, rhs)) = line.split_once('=') {
-                let mut scheme = DEFAULT_COLORS;
-                for (value, index) in rhs.split(',').zip(XLAT) {
-                    let raw = Color::from_str_radix(value, 16).expect("valid scheme entry");
-                    let [red, green, blue, flags] = raw.to_le_bytes();
-                    scheme[index] = u32::from_be_bytes([flags, red, green, blue]);
-                }
+                let scheme = parse_scheme(rhs).expect("checked color scheme");
                 schemes.push((name.to_owned(), scheme));
             }
         }
@@ -231,7 +241,7 @@ impl ColorDialog {
         if i >= 48 {
             return self.profile.custom[i - 48];
         }
-        let bytes = include_bytes!("../../assets/control/COLORTAB.BIN");
+        let bytes = crate::assets::current().bytes("control/COLORTAB.BIN");
         let k = 2 + 4 * i;
         u32::from_be_bytes([0, bytes[k], bytes[k + 1], bytes[k + 2]])
     }

@@ -91,18 +91,18 @@ impl Panel {
         ((x - grab - 17).clamp(0, travel) as usize * bar.max) / travel as usize
     }
     fn glyph(self, cmd: Cmd) -> &'static [u8] {
-        match (self, cmd) {
-            (Self::Media, Play) => include_bytes!("bitmap/PLAY.DIB"),
-            (Self::Media, Pause) => include_bytes!("bitmap/PAUSE.DIB"),
-            (Self::Media, Stop) => include_bytes!("bitmap/STOP.DIB"),
-            (Self::Media, Eject) => include_bytes!("bitmap/EJECT.DIB"),
-            (Self::Sound, Play) => include_bytes!("bitmap/SDRECPLY.BMP"),
-            (Self::Sound, Stop) => include_bytes!("bitmap/SDRECST.BMP"),
-            (Self::Sound, Forward) => include_bytes!("bitmap/SDRECFOR.BMP"),
-            (Self::Sound, Rewind) => include_bytes!("bitmap/SDRECREW.BMP"),
-            (Self::Sound, Record) => include_bytes!("bitmap/SDRECMIC.BMP"),
+        crate::assets::current().bytes(match (self, cmd) {
+            (Self::Media, Play) => "media/PLAY.DIB",
+            (Self::Media, Pause) => "media/PAUSE.DIB",
+            (Self::Media, Stop) => "media/STOP.DIB",
+            (Self::Media, Eject) => "media/EJECT.DIB",
+            (Self::Sound, Play) => "media/SDRECPLY.BMP",
+            (Self::Sound, Stop) => "media/SDRECST.BMP",
+            (Self::Sound, Forward) => "media/SDRECFOR.BMP",
+            (Self::Sound, Rewind) => "media/SDRECREW.BMP",
+            (Self::Sound, Record) => "media/SDRECMIC.BMP",
             _ => unreachable!(),
-        }
+        })
     }
 }
 

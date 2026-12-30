@@ -1,6 +1,7 @@
 //! VGA combo and group controls shared by the static CPL dialogs.
 //! USER/COMBO*.C: use the list entry only after selection, and restore
 //! the original on Escape or a click outside the popup.
+use crate::assets::Asset;
 use crate::{
     api::*,
     gdi::*,
@@ -60,7 +61,7 @@ pub(crate) fn combo(c: &mut Canvas, r: Rect, text: &str, focused: bool, owner_dr
 
 pub(crate) fn combo_arrow(c: &mut Canvas, arrow: Rect) {
     // The 7 x 9 monochrome OBM_COMBO resource is stored bottom up.
-    const ARROW: &[u8] = include_bytes!("../../assets/control/COMBO.BMP");
+    static ARROW: Asset<&'static [u8]> = Asset::new(|p| p.bytes("control/COMBO.BMP"));
 
     c.fill(arrow, BLACK);
     c.fill(arrow.inset(1), DARK);

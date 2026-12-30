@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# PDL Net is a separate server. Plain cargo build and cargo run skip it.
+[workspace]
+members = ["pdlnet", "webring/guestbook"]
+
 [features]
 default = ["apps"]
 # Runs third-party WebAssembly apps. Without it the package tools still work
@@ -15,9 +19,8 @@ wasmi = { version = "2.0.6", default-features = false, features = ["std", "stabl
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Catalog downloads are checked against the index, and icons travel inline.
-sha2 = "0.10"
-base64 = "0.22"
+# Catalog icons travel inline in the index.
+base64 = "0.23"
 flate2 = "1"
 encoding_rs = "0.8"
 ab_glyph = "0.2"
@@ -25,8 +28,14 @@ libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "ico", "gif", "jpeg", "tiff"] }
 time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }
 unicode-segmentation = "1.12"
-scraper = { version = "0.25", default-features = false }
+scraper = { version = "0.25", default-features = false, features = ["atomic"] }
+html5ever = "0.36"
 url = "2"
+# Terminal's encrypted calls.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
+ed25519-dalek = "2"
+sha2 = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"
@@ -43,6 +52,7 @@ arboard = { version = "3.7", default-features = false }
 rfd = { version = "0.18", default-features = false }
 
 [dev-dependencies]
+guestbook = { path = "webring/guestbook" }
 wat = { version = "1", default-features = false }
 
 # An unoptimized interpreter makes the runaway-app tests take minutes.
@@ -51,6 +61,11 @@ opt-level = 3
 [profile.dev.package.wasmi_core]
 opt-level = 3
 [profile.dev.package.wasmi_ir]
+opt-level = 3
+# The same for PDL Net's password hashing.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
 opt-level = 3
 
 [profile.release]

@@ -10,7 +10,8 @@ use std::fmt::Write;
 const LEGACY: &str = "; PlausibleOS Program Manager 1";
 const PI_LAYOUT: &str = "; PlausibleOS Program Manager 2";
 const BROWSER_LAYOUT: &str = "; PlausibleOS Program Manager 3";
-const HEADER: &str = "; PlausibleOS Program Manager 4";
+const WEBRING_LAYOUT: &str = "; PlausibleOS Program Manager 4";
+const HEADER: &str = "; PlausibleOS Program Manager 5";
 const LIMIT: usize = 2 * 1024 * 1024;
 
 // PMGSEG.C WriteINIFile and PMINIT.C ReadConfigFile. Save the normal
@@ -45,9 +46,58 @@ impl Manager {
         let mut manager = Self::default();
         manager.install(Kind::Pi);
         manager.install(Kind::Browser);
+        manager.install(Kind::Webring);
         manager.install(Kind::Shareware);
+        manager.replace_dead_games();
+        // The stock group has nothing left in it once the dead pair is gone.
+        if let Some(group) = manager.games_group() {
+            for game in Game::ALL {
+                let target = Target::Native(Kind::Game(game));
+                if !group.items.iter().any(|item| item.target == target) {
+                    let n = group.items.len() as i32;
+                    let mut item = Shortcut::new(target);
+                    (item.x, item.y) = (item.x + n % 6 * STEP_X, n / 6 * STEP_Y);
+                    group.items.push(item);
+                }
+            }
+        }
         manager.watch_apps();
         manager
+    }
+
+    fn games_group(&mut self) -> Option<&mut Group> {
+        self.groups
+            .iter_mut()
+            .find(|g| g.name.eq_ignore_ascii_case("Games"))
+    }
+
+    // The stock Solitaire and Minesweeper shortcuts launch nothing. Hand
+    // their places to the originals, or drop them when those already exist.
+    fn replace_dead_games(&mut self) {
+        let dead = [
+            (Target::Solitaire, Game::Patience),
+            (Target::Minesweeper, Game::Declassify),
+        ];
+        for (old, game) in dead {
+            let new = Target::Native(Kind::Game(game));
+            for group in &mut self.groups {
+                let mut placed = group.items.iter().any(|item| item.target == new);
+                group.items.retain_mut(|item| {
+                    if item.target != old {
+                        return true;
+                    }
+                    if placed {
+                        return false;
+                    }
+                    placed = true;
+                    item.target = new;
+                    if item.name == old.name() {
+                        item.name = new.name().into();
+                    }
+                    true
+                });
+            }
+        }
     }
 
     /// Start following the app catalog. Zero is never a live generation.
@@ -105,6 +155,7 @@ impl Manager {
             },
             None => Self::native(),
         };
+        m.replace_dead_games();
         // Opening an old layout alone must not write a migrated profile.
         // With Save Settings off the saved group records pass through as is.
         let initial = if m.save_settings {
@@ -213,8 +264,10 @@ impl Manager {
         }
         let mut lines = s.lines();
         let version = lines.next()?;
-        if !matches!(version, LEGACY | PI_LAYOUT | BROWSER_LAYOUT | HEADER)
-            || lines.next()? != "[Settings]"
+        if !matches!(
+            version,
+            LEGACY | PI_LAYOUT | BROWSER_LAYOUT | WEBRING_LAYOUT | HEADER
+        ) || lines.next()? != "[Settings]"
         {
             return None;
         }
@@ -235,6 +288,7 @@ impl Manager {
             None => {
                 m.install(Kind::Pi);
                 m.install(Kind::Browser);
+                m.install(Kind::Webring);
                 m.install(Kind::Shareware);
                 return Some(m);
             }
@@ -319,6 +373,9 @@ impl Manager {
         if matches!(version, LEGACY | PI_LAYOUT) {
             m.install(Kind::Browser);
         }
+        if !matches!(version, WEBRING_LAYOUT | HEADER) {
+            m.install(Kind::Webring);
+        }
         if version != HEADER {
             m.install(Kind::Shareware);
         }
@@ -396,11 +453,12 @@ mod tests {
         {
             let shell = Manager::with_settings(path.clone());
             let items = &shell.groups[3].items;
-            assert_eq!(items.len(), 11);
+            assert_eq!(items.len(), 12);
             for (a, b) in items.iter().zip(&original.groups[3].items) {
                 assert_eq!((a.target, a.x, a.y), (b.target, b.x, b.y));
             }
-            assert_eq!(items[10].target, Target::Native(Kind::Shareware));
+            assert_eq!(items[10].target, Target::Native(Kind::Webring));
+            assert_eq!(items[11].target, Target::Native(Kind::Shareware));
             let browser = &items[9];
             assert_eq!(
                 (browser.target, browser.x, browser.y),
@@ -464,6 +522,45 @@ mod tests {
             .retain(|t| t.target != Target::Native(Kind::Shareware));
         let saved = Manager::parse(&upgraded.encode()).unwrap();
         assert!(saved.icon_rect(Kind::Shareware, 504, 290).is_none());
+    }
+
+    #[test]
+    fn dead_game_shortcuts_become_the_originals() {
+        let games = |m: &Manager| -> Vec<(Target, String)> {
+            let group = m.groups.iter().find(|g| g.name == "Games").unwrap();
+            group
+                .items
+                .iter()
+                .map(|i| (i.target, i.name.clone()))
+                .collect()
+        };
+        let originals: Vec<_> = Game::ALL
+            .iter()
+            .map(|&g| (Target::Native(Kind::Game(g)), g.info().name.to_string()))
+            .collect();
+        assert_eq!(games(&Manager::native()), originals);
+        // The reference desktop keeps the stock pair for the VGA captures.
+        assert_eq!(games(&Manager::default())[0].0, Target::Solitaire);
+
+        // A layout saved by an earlier build is upgraded in place.
+        let path = std::env::temp_dir().join(format!(
+            "plausible-games-layout-{}-{:?}.ini",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let old = Manager::default().encode();
+        std::fs::write(&path, &old).unwrap();
+        let upgraded = Manager::with_settings(path.clone());
+        assert_eq!(games(&upgraded), originals);
+        drop(upgraded);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+        std::fs::remove_file(path).unwrap();
+        for name in ["PATIENCE", "Janus Patience", "declass.exe", "Declassify"] {
+            assert!(matches!(
+                run::command(name, false),
+                Some(Action::Launch(Kind::Game(_)))
+            ));
+        }
     }
 
     #[test]

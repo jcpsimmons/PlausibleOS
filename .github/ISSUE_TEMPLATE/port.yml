@@ -1,0 +1,38 @@
+name: Port request
+description: Claim a bounty, or ask for a piece of Windows 3.1 that is missing.
+labels: ["port"]
+body:
+  - type: markdown
+    attributes:
+      value: Look at the [bounty board](https://github.com/jcpsimmons/PlausibleOS/blob/master/docs/BOUNTIES.md) first. Most of the known gaps are on it.
+  - type: input
+    id: bounty
+    attributes:
+      label: Bounty number
+      description: Leave this empty if it isn't on the board.
+      placeholder: B05
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing?
+      description: Name the program and the command, dialog or behavior.
+      placeholder: Cardfile has no Restore command on its Edit menu.
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: What did the original do?
+      description: Describe it in your own words and say how you know. A screenshot from your own copy is great. Please don't paste original source code. A file and procedure name is fine.
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Do you want to build it?
+      options:
+        - "Yes, I'm starting on it"
+        - "Yes, but I need some help"
+        - "No, I'm only asking for it"
+    validations:
+      required: true

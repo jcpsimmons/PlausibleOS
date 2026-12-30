@@ -1,20 +1,123 @@
 //! JPAGE.C: flow text into lines, arrange cells in rows and retain placed
 //! items for painting and link hit-testing. HTML5 tokenization replaces the
 //! original segment scanner. The rasterizer never executes page scripts.
-use super::*;
-use scraper::{ElementRef, Html};
+use super::{parse::Document, *};
+use scraper::ElementRef;
+use std::collections::HashMap;
+
+/// What Navigator does with a tag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Support {
+    /// The tag changes how the page looks or behaves.
+    Shown,
+    /// The words appear. The tag itself does nothing.
+    Plain,
+    /// The tag and everything inside it is skipped.
+    Hidden,
+}
+
+/// The parser skips tags from this table, and docs/WEBRING.md is generated
+/// from it. A tag missing here is treated as Plain.
+pub(super) const TAGS: &[(&str, Support, &str)] = &[
+    ("title", Support::Shown, "Window title"),
+    ("a", Support::Shown, "`href` links, http and https"),
+    ("p br", Support::Shown, "Paragraphs and line breaks"),
+    ("hr", Support::Shown, "Horizontal rule"),
+    ("h1 h2 h3 h4 h5 h6", Support::Shown, "Times headings"),
+    ("b strong", Support::Shown, "Bold"),
+    (
+        "font",
+        Support::Shown,
+        "`size` 1 to 7. `color` and `face` are ignored",
+    ),
+    (
+        "code pre",
+        Support::Shown,
+        "Fixed font. `pre` keeps spaces and lines",
+    ),
+    ("center", Support::Shown, "Centered content"),
+    (
+        "ul ol li",
+        Support::Shown,
+        "Bulleted lines. `ol` is not numbered",
+    ),
+    (
+        "dl dt dd blockquote address div",
+        Support::Shown,
+        "Block breaks, no indent",
+    ),
+    (
+        "table caption tr td th",
+        Support::Shown,
+        "`width`, `cellpadding`, `align`, `valign`. No borders or spans",
+    ),
+    (
+        "img",
+        Support::Shown,
+        "GIF, BMP and PNG at natural size, `alt` text otherwise",
+    ),
+    (
+        "form input textarea",
+        Support::Shown,
+        "GET forms: text, hidden and submit. `textarea` is one line",
+    ),
+    (
+        "html head body meta i em u tt small big span",
+        Support::Plain,
+        "Words only. Body colors are ignored",
+    ),
+    (
+        "head style script noscript template svg iframe object",
+        Support::Hidden,
+        "Skipped with their contents",
+    ),
+    (
+        "select button canvas video audio",
+        Support::Hidden,
+        "Skipped with their contents",
+    ),
+];
+
+pub(super) fn support(tag: &str) -> Option<Support> {
+    // `head` appears twice so that a title is found while its text stays hidden.
+    TAGS.iter()
+        .rev()
+        .find(|row| row.0.split(' ').any(|t| t == tag))
+        .map(|row| row.1)
+}
+
+pub(super) type Images = HashMap<String, Arc<Canvas>>;
 
 #[derive(Default)]
 pub(super) struct Page {
     pub title: String,
     pub height: i32,
+    /// The page hit a nesting, size or item limit and lost content.
+    pub truncated: bool,
+    pub inputs: Vec<Control>,
+    forms: Vec<Url>,
     items: Vec<ItemBox>,
     links: Vec<Url>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Entry {
+    Text,
+    Hidden,
+    Submit,
+}
+pub(super) struct Control {
+    form: usize,
+    pub kind: Entry,
+    pub name: String,
+    pub value: String,
+    pub max: usize,
+}
 enum Ink {
     Text(String, Font),
-    Image(&'static Canvas),
+    Image(Arc<Canvas>),
     Rule,
+    Field(usize),
+    Button(usize),
 }
 struct ItemBox {
     rect: Rect,
@@ -26,6 +129,8 @@ struct Style {
     font: Font,
     link: Option<usize>,
     center: bool,
+    pre: bool,
+    form: Option<usize>,
 }
 struct Flow {
     x: i32,
@@ -61,7 +166,7 @@ impl Flow {
         self.used = 0;
     }
     fn add(&mut self, p: &mut Page, s: Style, w: i32, h: i32, ink: Ink) {
-        let gap = if self.used == 0 {
+        let gap = if self.used == 0 || s.pre {
             0
         } else {
             s.font.advance(' ')
@@ -81,6 +186,36 @@ impl Flow {
         });
         self.used += w;
         self.high = self.high.max(h);
+    }
+    /// Preformatted text keeps its spaces and line endings.
+    fn verbatim(&mut self, p: &mut Page, s: Style, text: &str) {
+        for (i, line) in text.split('\n').enumerate() {
+            if i > 0 {
+                if self.high == 0 {
+                    self.y += s.font.height();
+                }
+                self.flush(p, s.center);
+            }
+            let line = line.trim_end_matches('\r').replace('\t', "    ");
+            let (mut start, mut w) = (0, 0);
+            for (at, ch) in line.char_indices() {
+                let advance = s.font.advance(ch);
+                if w > 0 && self.used + w + advance > self.width {
+                    if p.items.len() >= 8192 {
+                        return;
+                    }
+                    let part = Ink::Text(line[start..at].into(), s.font);
+                    self.add(p, s, w, s.font.height(), part);
+                    self.flush(p, s.center);
+                    (start, w) = (at, 0);
+                }
+                w += advance;
+            }
+            if w > 0 && p.items.len() < 8192 {
+                let part = Ink::Text(line[start..].into(), s.font);
+                self.add(p, s, w, s.font.height(), part);
+            }
+        }
     }
     fn words(&mut self, p: &mut Page, s: Style, text: &str) {
         for word in text.split_whitespace() {
@@ -116,21 +251,28 @@ impl Flow {
 }
 struct Reader<'a> {
     base: &'a Url,
+    images: &'a Images,
     page: Page,
     budget: usize,
 }
 impl Reader<'_> {
     fn children(&mut self, el: ElementRef<'_>, f: &mut Flow, s: Style, depth: usize) {
         if depth >= 48 {
+            self.page.truncated |= el.has_children();
             return;
         }
         for child in el.children() {
             if self.budget == 0 || self.page.items.len() >= 8192 {
+                self.page.truncated = true;
                 return;
             }
             self.budget -= 1;
             if let Some(text) = child.value().as_text() {
-                f.words(&mut self.page, s, text);
+                if s.pre {
+                    f.verbatim(&mut self.page, s, text);
+                } else {
+                    f.words(&mut self.page, s, text);
+                }
                 continue;
             }
             let Some(e) = ElementRef::wrap(child) else {
@@ -154,14 +296,43 @@ impl Reader<'_> {
                     | "h2"
                     | "h3"
                     | "h4"
+                    | "h5"
+                    | "h6"
+                    | "ul"
+                    | "ol"
+                    | "dl"
+                    | "dt"
+                    | "dd"
+                    | "blockquote"
+                    | "address"
+                    | "form"
             );
             if block {
                 f.flush(&mut self.page, s.center);
             }
+            if support(tag) == Some(Support::Hidden) {
+                continue;
+            }
             match tag {
-                "head" | "script" | "style" | "template" | "noscript" | "svg" | "iframe"
-                | "form" | "object" => continue,
                 "p" => f.y += 8,
+                "form" => {
+                    let get = e
+                        .attr("method")
+                        .is_none_or(|m| m.eq_ignore_ascii_case("get"));
+                    let action = match e.attr("action") {
+                        Some(a) if !a.is_empty() => self.base.join(a).ok(),
+                        _ => Some(self.base.clone()),
+                    };
+                    style.form = None;
+                    if let Some(action) = action.filter(|_| get && self.page.forms.len() < 16) {
+                        style.form = Some(self.page.forms.len());
+                        self.page.forms.push(action);
+                    }
+                }
+                "input" | "textarea" => {
+                    self.control(e, f, s);
+                    continue;
+                }
                 "br" => continue,
                 "hr" => {
                     f.y += 6;
@@ -180,9 +351,10 @@ impl Reader<'_> {
                         self.page.links.push(u);
                     }
                 }
-                "code" | "pre" => style.font = Font::Fixed,
+                "code" => style.font = Font::Fixed,
+                "pre" => (style.font, style.pre) = (Font::Fixed, true),
                 "h1" => style.font = Font::Times29,
-                "h2" | "h3" | "h4" => style.font = Font::Times21,
+                "h2" | "h3" | "h4" | "h5" | "h6" => style.font = Font::Times21,
                 "b" | "strong" if style.font == Font::Times15 => style.font = Font::Arial15Bold,
                 "font" => {
                     style.font = match e.attr("size") {
@@ -196,7 +368,10 @@ impl Reader<'_> {
                     if let Some(image) = e
                         .attr("src")
                         .and_then(|src| self.base.join(src).ok())
-                        .and_then(|u| super::assets::picture(&u))
+                        .and_then(|u| {
+                            super::assets::picture(&u)
+                                .or_else(|| self.images.get(u.as_str()).cloned())
+                        })
                     {
                         f.add(&mut self.page, s, image.w, image.h, Ink::Image(image));
                     } else if let Some(alt) = e.attr("alt") {
@@ -216,6 +391,59 @@ impl Reader<'_> {
             }
         }
     }
+    fn control(&mut self, e: ElementRef<'_>, f: &mut Flow, s: Style) {
+        let Some(form) = s.form else {
+            return;
+        };
+        if self.page.inputs.len() >= 64 {
+            self.page.truncated = true;
+            return;
+        }
+        let area = e.value().name() == "textarea";
+        let kind = e.attr("type").unwrap_or("text").to_ascii_lowercase();
+        let kind = match kind.as_str() {
+            _ if area => Entry::Text,
+            "text" => Entry::Text,
+            "hidden" => Entry::Hidden,
+            "submit" => Entry::Submit,
+            _ => return,
+        };
+        let max = e
+            .attr("maxlength")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(256)
+            .clamp(1, 1024);
+        let value = if area {
+            e.text().collect::<String>().trim().to_owned()
+        } else {
+            e.attr("value").unwrap_or_default().to_owned()
+        };
+        let index = self.page.inputs.len();
+        self.page.inputs.push(Control {
+            form,
+            kind,
+            name: e.attr("name").unwrap_or_default().to_owned(),
+            value: value.chars().take(max).collect(),
+            max,
+        });
+        match kind {
+            Entry::Hidden => {}
+            Entry::Text => {
+                let chars = e
+                    .attr(if area { "cols" } else { "size" })
+                    .and_then(|n| n.parse::<i32>().ok())
+                    .unwrap_or(20)
+                    .clamp(2, 80);
+                let w = (chars * 7 + 8).min(f.width);
+                f.add(&mut self.page, s, w, 22, Ink::Field(index));
+            }
+            Entry::Submit => {
+                let label = button_label(&self.page.inputs[index]);
+                let w = (Font::Normal.width(label) + 24).clamp(60, f.width.max(60));
+                f.add(&mut self.page, s, w, 24, Ink::Button(index));
+            }
+        }
+    }
     fn table(&mut self, e: ElementRef<'_>, f: &mut Flow, s: Style, depth: usize) {
         let pad = e
             .attr("cellpadding")
@@ -229,8 +457,16 @@ impl Reader<'_> {
             .clamp(1, f.width);
         let left = f.x + if s.center { (f.width - width) / 2 } else { 0 };
         for body in e.child_elements() {
+            if body.value().name() == "caption" {
+                let mut caption = Flow::new(left, f.y, width);
+                self.children(body, &mut caption, Style { center: true, ..s }, depth + 1);
+                caption.flush(&mut self.page, true);
+                f.y = caption.y;
+                continue;
+            }
             for tr in body.child_elements().filter(|n| n.value().name() == "tr") {
                 if self.budget == 0 {
+                    self.page.truncated = true;
                     return;
                 }
                 self.budget -= 1;
@@ -296,8 +532,17 @@ impl Reader<'_> {
     }
 }
 impl Page {
+    #[cfg(test)]
     pub fn parse(base: &Url, html: &str, width: i32) -> Self {
-        let doc = Html::parse_document(html);
+        Self::parse_with(base, html, width, &Images::new())
+    }
+    #[cfg(test)]
+    pub fn parse_with(base: &Url, html: &str, width: i32, images: &Images) -> Self {
+        Self::layout(base, &parse::document(html, None), width, images)
+    }
+    /// Lay out a parsed tree. Downloaded pages are parsed once, off the UI.
+    pub fn layout(base: &Url, document: &Document, width: i32, images: &Images) -> Self {
+        let doc = &document.html;
         let title = doc
             .root_element()
             .descendent_elements()
@@ -313,8 +558,10 @@ impl Page {
             .unwrap_or_default();
         let mut reader = Reader {
             base,
+            images,
             page: Page {
                 title,
+                truncated: document.truncated,
                 ..Default::default()
             },
             budget: 16384,
@@ -327,6 +574,8 @@ impl Page {
                 font: Font::Times15,
                 link: None,
                 center: false,
+                pre: false,
+                form: None,
             },
             0,
         );
@@ -340,7 +589,65 @@ impl Page {
             .find(|item| item.link.is_some() && item.rect.contains(x, y))
             .and_then(|it| self.links.get(it.link?))
     }
-    pub fn draw(&self, c: &mut Canvas, r: Rect, scroll: i32) {
+    /// True when nothing would be painted.
+    pub fn is_blank(&self) -> bool {
+        self.items.is_empty()
+    }
+    /// The field or button under a point, with its rectangle.
+    pub fn control_at(&self, x: i32, y: i32) -> Option<(usize, Rect)> {
+        self.items.iter().find_map(|item| match item.ink {
+            Ink::Field(i) | Ink::Button(i) if item.rect.contains(x, y) => Some((i, item.rect)),
+            _ => None,
+        })
+    }
+    pub fn control_rect(&self, index: usize) -> Option<Rect> {
+        self.items.iter().find_map(|item| match item.ink {
+            Ink::Field(i) if i == index => Some(item.rect),
+            _ => None,
+        })
+    }
+    /// The first button of the form holding `input`, else the input itself.
+    pub fn default_button(&self, input: usize) -> usize {
+        let form = self.inputs.get(input).map(|c| c.form);
+        self.inputs
+            .iter()
+            .position(|c| c.kind == Entry::Submit && Some(c.form) == form)
+            .unwrap_or(input)
+    }
+    /// The GET address for the form holding `by`, using the typed values.
+    pub fn submission(&self, by: usize, values: &[Field]) -> Option<Url> {
+        let form = self.inputs.get(by)?.form;
+        let mut url = self.forms.get(form)?.clone();
+        url.set_fragment(None);
+        url.set_query(None);
+        {
+            let mut query = url.query_pairs_mut();
+            for (i, input) in self.inputs.iter().enumerate() {
+                if input.form != form
+                    || input.name.is_empty()
+                    || (input.kind == Entry::Submit && i != by)
+                {
+                    continue;
+                }
+                let value = match input.kind {
+                    Entry::Text => values.get(i).map_or(input.value.as_str(), Field::text),
+                    _ => &input.value,
+                };
+                query.append_pair(&input.name, value);
+            }
+        }
+        Some(url)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &self,
+        c: &mut Canvas,
+        r: Rect,
+        scroll: i32,
+        values: &[Field],
+        focus: Option<usize>,
+        now: u64,
+    ) {
         c.push_clip(r);
         c.fill(r, WHITE);
         for item in &self.items {
@@ -358,6 +665,18 @@ impl Page {
                 }
                 Ink::Image(i) => c.blit(a.x, a.y, i.w, i.h, &i.pixels),
                 Ink::Rule => c.fill(a, DARK),
+                Ink::Field(i) => {
+                    if let Some(field) = values.get(*i) {
+                        field.draw(c, a, focus == Some(*i), now);
+                    }
+                }
+                Ink::Button(i) => {
+                    c.frame(a, BLACK);
+                    c.bevel(a.inset(1), false);
+                    let label = button_label(&self.inputs[*i]);
+                    let x = a.x + (a.w - Font::Normal.width(label)) / 2;
+                    c.text(x, a.y + 5, label, Font::Normal, BLACK);
+                }
             }
         }
         if self.items.is_empty() {
@@ -371,5 +690,13 @@ impl Page {
         }
         c.preserve_rgb(r);
         c.pop_clip();
+    }
+}
+
+fn button_label(input: &Control) -> &str {
+    if input.value.is_empty() {
+        "Submit"
+    } else {
+        &input.value
     }
 }

@@ -262,6 +262,73 @@ pub fn install_package(package: &Package) -> Result<AppId, String> {
     write(package)
 }
 
+/// Everything a package asks for, one fact to a line. The author comes last
+/// and in quotes because the package can put any words there.
+fn claims(m: &Manifest) -> String {
+    let list = |v: Vec<&str>| match v[..] {
+        [] => "none".to_owned(),
+        _ => v.join(", "),
+    };
+    let access = list(m.capabilities.iter().map(|c| c.name()).collect());
+    let mut s = format!("App id: {}\nAccess: {access}\n", m.id);
+    let types = list(m.extensions.iter().map(String::as_str).collect());
+    s += &format!("File types: {types}\n");
+    let kept: Vec<_> = m
+        .extensions
+        .iter()
+        .map(String::as_str)
+        .filter(|e| crate::desktop::is_built_in_type(e))
+        .collect();
+    if !kept.is_empty() {
+        s += &format!("Built-in programs still open: {}\n", kept.join(", "));
+    }
+    let author = plain(&m.author);
+    if author.is_empty() {
+        s + "Author: not stated"
+    } else {
+        s + &format!("Author, by its own account: \"{author}\"")
+    }
+}
+
+/// Runs of spaces could push text onto a line of its own in a question.
+fn plain(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The question to ask before installing this package, new or replacing.
+/// It names the version, author, id, every capability and every file type.
+pub fn install_question(package: &Package) -> String {
+    let m = &package.manifest;
+    replacement(package).map_or_else(
+        || format!("Install {} {}?\n\n{}", plain(&m.name), m.version, claims(m)),
+        |r| r.question(),
+    )
+}
+
+/// Fails when another installed app already opens a file type this package
+/// claims. Every install function makes this check. Types that belong to
+/// built-in programs do not count, since no app opens those by default.
+pub fn check_file_types(package: &Package) -> Result<(), String> {
+    CATALOG.with_borrow(|c| {
+        for e in &package.manifest.extensions {
+            if crate::desktop::is_built_in_type(e) {
+                continue;
+            }
+            let holder = c
+                .entries
+                .iter()
+                .find(|(id, other)| **id != package.id() && other.manifest.extensions.contains(e));
+            if let Some((id, other)) = holder {
+                return Err(format!(
+                    "The file type {e} belongs to {} ({id}). Remove that app first.",
+                    other.manifest.name
+                ));
+            }
+        }
+        Ok(())
+    })
+}
+
 /// What the user must agree to before a package replaces an installed app.
 #[derive(Clone, Debug)]
 pub struct Replacement {
@@ -270,6 +337,8 @@ pub struct Replacement {
     pub offered: Manifest,
     /// Capabilities the installed copy does not have.
     pub added: Vec<Capability>,
+    /// File types the installed copy does not claim.
+    pub added_extensions: Vec<String>,
     /// Open windows, whose state and documents a reload hands over.
     pub windows: usize,
 }
@@ -279,13 +348,20 @@ impl Replacement {
     pub fn question(&self) -> String {
         let (old, new) = (&self.installed, &self.offered);
         let mut s = format!(
-            "Replace {} {} with {} {}?\n\nApp id: {}",
-            old.name, old.version, new.name, new.version, self.id
+            "Replace {} {} with {} {}?\n",
+            plain(&old.name),
+            old.version,
+            plain(&new.name),
+            new.version
         );
         if !self.added.is_empty() {
             let names: Vec<_> = self.added.iter().map(|c| c.name()).collect();
             s += &format!("\nNew access: {}", names.join(", "));
         }
+        if !self.added_extensions.is_empty() {
+            s += &format!("\nNew file types: {}", self.added_extensions.join(", "));
+        }
+        s += &format!("\n{}", claims(new));
         if self.windows > 0 {
             s += "\n\nThe app is open. The new version takes over its window and document.";
         }
@@ -306,6 +382,12 @@ pub fn replacement(package: &Package) -> Option<Replacement> {
             .copied()
             .filter(|&c| !installed.has(c))
             .collect(),
+        added_extensions: offered
+            .extensions
+            .iter()
+            .filter(|e| !installed.extensions.contains(e))
+            .cloned()
+            .collect(),
         installed,
         offered,
         windows: running(id).len(),
@@ -324,11 +406,13 @@ pub fn install_approved(package: &Package) -> Result<AppId, String> {
 /// receives the old one's state and document. If an open window refuses the
 /// module, the installed copy is left alone as well.
 pub fn install_and_reload_approved(package: &Package) -> Result<(AppId, usize), String> {
+    check_file_types(package)?;
     let windows = reload_package(package)?;
     Ok((write(package)?, windows))
 }
 
 fn write(package: &Package) -> Result<AppId, String> {
+    check_file_types(package)?;
     let id = package.id();
     let path = file(id)?;
     let bytes = package.encode()?;

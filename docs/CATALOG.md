@@ -70,4 +70,4 @@ Removing an app deletes its entry and package from `catalog/`. Its line in `publ
 
 ## How a download is checked
 
-Shareware downloads over HTTPS only, does not follow redirects and stops at the size in the listing. It then compares the size and SHA-256, validates the package and confirms that the manifest matches what you were shown. Only then does it call the installer. A failure writes nothing.
+Shareware downloads over HTTPS only, does not follow redirects and stops at the size in the listing. It then compares the size and SHA-256, validates the package and confirms that the manifest matches the listing. For a new app it then asks the same question every other install asks. For an update it asked before the download. Only a yes reaches the installer. A failure writes nothing, and neither does an app claiming a file type that another installed app holds.

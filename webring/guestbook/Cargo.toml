@@ -1,0 +1,8 @@
+[package]
+name = "guestbook"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A guestbook with no JavaScript, for pages on the PlausibleOS webring."
+
+[dependencies]

@@ -1,0 +1,61 @@
+name: Bug
+description: Something is broken, or it looks different from Windows 3.1.
+labels: ["bug"]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: Which program?
+      description: Use the name in the title bar. Say "desktop" for menus, window frames or the Task List.
+      placeholder: Paintbrush
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Start from launch, so somebody else can follow along.
+      placeholder: |
+        1. Open Paintbrush.
+        2. Pick the roller and click inside a closed shape.
+        3. Press Ctrl+Z.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: capture
+    attributes:
+      label: Capture
+      description: Drag in a screenshot of the PlausibleOS window. Press Command+1 first so it is at 640 by 480. If you have the same screen from real Windows 3.1, add that too. If there is nothing to see, say so.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which build?
+      description: The commit you built, from "git rev-parse --short HEAD", or the name of the download.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: M1 MacBook Air, macOS 15.2
+    validations:
+      required: true
+  - type: dropdown
+    id: files
+    attributes:
+      label: Did you lose or damage a file?
+      description: These get looked at first.
+      options:
+        - "No"
+        - "Yes"
+        - "Not sure"
+    validations:
+      required: true

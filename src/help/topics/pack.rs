@@ -1,7 +1,7 @@
 //! Build from the supplied WIN31/HELP projects, at the repository root:
 //!
 //! rustc --edition=2024 src/help/topics/pack.rs -o /tmp/pack-help
-//! /tmp/pack-help /path/to/WIN31/HELP assets/help/topics.bin
+//! /tmp/pack-help /path/to/WIN31/HELP assets/classic/help/topics.bin
 //!
 //! Only the allowlisted HPJ projects, their single RTF, and referenced BMP
 //! resources are read. The result contains text, style attributes, original

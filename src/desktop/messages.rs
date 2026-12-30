@@ -60,10 +60,14 @@ impl Desktop {
                         continue;
                     }
                     let kind = self.win(id).kind;
-                    if matches!(kind, Kind::Calendar | Kind::Shareware | Kind::App(_))
-                        && (self.picker.is_some()
-                            || self.dialog.is_some()
-                            || self.task_list.is_some())
+                    // These can raise a message box, which must not replace
+                    // a dialog that is waiting for an answer.
+                    if matches!(
+                        kind,
+                        Kind::Calendar | Kind::Terminal | Kind::Shareware | Kind::App(_)
+                    ) && (self.picker.is_some()
+                        || self.dialog.is_some()
+                        || self.task_list.is_some())
                     {
                         continue;
                     }
@@ -76,6 +80,7 @@ impl Desktop {
                                 | Kind::Pi
                                 | Kind::Browser
                                 | Kind::Shareware
+                                | Kind::Terminal
                         )
                     {
                         self.dispatch(id, Event::Tick(ms));
@@ -87,15 +92,17 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
-                            Kind::App(_) | Kind::Manager | Kind::Shareware
+                            Kind::App(_) | Kind::Manager | Kind::Terminal | Kind::Shareware
                                 if self.win(id).app.needs_paint() =>
                             {
                                 true
                             }
+                            Kind::Game(_) if self.win(id).app.animating() => old / 40 != ms / 40,
                             _ => self.active() == Some(id) && old / 500 != ms / 500,
                         }
                     }
                 }
+                redraw |= self.poll_updates();
                 if redraw {
                     self.host.push(HostAction::Redraw)
                 }
@@ -159,6 +166,7 @@ impl Desktop {
                 self.quit()
             }
             Input::About => self.about("Program Manager".into()),
+            Input::CheckUpdates => self.check_updates(),
             Input::Drop(p) => self.open_path(p),
             Input::PasteBitmap(c) => {
                 if let Some(id) = self.paste_to.take() {

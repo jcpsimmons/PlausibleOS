@@ -1,6 +1,6 @@
 //! Program Manager's Main group. The tools here run entirely inside the Rust
 //! process. DOS program launches and Windows driver installation are excluded.
-mod oem;
+pub(crate) mod oem;
 mod pif;
 mod print;
 mod prompt;

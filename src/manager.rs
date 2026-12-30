@@ -4,8 +4,8 @@
 //! Command strings are never passed to a shell or to the macOS process loader.
 
 use crate::control::system_color as sys;
-use crate::{api::*, chrome, gdi::*, icons};
-use std::path::PathBuf;
+use crate::{api::*, chrome, games::Game, gdi::*, icons};
+use std::{path::PathBuf, sync::LazyLock};
 
 mod apps;
 mod dialog;
@@ -13,6 +13,7 @@ mod edit;
 mod group;
 mod grp;
 use grp::Target;
+pub(crate) use grp::valid as valid_group;
 mod hotkey;
 use hotkey::HotKey;
 mod mdi;
@@ -22,6 +23,7 @@ mod transfer;
 use dialog::{Dialog, Form};
 use group::{Bar, Caption, Group, INSET, STEP_X, STEP_Y, Shortcut};
 
+#[derive(Clone, Copy)]
 struct Program {
     kind: Kind,
     name: &'static str,
@@ -63,19 +65,33 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Help, "Windows Help", "WINHELP.EXE"),
     app(Kind::Pi, "Pi", "PI.EXE"),
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
+    app(Kind::Webring, "PDL Webring", "WEBRING.EXE"),
     app(Kind::Shareware, "Shareware", "SHAREWARE.EXE"),
 ];
 
+// Every program item: the rows above, then the originals from their registry.
+static ALL: LazyLock<Vec<Program>> = LazyLock::new(|| {
+    let games = Game::ALL.iter().map(|&game| {
+        let info = game.info();
+        app(Kind::Game(game), info.name, info.command)
+    });
+    PROGRAMS.iter().copied().chain(games).collect()
+});
+
+fn programs() -> &'static [Program] {
+    &ALL
+}
+
 /// Built-in programs only. An installed app has no entry in the table.
 fn program(kind: Kind) -> &'static Program {
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| p.kind == kind)
         .expect("registered program item")
 }
 
 /// Names an installed app cannot use, so that its message boxes and windows
-/// do not pass for the desktop's. Every entry in PROGRAMS is reserved.
+/// do not pass for the desktop's. Every program item, games included, is reserved.
 /// Case, spaces, punctuation and invisible characters do not count.
 pub(crate) fn reserved_name(name: &str) -> bool {
     const DESKTOP: &[&str] = &[
@@ -87,6 +103,9 @@ pub(crate) fn reserved_name(name: &str) -> bool {
         "Exit PlausibleOS",
         "About PlausibleOS",
         "Install",
+        "Software Update",
+        "Net Send",
+        "PDL Net",
     ];
     let plain = |s: &str| {
         s.chars()
@@ -95,7 +114,7 @@ pub(crate) fn reserved_name(name: &str) -> bool {
             .collect::<String>()
     };
     let name = plain(name);
-    PROGRAMS
+    programs()
         .iter()
         .map(|p| p.name)
         .chain(DESKTOP.iter().copied())
@@ -112,7 +131,7 @@ fn resolve(text: &str) -> Option<Kind> {
     if name.contains('"') {
         return None;
     }
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| {
             p.name.eq_ignore_ascii_case(name)
@@ -474,6 +493,7 @@ impl Manager {
             "how" => return Action::Message("How to Use Help".into(), HOW_TO.into()),
             "tutorial" => return Action::Message("Windows Tutorial".into(), TUTORIAL.into()),
             "about" => return Action::About,
+            "update" => return Action::CheckUpdates,
             other => {
                 if let Some(index) = WINDOW_CMDS
                     .iter()
@@ -734,6 +754,26 @@ fn help() -> Action {
 
 const WINDOW_CMDS: &[&str] = &["group1", "group2", "group3", "group4"];
 const WINDOW_NAMES: &[&str] = &["&1 StartUp", "&2 Games", "&3 Accessories", "&4 Main"];
+// The update item is a PlausibleOS addition. The Windows Default theme keeps
+// the original Help menu, which the reference captures compare.
+fn help_menu() -> Vec<Item> {
+    let mut items = vec![
+        Item::new("&Contents", "help"),
+        Item::new("&Search for Help on...", "search"),
+        Item::sep(),
+        Item::new("&How to Use Help", "how"),
+        Item::new("&Windows Tutorial", "tutorial"),
+        Item::sep(),
+    ];
+    if crate::control::brand_active() {
+        items.push(Item::new("Check for &Updates...", "update"));
+        items.push(Item::new("&About PlausibleOS...", "about"));
+    } else {
+        items.push(Item::new("&About Program Manager...", "about"));
+    }
+    items
+}
+
 impl App for Manager {
     fn title(&self) -> String {
         // USER/MDIWIN.C SetFrameTitle.
@@ -845,25 +885,7 @@ impl App for Manager {
                 ],
             ),
             ("&Window", window),
-            (
-                "&Help",
-                vec![
-                    Item::new("&Contents", "help"),
-                    Item::new("&Search for Help on...", "search"),
-                    Item::sep(),
-                    Item::new("&How to Use Help", "how"),
-                    Item::new("&Windows Tutorial", "tutorial"),
-                    Item::sep(),
-                    Item::new(
-                        if crate::control::brand_active() {
-                            "&About PlausibleOS..."
-                        } else {
-                            "&About Program Manager..."
-                        },
-                        "about",
-                    ),
-                ],
-            ),
+            ("&Help", help_menu()),
         ]
     }
 

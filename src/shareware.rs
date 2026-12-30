@@ -78,6 +78,8 @@ struct Confirm {
     change: Change,
     entry: Entry,
     before: Before,
+    /// A first install is asked about once the package is in hand.
+    package: Option<Box<Package>>,
     /// Keyboard focus is on Cancel.
     cancel: bool,
 }
@@ -100,6 +102,10 @@ impl Confirm {
     }
 
     fn lines(&self) -> Vec<Line> {
+        // A first install shows the words every install shows.
+        if let Some(package) = &self.package {
+            return loader_lines(&apps::install_question(package));
+        }
         let mut lines = Vec::new();
         let mut add = |text: String, bold: bool, gap: bool| {
             lines.push(Line { text, bold, gap });
@@ -155,6 +161,30 @@ impl Confirm {
         }
         lines
     }
+}
+
+/// The app loader's question, with the one thing a catalog app cannot do.
+fn loader_lines(question: &str) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let mut gap = false;
+    for text in question.lines() {
+        if text.is_empty() {
+            gap = true;
+            continue;
+        }
+        let bold = lines.is_empty() || text.starts_with("Access:");
+        lines.push(Line {
+            text: text.into(),
+            bold,
+            gap: std::mem::take(&mut gap),
+        });
+    }
+    lines.push(Line {
+        text: "It cannot reach the network.".into(),
+        bold: false,
+        gap: true,
+    });
+    lines
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -324,17 +354,19 @@ impl Shareware {
         }
     }
 
-    /// Install or update the selection. Both ask first, every time.
+    /// Install or update the selection. Both ask first, every time: a first
+    /// install after the package arrives, an update before it is fetched.
     fn get(&mut self) -> Action {
         if !self.enabled(Button::Get) {
             return Action::None;
         }
         if let Some(entry) = self.entry().cloned() {
-            let change = match state(&entry) {
-                State::Outdated => Change::Update,
-                _ => Change::Install,
-            };
-            self.ask(change, entry);
+            if state(&entry) == State::Outdated {
+                self.ask(Change::Update, entry);
+            } else {
+                let before = Before::of(&entry);
+                return self.begin(entry, before);
+            }
         }
         Action::None
     }
@@ -346,6 +378,7 @@ impl Shareware {
             change,
             before: Before::of(&entry),
             entry,
+            package: None,
             cancel,
         });
     }
@@ -362,12 +395,16 @@ impl Shareware {
             return Action::None;
         };
         if !yes {
+            if confirm.package.is_some() {
+                self.status = format!("{} was not installed.", confirm.entry.name);
+            }
             return Action::None;
         }
-        if confirm.change != Change::Remove {
-            return self.begin(confirm.entry, confirm.before);
+        match (confirm.change, confirm.package) {
+            (Change::Remove, _) => self.remove(confirm.entry, confirm.before),
+            (_, Some(package)) => self.install(&confirm.entry, &confirm.before, &package),
+            (_, None) => self.begin(confirm.entry, confirm.before),
         }
-        self.remove(confirm.entry, confirm.before)
     }
 
     fn remove(&mut self, entry: Entry, before: Before) -> Action {
@@ -412,28 +449,54 @@ impl Shareware {
         Action::None
     }
 
+    /// The checked package has arrived. An update already has its yes.
     fn finish(&mut self, entry: Entry, before: Before, package: Result<Package, String>) -> Action {
-        let result = package.and_then(|package| {
-            // The answer covered what was installed then, and nothing else.
-            if !before.still_holds(&entry) {
-                return Err("The installed copy changed after you agreed. Try again.".into());
-            }
-            match apps::replacement(&package) {
-                None => apps::install_package(&package),
-                // Only an update the person answered yes to reaches this.
-                Some(_) => apps::install_and_reload_approved(&package).map(|(id, _)| id),
-            }
+        let checked = package.and_then(|package| {
+            apps::check_file_types(&package)?;
+            Ok(package)
         });
+        match checked {
+            Err(e) => self.refused(&entry, &e),
+            Ok(package) if before.manifest.is_none() && apps::replacement(&package).is_none() => {
+                self.status = format!("{} is ready to install.", entry.name);
+                // Enter should not grant access by habit.
+                let cancel = !entry.capabilities.is_empty();
+                self.confirm = Some(Confirm {
+                    change: Change::Install,
+                    entry,
+                    before,
+                    package: Some(Box::new(package)),
+                    cancel,
+                });
+                Action::None
+            }
+            Ok(package) => self.install(&entry, &before, &package),
+        }
+    }
+
+    fn install(&mut self, entry: &Entry, before: &Before, package: &Package) -> Action {
+        // The answer covered what was installed then, and nothing else.
+        let result = if !before.still_holds(entry) {
+            Err("The installed copy changed after you agreed. Try again.".into())
+        } else {
+            match apps::replacement(package) {
+                None => apps::install_package(package),
+                // Only an update the person answered yes to reaches this.
+                Some(_) => apps::install_and_reload_approved(package).map(|(id, _)| id),
+            }
+        };
         match result {
             Ok(_) => {
                 self.status = format!("{} {} is installed.", entry.name, entry.version);
                 Action::None
             }
-            Err(e) => {
-                self.status = format!("{} was not installed.", entry.name);
-                Action::Message(TITLE.into(), format!("{}\n\n{e}", self.status))
-            }
+            Err(e) => self.refused(entry, &e),
         }
+    }
+
+    fn refused(&mut self, entry: &Entry, why: &str) -> Action {
+        self.status = format!("{} was not installed.", entry.name);
+        Action::Message(TITLE.into(), format!("{}\n\n{why}", self.status))
     }
 
     /// Collect finished downloads. Called on every tick and never waits.

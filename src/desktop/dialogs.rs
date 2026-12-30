@@ -17,17 +17,18 @@ static JANUS: LazyLock<Vec<Color>> = LazyLock::new(|| {
         })
         .collect()
 });
-static BANG: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../assets/vga/BANG.ICO")));
-static NOTE: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../assets/vga/NOTE.ICO")));
+static BANG: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/BANG.ICO")));
+static NOTE: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/NOTE.ICO")));
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Style {
     Message,
     Save,
     EndSession,
     About,
-    Replace,
+    Install,
+    Update,
 }
 
 pub(super) struct Dialog {
@@ -41,7 +42,7 @@ pub(super) struct Dialog {
     drag: Option<(i32, i32)>,
     bounds: (i32, i32),
     pending: Option<(Handle, Continuation)>,
-    /// The package that Yes installs over an existing app.
+    /// The package that Yes installs.
     package: Option<Box<crate::apps::Package>>,
 }
 impl Dialog {
@@ -194,10 +195,18 @@ impl Dialog {
         self.drag = None;
         self.r.x = (w - self.r.w) / 2;
         self.r.y = (h - self.r.h) / 2;
-        if matches!(self.style, Style::Save | Style::Message | Style::Replace) {
+        if matches!(self.style, Style::Save | Style::Message | Style::Install) {
             self.r.x -= 2;
             self.r.y += 1;
         }
+    }
+    pub(super) fn update_offer(text: String, bounds: (i32, i32)) -> Self {
+        let mut d = Self::new("Software Update".into(), text, None, false, bounds);
+        d.style = Style::Update;
+        d.buttons = &["&Install", "Cancel"];
+        d.r.w = d.r.w.max(240);
+        d.recenter(bounds.0, bounds.1);
+        d
     }
     pub(super) fn draw(&self, c: &mut Canvas) {
         let r = self.r;
@@ -224,7 +233,7 @@ impl Dialog {
                 top += ((32 - space) / 2).max(0);
                 Font::System
             }
-            Style::Message | Style::Replace => Font::System,
+            Style::Message | Style::Install | Style::Update => Font::System,
         };
         for line in &self.lines {
             c.text(left, top, line, font, BLACK);
@@ -300,12 +309,12 @@ impl Desktop {
         self.capture = None;
         self.dialog = Some(Dialog::new(title, text, None, false, self.bounds()));
     }
-    pub(super) fn ask_replace(&mut self, question: String, package: crate::apps::Package) {
+    pub(super) fn ask_install(&mut self, question: String, package: crate::apps::Package) {
         self.message("Install".into(), question);
         if let Some(d) = &mut self.dialog {
-            d.style = Style::Replace;
+            d.style = Style::Install;
             d.buttons = &["&Yes", "&No"];
-            // A stray Enter keeps the installed app.
+            // A stray Enter installs nothing.
             d.selected = 1;
             d.package = Some(Box::new(package));
         }
@@ -328,11 +337,13 @@ impl Desktop {
     pub(super) fn modal(&mut self, e: &Input) {
         if let Some(answer) = self.dialog.as_mut().and_then(|d| d.input(e)) {
             let dialog = self.dialog.take().unwrap();
-            if dialog.style == Style::EndSession && answer == 0 {
+            if dialog.style == Style::Update {
+                self.answer_update(answer == 0)
+            } else if dialog.style == Style::EndSession && answer == 0 {
                 self.quit()
             } else if let Some(package) = dialog.package {
                 if answer == 0 {
-                    self.replace_app(&package)
+                    self.install_answered(&package)
                 }
             } else if let Some((id, next)) = dialog.pending {
                 match answer {

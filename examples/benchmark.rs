@@ -93,6 +93,8 @@ fn paint(path: &Path) -> u128 {
 }
 
 fn main() {
+    // Compare like with like. The Windows side draws the original art.
+    plausibleos::assets::select(plausibleos::assets::classic_for_tests());
     let args: Vec<String> = env::args().collect();
     let (mode, path) = (args[1].as_str(), args.get(2));
     let ns = match mode {

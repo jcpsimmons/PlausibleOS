@@ -25,8 +25,10 @@ enum Focus {
 
 mod dialogs;
 mod documents;
+mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
+pub(crate) use documents::is_built_in_type;
 use documents::{Continuation, Picker};
 
 #[derive(Debug, Copy, Clone)]
@@ -58,6 +60,7 @@ pub struct Desktop {
     selected_icon: Option<Handle>,
     task_list: Option<tasklist::TaskList>,
     background_click: Option<(i32, i32, u64)>,
+    updates: updates::Updates,
 }
 impl Desktop {
     pub fn new(w: i32, h: i32) -> Self {
@@ -67,6 +70,13 @@ impl Desktop {
     /// session attaches the PDF printer even when no physical queue exists.
     pub fn attach_printer(&mut self) {
         self.printer = true;
+    }
+
+    pub fn asset_error(&mut self, error: String) {
+        self.message(
+            "Assets".into(),
+            format!("The Assets folder was not used. {error}"),
+        )
     }
 
     pub fn print_error(&mut self, error: String) {
@@ -134,6 +144,7 @@ impl Desktop {
             selected_icon: None,
             task_list: None,
             background_click: None,
+            updates: Default::default(),
         };
         let window = d.win_mut(manager);
         if let Some((normal, maxed)) = window.app.placement() {
@@ -222,6 +233,11 @@ impl Desktop {
         self.launch_window(kind, None);
     }
     fn launch_window(&mut self, kind: Kind, app: Option<Box<dyn App>>) -> Handle {
+        if kind == Kind::Webring {
+            let id = self.launch_window(Kind::Browser, app);
+            self.dispatch(id, Event::Command("ring"));
+            return id;
+        }
         if app.is_none()
             && !matches!(
                 kind,
@@ -493,6 +509,7 @@ impl Desktop {
                 self.host.push(HostAction::SetClipboard(text))
             }
             Action::About => self.about(self.win(id).app.title()),
+            Action::CheckUpdates => self.check_updates(),
             Action::Message(title, text) => {
                 if tick
                     && self.win(id).kind == Kind::Calendar

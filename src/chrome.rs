@@ -2,9 +2,9 @@
 //! path), WMNCHIT.C FindNCHit, INCTLPAN.C and INLOADW.C VGA metrics.
 //! Window rectangles are absolute. The child system-menu glyph comes from
 //! the right half of the same OEM resource as its parent.
+use crate::assets::Asset;
 use crate::control::system_color as sys;
 use crate::gdi::*;
-use std::sync::LazyLock;
 
 pub const BORDER: i32 = 4;
 pub const CAPTION: i32 = 19;
@@ -196,8 +196,8 @@ impl Frame {
     }
 }
 macro_rules! oem {
-    ($($sprite:ident),*) => { $(static $sprite:LazyLock<Vec<Color>>=LazyLock::new(||{
-        let bytes=include_bytes!(concat!("../assets/vga/",stringify!($sprite),".BMP"));
+    ($($sprite:ident),*) => { $(static $sprite:Asset<Vec<Color>>=Asset::new(|p|{
+        let bytes=p.bytes(concat!("vga/",stringify!($sprite),".BMP"));
         image::load_from_memory_with_format(bytes,image::ImageFormat::Bmp).expect("valid VGA resource")
         .to_rgb8().pixels().map(|p|vga(u32::from_be_bytes([0,p[0],p[1],p[2]]))).collect()
     });)* }

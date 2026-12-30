@@ -16,22 +16,49 @@ pub(super) enum Picker {
     Import(&'static str),
     Export(&'static str),
 }
+/// Text formats Notepad has always opened by default. Each is listed so that
+/// an installed app cannot claim it. Any other type still falls to Notepad
+/// when no app holds it.
+const TEXT_TYPES: &[&str] = &[
+    "", "txt", "text", "md", "log", "ini", "inf", "cfg", "conf", "csv", "tsv", "json", "toml",
+    "yaml", "yml", "xml", "html", "htm", "css", "js", "ts", "rs", "c", "h", "cpp", "hpp", "m",
+    "py", "rb", "go", "sh", "bat", "cmd", "sql", "asm", "rc", "def", "ans", "pal", "me",
+];
+
+/// The program that owns a file type, if it is built in. Err explains a type
+/// that never opens.
+fn built_in(ext: &str) -> Option<Result<Kind, String>> {
+    Some(match ext {
+        "bmp" | "png" | "jpg" | "jpeg" | "pcx" | "msp" => Ok(Kind::Paint),
+        "cal" => Ok(Kind::Calendar),
+        "crd" => Ok(Kind::Cardfile),
+        "clp" => Ok(Kind::Clipboard),
+        "wri" => Ok(Kind::Write),
+        "pif" => Ok(Kind::Pif),
+        "rec" => Ok(Kind::Recorder),
+        "pkg" => Ok(Kind::Packager),
+        "wav" => Ok(Kind::SoundRecorder),
+        "exe" | "com" | "dll" | "sys" | "drv" | "vxd" | "386" => {
+            Err("PlausibleOS opens native Rust programs only. This file requires an x86 Windows or DOS runtime.".into())
+        }
+        _ if TEXT_TYPES.contains(&ext) => Ok(Kind::Notepad),
+        _ => return None,
+    })
+}
+
+/// True for a file type no installed app can take.
+pub fn is_built_in_type(ext: &str) -> bool {
+    ext == "pos" || built_in(ext).is_some()
+}
+
 pub fn association(path: &Path) -> Result<Kind, String> {
     let ext = path
         .extension()
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase();
-    match ext.as_str(){
-        "bmp"|"png"|"jpg"|"jpeg"|"pcx"|"msp"=>Ok(Kind::Paint),
-        "cal"=>Ok(Kind::Calendar),"crd"=>Ok(Kind::Cardfile),
-        "clp"=>Ok(Kind::Clipboard),"wri"=>Ok(Kind::Write),
-        "pif"=>Ok(Kind::Pif),"rec"=>Ok(Kind::Recorder),
-        "pkg"=>Ok(Kind::Packager),"wav"=>Ok(Kind::SoundRecorder),
-        "exe"|"com"|"dll"|"sys"|"drv"|"vxd"|"386"=>Err("PlausibleOS opens native Rust programs only. This file requires an x86 Windows or DOS runtime.".into()),
-        // Installed apps may claim only what the built-in programs leave.
-        _=>Ok(crate::apps::for_extension(&ext).map_or(Kind::Notepad, Kind::App)),
-    }
+    built_in(&ext)
+        .unwrap_or_else(|| Ok(crate::apps::for_extension(&ext).map_or(Kind::Notepad, Kind::App)))
 }
 /// Offline counterpart of File > Print. Only the regular document loader
 /// runs. No profile, recent-document list, window or print service is used.
@@ -68,16 +95,14 @@ impl Desktop {
         use crate::apps;
         let package = crate::kernel::read_file(path, apps::PACKAGE_LIMIT)
             .and_then(|bytes| apps::Package::parse(&bytes));
-        match package {
-            Ok(p) => match apps::replacement(&p) {
-                Some(r) => self.ask_replace(r.question(), p),
-                None => self.installed(apps::install_package(&p)),
-            },
+        // Refuse what cannot be installed before asking about it.
+        match package.and_then(|p| apps::check_file_types(&p).map(|()| p)) {
+            Ok(p) => self.ask_install(apps::install_question(&p), p),
             Err(e) => self.installed(Err(e)),
         }
     }
-    /// The user answered Yes to `ask_replace`.
-    pub(super) fn replace_app(&mut self, package: &crate::apps::Package) {
+    /// The user answered Yes to `ask_install`.
+    pub(super) fn install_answered(&mut self, package: &crate::apps::Package) {
         let result = crate::apps::install_and_reload_approved(package);
         self.installed(result.map(|(id, _)| id))
     }
