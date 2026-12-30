@@ -46,9 +46,16 @@ Colors, patterns and wallpaper are in [Control Panel>control/contents]. Plausibl
 The icons, pointers, fonts and this Help come from an [asset pack>>asset pack]. The one inside the app was drawn for PlausibleOS. If you have a folder with the 1992 originals, put it here and restart:
 - ~/Library/Application Support/PlausibleOS/Assets
 A file missing from your folder is filled in from the built-in pack, so you can replace one icon and leave the rest.
-== missing | What is missing | games, solitaire, minesweeper, exe, dos
-Solitaire and Minesweeper have icons and no game. They are part of the original layout. Nobody has written the games yet.
-There is no DOS under here and no x86 processor. Windows programs, drivers and DOS programs do not run.
+== games | Games | games, patience, klondike, cards, solitaire, declassify, minesweeper, seals
+There are two, and both were made for PlausibleOS. They are in the *Games* group, or run PATIENCE or DECLASS.
+*Janus Patience* is Klondike. Build each suit from ace to king, turn the stock for more cards, and take a move back with Ctrl+Z when it goes wrong.
+*Declassify* is a censored page with some cells sealed. Uncover everything else. A number tells you how many of the cells around it are sealed. Right-click to mark one.
+Press F1 inside either game for the rules, the scoring and the keys.
+== update | Get a new version | update, version, install, download
+In PlausibleOS Dark, choose *Check for Updates* from the *Help* menu. With another color scheme, use the Mac's own menu bar at the top of the screen.
+If there is a new version, PlausibleOS asks before it downloads or installs anything. Quit and open it again when it finishes.
+== missing | What is missing | exe, dos, windows programs, drivers
+There is no DOS under here and no x86 processor. Windows programs, drivers and DOS programs do not run. Solitaire and Minesweeper are not here either, so see [Games>games].
 
 = notepad | Notepad Help
 == contents | Notepad

@@ -7,8 +7,9 @@ use plausibleos::{
     assets::{self, Pack},
     control,
     desktop::Desktop,
+    update::{Feed, Manifest},
 };
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 fn desktop(brand: bool) -> Desktop {
     assets::select(Pack::builtin());
@@ -60,6 +61,46 @@ fn accessories_group() {
         key(&mut d, Key::Char('3'));
         frame(&mut d, name);
     }
+}
+
+#[test]
+fn games_group_and_update_menu() {
+    let alt = Mods {
+        alt: true,
+        ..Mods::default()
+    };
+    let mut d = desktop(true);
+    d.event(Input::Key(Key::Char('w'), alt));
+    key(&mut d, Key::Char('2'));
+    frame(&mut d, "games-dark");
+    d.event(Input::Key(Key::Char('h'), alt));
+    frame(&mut d, "update-menu-dark");
+}
+
+struct Offer;
+impl Feed for Offer {
+    fn check(&self) -> Result<Option<Manifest>, String> {
+        Ok(Some(Manifest::describe("9.9.9", "a.zip", b"a")))
+    }
+    fn install(&self, _: &Manifest) -> Result<(), String> {
+        unreachable!("the test never accepts")
+    }
+}
+
+#[test]
+fn update_offer() {
+    let mut d = desktop(true);
+    d.attach_updates(Arc::new(Offer));
+    let idle = d.render().pixels.clone();
+    d.event(Input::CheckUpdates);
+    for ms in 1..=500 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        d.event(Input::Tick(ms));
+        if d.render().pixels != idle {
+            return frame(&mut d, "update-offer-dark");
+        }
+    }
+    panic!("no update dialog appeared");
 }
 
 #[test]

@@ -34,7 +34,7 @@ cmp target/topics.bin assets/classic/help/topics.bin
 
 ## Program Manager group files
 
-The [group loader](../src/manager/grp.rs) checks the signature, segment size and zero-sum checksum, then follows the occupied slots in reverse order. On the stock desktop the app reads four group files from the asset pack. The PDL and classic versions list the same programs at the same positions. The profile retains later edits separately. The two items without a native handler display an error when opened and cannot execute at startup.
+The [group loader](../src/manager/grp.rs) checks the signature, segment size and zero-sum checksum, then follows the occupied slots in reverse order. On the stock desktop the app reads four group files from the asset pack. The PDL and classic versions list the same programs at the same positions. The profile retains later edits separately. The two items without a native handler display an error when opened and cannot execute at startup. The app you run replaces those two with the [PlausibleOS games](GAMES.md).
 
 To reproduce the classic group data from the reference build, point the import script at the directory containing MAIN.GRP, ACCESSOR.GRP, GAMES.GRP and STARTUP.GRP. It removes machine-specific entries, clears their unused storage and repositions the remaining entries at the reference VGA pitch. It leaves the input group files alone.
 

@@ -176,6 +176,9 @@ impl Session {
         };
         let mut desktop = create(layout.desktop.width as i32, layout.desktop.height as i32);
         desktop.attach_printer();
+        if !probe {
+            desktop.attach_updates(std::sync::Arc::new(crate::update::GitHub));
+        }
         window.set_ime_allowed(true);
         window.request_redraw();
         let now = Instant::now();
@@ -328,6 +331,7 @@ impl Session {
             _ if self.printing => {}
             Native::SheetReady => self.poll_sheet(el),
             Native::About => self.dispatch(el, Input::About),
+            Native::CheckUpdates => self.dispatch(el, Input::CheckUpdates),
             Native::Open(path) => self.dispatch(el, Input::Drop(path)),
             Native::Quit => self.dispatch(el, Input::Quit),
             Native::Mode(mode) => {

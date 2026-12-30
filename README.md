@@ -35,15 +35,35 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ![Janus Navigator showing the bundled homepage](docs/screenshots/Navigator.png)
 
+## Two new games
+
+The Games group now holds Janus Patience, a Klondike card game, and Declassify, a mine-clearing puzzle on a censored page. Both are PlausibleOS originals. [How to add a game](docs/GAMES.md).
+
+| Janus Patience | Declassify |
+|:---:|:---:|
+| ![Janus Patience in the middle of a deal](docs/screenshots/games/patience-midgame.png) | ![Declassify with one cell sealed](docs/screenshots/games/declassify-marked.png) |
+
 ## Try it
 
-Build on an Apple Silicon Mac with the Apple command line tools and a recent Rust toolchain. The app targets macOS 12 or newer. Development and hardware verification used an M4 Max.
+PlausibleOS needs an Apple Silicon Mac with macOS 12 or newer. Once the first release is published, download **PlausibleOS-arm64.dmg** from [the latest release](https://github.com/jcpsimmons/PlausibleOS/releases/latest), open it and drag the app to Applications. Homebrew users can run this instead, after the cask is in the tap.
+
+```sh
+brew install --cask jcpsimmons/tap/plausibleos
+```
+
+To update, choose **Help → Check for Updates** in Program Manager or **PlausibleOS → Check for Updates** in the Mac menu bar. The app only asks GitHub when you do. It installs a newer release after checking its signature.
+
+### Build from source
+
+You need the Apple command line tools and a recent Rust toolchain. Development and hardware verification used an M4 Max.
 
 ```sh
 ./scripts/build-app.sh
 ```
 
-Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the PDL icons, fonts, cursors, Help and Janus artwork, and no Windows 3.1 art. The original source archive is optional for the audit.
+Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/PlausibleOS-arm64.zip**. Both contain a locally signed build. The build embeds the PDL icons, fonts, cursors, Help and Janus artwork, and no Windows 3.1 art. The original source archive is optional for the audit. [Release notes for maintainers](docs/RELEASE.md) cover the signed DMG.
+
+### Use it
 
 * Double-click **Main** or **Accessories**. Choose **File → Run** and enter `NOTEPAD`, `PBRUSH`, `CALC`, `WRITE`, `WINFILE` or `WINHELP`. To open a document with a specific editor, try `NOTEPAD "~/Documents/My notes.txt"`. Run also supports the file dialog's A: (Documents), C: (Mac filesystem) and Z: (Downloads) aliases.
 * Press **F1** for the current program's Help. In the viewer, **Tab** selects a link and **Return** follows it.
@@ -102,7 +122,7 @@ For the Finder, put the same folder at `~/Library/Application Support/PlausibleO
 | Other accessories | Terminal supports local echo and file input. Recorder operates in its own scratch area. Object Packager handles data without activating it. The DOS prompt implements a read-only command subset. |
 | Help | Search, topic links, glossary, history and bookmarks use Help written for this app, or the original projects in a classic folder. No Help macros run. |
 
-This is a partial desktop and application port. The Games group contains the original Solitaire and Minesweeper shortcuts. Those games have no native implementation in this build. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
+This is a partial desktop and application port. Solitaire and Minesweeper are not ported. [Janus Patience and Declassify](docs/GAMES.md) take their places in the Games group. Original third-party EXEs, Win16 drivers, DOS programs and virtual devices require a separate compatible runtime. Program Manager launches registered Rust implementations only. Some app commands remain unavailable. The pixel comparison applies to the recorded states at their original size, palette and timing. Those tests use the classic folder. The PDL pack, Janus branding, Mac panels, live files, fonts without a matching strike and untested states can differ.
 
 ## Verify
 
@@ -115,3 +135,9 @@ This is a partial desktop and application port. The Games group contains the ori
 Open **dist/Compare.html** to compare original and Rust frames offline. The report embeds both images for each tested state. Choose **Tiled program groups** to inspect all four groups together. **1**, **2** and **3** select the original, Rust and difference mask. Use the arrow keys to move between captures and **/** to filter.
 
 [Verification notes](docs/VERIFICATION.md) cover the original build, capture provenance, source audit and hardware checks. [Port architecture](docs/PORT.md) follows a request from AppKit through the translated subsystems to Metal.
+
+## Get involved
+
+You can fix something here in an evening. The [bounty board](docs/BOUNTIES.md) lists what each program is still missing, how big the job is and which file to open first. Start with the [good first ports](docs/BOUNTIES.md#good-first-ports). None of them need a copy of Windows.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the build, the tests and what a pull request needs. If something looks wrong or an old file won't open, [send a bug report](https://github.com/jcpsimmons/PlausibleOS/issues/new/choose) with a screenshot.

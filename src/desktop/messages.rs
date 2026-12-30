@@ -86,10 +86,12 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
+                            Kind::Game(_) if self.win(id).app.animating() => old / 40 != ms / 40,
                             _ => self.active() == Some(id) && old / 500 != ms / 500,
                         }
                     }
                 }
+                redraw |= self.poll_updates();
                 if redraw {
                     self.host.push(HostAction::Redraw)
                 }
@@ -153,6 +155,7 @@ impl Desktop {
                 self.quit()
             }
             Input::About => self.about("Program Manager".into()),
+            Input::CheckUpdates => self.check_updates(),
             Input::Drop(p) => self.open_path(p),
             Input::PasteBitmap(c) => {
                 if let Some(id) = self.paste_to.take() {
