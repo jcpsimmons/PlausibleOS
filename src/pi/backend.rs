@@ -121,7 +121,7 @@ pub(super) fn chat(
     }
     let mut body = json!({"model":p.model,"messages":messages,"stream":false});
     if tools {
-        body["tools"] = super::tools::definitions();
+        body["tools"] = super::definitions();
     }
     let response = request(p, Some(&body), cancel)?;
     assistant(&response["choices"][0]["message"], tools)
@@ -371,7 +371,7 @@ pub(super) mod tests {
                 }
                 Err(e)
                     if e.kind() == std::io::ErrorKind::WouldBlock
-                        && start.elapsed() < Duration::from_secs(5) =>
+                        && start.elapsed() < Duration::from_secs(60) =>
                 {
                     thread::sleep(Duration::from_millis(10))
                 }

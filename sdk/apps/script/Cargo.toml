@@ -1,0 +1,17 @@
+# The interpreter behind the apps Pi writes. scripts/build-apps.sh builds it
+# twice, with and without the clock, into assets/pi. The language itself is
+# in src/pi/script, which the desktop compiles as well.
+[package]
+name = "script"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+clock = ["plausible-app/clock"]
+
+[dependencies]
+plausible-app = { path = "../../plausible-app" }

@@ -16,12 +16,13 @@ const CB_FILE: usize = 60_000;
 const CB_EDIT: usize = 58_000;
 const MAX_READ: usize = 1_048_576;
 
+pub(super) fn function(name: &str, desc: &str, fields: Value, required: &[&str]) -> Value {
+    json!({"type":"function","function":{"name":name, "description":desc,
+        "parameters":{"type":"object","properties":fields,"required":required,"additionalProperties":false}
+    }})
+}
+
 pub(super) fn definitions() -> Value {
-    fn function(name: &str, desc: &str, fields: Value, required: &[&str]) -> Value {
-        json!({"type":"function","function":{"name":name, "description":desc,
-            "parameters":{"type":"object","properties":fields,"required":required,"additionalProperties":false}
-        }})
-    }
     let path = json!({"type":"string","description":"Relative file path inside the selected folder. No hidden files or links."});
     let text = json!({"type":"string"});
     let line = json!({"type":"integer","minimum":1});
@@ -71,7 +72,7 @@ pub(super) struct Tool {
     action: Action,
 }
 
-fn text(s: &str) -> bool {
+pub(super) fn text(s: &str) -> bool {
     !s.chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
@@ -134,6 +135,38 @@ impl Tool {
     }
 
     pub(super) fn run(&self, root: &Path) -> Result<String, String> {
+        let max = match self.action {
+            Action::Read(..) => MAX_READ,
+            Action::Edit(..) => CB_EDIT,
+            Action::Write(..) => CB_FILE,
+        };
+        let file = TextFile::open(
+            root,
+            &self.path,
+            max,
+            matches!(self.action, Action::Write(_)),
+        )?;
+        let (next, response) = match &self.action {
+            Action::Read(start, count) => return Ok(read_lines(&file.data, *start, *count)),
+            Action::Write(s) => (s.clone(), format!("Wrote {} bytes", s.len())),
+            Action::Edit(old, new) => (replace_once(&file.data, old, new)?, "Edited".to_string()),
+        };
+        file.save(&next)?;
+        Ok(response)
+    }
+}
+
+/// One text file inside the workspace, checked for links, hidden folders
+/// and changes behind Pi's back.
+pub(super) struct TextFile {
+    folder: Folder,
+    name: CString,
+    prior: Option<Metadata>,
+    pub data: String,
+}
+impl TextFile {
+    /// `path` has passed `Tool::parse` or is one of Pi's own fixed names.
+    pub fn open(root: &Path, path: &str, max: usize, create: bool) -> Result<Self, String> {
         if !root.is_absolute()
             || root.parent().is_none()
             || root
@@ -142,7 +175,7 @@ impl Tool {
         {
             return Err("Select a workspace folder.".into());
         }
-        let full = root.join(&self.path);
+        let full = root.join(path);
         let parent = full.parent().unwrap();
         let folder = Folder::open(parent)
             .map_err(|_| "Cannot open folder. Check for links or missing folders.")?;
@@ -156,17 +189,8 @@ impl Tool {
         }
         let name = CString::new(full.file_name().unwrap().as_encoded_bytes())
             .map_err(|_| "Invalid name.")?;
-        let max = match self.action {
-            Action::Read(..) => MAX_READ,
-            Action::Edit(..) => CB_EDIT,
-            Action::Write(..) => CB_FILE,
-        };
         let (prior, data) = match fs::symlink_metadata(&full) {
-            Err(e)
-                if e.kind() == ErrorKind::NotFound && matches!(self.action, Action::Write(_)) =>
-            {
-                (None, String::new())
-            }
+            Err(e) if e.kind() == ErrorKind::NotFound && create => (None, String::new()),
             Err(_) => return Err("File unavailable.".into()),
             Ok(meta) => {
                 if !meta.is_file() || meta.nlink() != 1 || hidden(&meta) {
@@ -195,28 +219,36 @@ impl Tool {
                 (Some(meta), s)
             }
         };
-        let (next, response) = match &self.action {
-            Action::Read(start, count) => return Ok(read_lines(&data, *start, *count)),
-            Action::Write(s) => (s.clone(), format!("Wrote {} bytes", s.len())),
-            Action::Edit(old, new) => (replace_once(&data, old, new)?, "Edited".to_string()),
-        };
+        Ok(Self {
+            folder,
+            name,
+            prior,
+            data,
+        })
+    }
+
+    pub fn save(&self, next: &str) -> Result<(), String> {
         if next.len() > CB_FILE {
             return Err("Result exceeds 60000 bytes.".into());
         }
-        if prior.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        if self
+            .prior
+            .as_ref()
+            .is_some_and(|m| m.permissions().readonly())
+        {
             return Err("File is read-only.".into());
         }
-        let mut staged =
-            Staged::new(&folder.fd, &name).map_err(|_| "Cannot create temporary file.")?;
+        let mut staged = Staged::new(&self.folder.fd, &self.name)
+            .map_err(|_| "Cannot create temporary file.")?;
         staged
             .file
             .write_all(next.as_bytes())
             .map_err(|_| "Cannot write temporary file.")?;
-        folder
+        self.folder
             .verify()
-            .and_then(|()| staged.install(&name, prior.as_ref()))
+            .and_then(|()| staged.install(&self.name, self.prior.as_ref()))
             .map_err(|_| "Could not save. Check the file and try again.")?;
-        Ok(response)
+        Ok(())
     }
 }
 
