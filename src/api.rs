@@ -106,6 +106,7 @@ pub enum Kind {
     Help,
     Pi,
     Browser,
+    Shareware,
     /// An installed package. See `crate::apps`.
     App(crate::apps::AppId),
 }

@@ -71,6 +71,8 @@ Apps from other people run in a sandbox. A `.pos` package holds a manifest and o
 
 [Write your first app](docs/APPS.md#write-your-first-app) takes under 30 lines of Rust. [The app reference](docs/APPS.md) lists the package format, every function and the limits.
 
+Open **Main → Shareware** to browse and install apps other people made. [The catalog guide](docs/CATALOG.md) shows how to add yours by pull request.
+
 ## Print or save a PDF
 
 In Notepad, Write, Paintbrush and Help, use **Command+P** or **File → Print** to open the Mac print panel. Choose **PDF → Save as PDF** to keep a copy. **File → Print Setup** opens Mac paper settings for this session. The document's own Page Setup controls margins. Paintbrush keeps **Control+P** for View Picture.

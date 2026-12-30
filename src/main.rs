@@ -19,7 +19,7 @@ const USAGE: &str = "PlausibleOS for Apple Silicon
   PlausibleOS --metal-test
   PlausibleOS --host-test
 
-Views: browser, pi, providers, desktop, wallpaper, max, accessories, about, janus, help, notepad, write, paint, calc, scientific.
+Views: browser, shareware, pi, providers, desktop, wallpaper, max, accessories, about, janus, help, notepad, write, paint, calc, scientific.
 Prefix a view with dark- to preview PlausibleOS Dark.
 Snapshots draw the live desktop without opening a window or reading saved settings.
 PDF export accepts text, Write and Paintbrush files. Existing files are never replaced.";
@@ -45,6 +45,7 @@ fn snapshot(view: &str, path: &Path) -> Result<(), String> {
         }
         "desktop" => {}
         "browser" => desktop.launch(Kind::Browser),
+        "shareware" => desktop.launch(Kind::Shareware),
         "pi" | "providers" => {
             desktop.launch(Kind::Pi);
             if view == "providers" {

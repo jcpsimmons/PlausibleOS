@@ -63,6 +63,7 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Help, "Windows Help", "WINHELP.EXE"),
     app(Kind::Pi, "Pi", "PI.EXE"),
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
+    app(Kind::Shareware, "Shareware", "SHAREWARE.EXE"),
 ];
 
 /// Built-in programs only. An installed app has no entry in the table.

@@ -25,4 +25,5 @@ pub mod paint;
 pub mod pi;
 pub mod pointer;
 pub mod printing;
+pub mod shareware;
 pub mod write;

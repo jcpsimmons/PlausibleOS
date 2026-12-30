@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "apps": [
+    {
+      "id": "org.pdl.hello",
+      "name": "Hello",
+      "version": "1.0.0",
+      "author": "Dr. Josh C. Simmons",
+      "description": "A window, a menu and a button.",
+      "capabilities": [],
+      "url": "https://raw.githubusercontent.com/jcpsimmons/PlausibleOS/master/catalog/packages/org.pdl.hello-1.0.0.pos",
+      "size": 9245,
+      "sha256": "1ee3389a25da8ba0cf0a5dcac9e5d2e6e08da52924c70cc674da154e0e9b4aa7",
+      "icon": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mNgGAWjABX8pxPG7QBag1EHkOwABoZVcEy0HMgcGB51wIA4gFZpAB+mSwiMOmA0F4xMB4xWRnR3ADaMxyCqt4iITJjkGUR2O3EgLUdxwEBYDnfAQFnOQEniobYDRsHwBAAbRQZPzLgCzwAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "org.pdl.pixels",
+      "name": "Pixels",
+      "version": "1.0.0",
+      "author": "Dr. Josh C. Simmons",
+      "description": "Draw a 16 by 16 picture in the VGA palette.",
+      "capabilities": [
+        "files",
+        "clipboard"
+      ],
+      "url": "https://raw.githubusercontent.com/jcpsimmons/PlausibleOS/master/catalog/packages/org.pdl.pixels-1.0.0.pos",
+      "size": 11677,
+      "sha256": "dbfef76d65f0d4a074a8f73efff263c3948b0c593021308ee856d778bb561317",
+      "icon": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXklEQVR42u3XMQoAIAiF4e5/rYaGDlVtDYJv0pD+F26B3xChrZGblVwW0MdMKRcgc+65JQKgIMA0ECVAAAoAREP9Bn0QAAAACgD4CQGoeUSc8IkIQDjg6WLyejX7MxsIrTJdpleLJgAAAABJRU5ErkJggg=="
+    }
+  ]
+}

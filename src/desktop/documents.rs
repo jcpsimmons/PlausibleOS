@@ -87,6 +87,11 @@ impl Desktop {
         self.launch_window(Kind::App(id), Some(app));
         Ok(())
     }
+    /// Open Shareware on a registry and fetcher the caller chooses.
+    pub fn open_shareware(&mut self, source: crate::shareware::Source) {
+        let app = Box::new(crate::shareware::Shareware::new(source));
+        self.launch_window(Kind::Shareware, Some(app));
+    }
     pub(super) fn open_path(&mut self, path: PathBuf) {
         self.open_with(path, None, false);
     }

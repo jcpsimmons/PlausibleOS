@@ -89,6 +89,7 @@ fn program(kind: Kind) -> &'static Icon {
         Kind::Help => icon!("winhelp"),
         Kind::Pi => icon!("pi"),
         Kind::Browser => icon!("janus"),
+        Kind::Shareware => icon!("shareware"),
         // draw() asks the app catalog for these.
         Kind::App(_) => icon!("pmgroup"),
     }
