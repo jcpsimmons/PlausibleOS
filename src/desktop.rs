@@ -28,6 +28,7 @@ mod documents;
 mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
+pub(crate) use documents::is_built_in_type;
 use documents::{Continuation, Picker};
 
 #[derive(Debug, Copy, Clone)]

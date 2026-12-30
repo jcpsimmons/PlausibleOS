@@ -145,7 +145,12 @@ fn installed_apps() {
     assets::select(Pack::builtin());
     let mut d = Desktop::with_folder(640, 480, &folder);
     apps::install(include_bytes!("apps/hello.pos")).unwrap();
-    apps::install(include_bytes!("apps/pixels.pos")).unwrap();
+    let file = folder.join("pixels.pos");
+    std::fs::write(&file, include_bytes!("apps/pixels.pos")).unwrap();
+    d.event(Input::Drop(file));
+    frame(&mut d, "apps-install");
+    key(&mut d, Key::Char('y'));
+    key(&mut d, Key::Enter);
     d.event(Input::Tick(50));
     let rows = [
         "ffffff0000ffffff",
