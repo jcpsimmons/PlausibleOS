@@ -86,6 +86,7 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
+                            Kind::Game(_) if self.win(id).app.animating() => old / 40 != ms / 40,
                             _ => self.active() == Some(id) && old / 500 != ms / 500,
                         }
                     }

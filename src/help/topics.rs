@@ -18,9 +18,16 @@ pub fn bitmap(stem: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 pub fn book(id: &str) -> Option<&'static Book> {
-    books().iter().find(|b| b.id.eq_ignore_ascii_case(id))
+    let games = crate::games::Game::ALL.iter().map(|g| (g.info().help)());
+    books()
+        .iter()
+        .chain(games)
+        .find(|b| b.id.eq_ignore_ascii_case(id))
 }
 pub fn for_kind(kind: Kind) -> &'static Book {
+    if let Kind::Game(game) = kind {
+        return (game.info().help)();
+    }
     book(match kind {
         Kind::Manager => "progman",
         Kind::Notepad => "notepad",

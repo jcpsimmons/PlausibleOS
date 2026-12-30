@@ -41,6 +41,7 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         MediaPlayer => Box::new(crate::media::MediaPlayer::default()),
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
+        Game(game) => game.create(profile),
     }
 }
 
@@ -90,6 +91,11 @@ impl Window {
             Packager => (22, 22, 501, 179, 350, 155),
             MediaPlayer => (22, 22, 398, 127, 398, 127),
             SoundRecorder => (22, 22, 317, 140, 317, 140),
+            Game(game) => {
+                let info = game.info();
+                let r = info.window;
+                (r.x, r.y, r.w, r.h, info.min.0, info.min.1)
+            }
         };
         let (dx, dy) = if matches!(kind, Help | Browser) {
             (0, 0)
@@ -115,7 +121,7 @@ impl Window {
         let fixed = matches!(
             self.kind,
             Calc | Setup | Charmap | MediaPlayer | SoundRecorder
-        );
+        ) || matches!(self.kind, Game(game) if game.info().fixed);
         let mut f = Frame {
             show_max: !fixed && self.kind != Control,
             thick: !fixed,

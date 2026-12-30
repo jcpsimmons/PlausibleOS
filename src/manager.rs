@@ -4,8 +4,8 @@
 //! Command strings are never passed to a shell or to the macOS process loader.
 
 use crate::control::system_color as sys;
-use crate::{api::*, chrome, gdi::*, icons};
-use std::path::PathBuf;
+use crate::{api::*, chrome, games::Game, gdi::*, icons};
+use std::{path::PathBuf, sync::LazyLock};
 
 mod dialog;
 mod edit;
@@ -21,6 +21,7 @@ mod transfer;
 use dialog::{Dialog, Form};
 use group::{Bar, Caption, Group, INSET, STEP_X, STEP_Y, Shortcut};
 
+#[derive(Clone, Copy)]
 struct Program {
     kind: Kind,
     name: &'static str,
@@ -64,8 +65,21 @@ const PROGRAMS: &[Program] = &[
     app(Kind::Browser, "Janus Navigator", "JANUS.EXE"),
 ];
 
+// Every program item: the rows above, then the originals from their registry.
+static ALL: LazyLock<Vec<Program>> = LazyLock::new(|| {
+    let games = Game::ALL.iter().map(|&game| {
+        let info = game.info();
+        app(Kind::Game(game), info.name, info.command)
+    });
+    PROGRAMS.iter().copied().chain(games).collect()
+});
+
+fn programs() -> &'static [Program] {
+    &ALL
+}
+
 fn program(kind: Kind) -> &'static Program {
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| p.kind == kind)
         .expect("registered program item")
@@ -81,7 +95,7 @@ fn resolve(text: &str) -> Option<Kind> {
     if name.contains('"') {
         return None;
     }
-    PROGRAMS
+    programs()
         .iter()
         .find(|p| {
             p.name.eq_ignore_ascii_case(name)

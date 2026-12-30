@@ -46,4 +46,4 @@ PIF Editor opens and saves DOS program settings. Choose Mode to edit standard or
 
 ## About this port
 
-PlausibleOS runs on Apple Silicon. Program Manager launches the Rust ports. The two original Games shortcuts are present, but the games are unavailable. Some commands and hardware features are unavailable. Original DOS and Windows executables require a separate x86 runtime.
+PlausibleOS runs on Apple Silicon. Program Manager launches the Rust ports. The Games group holds Janus Patience and Declassify, two PlausibleOS originals. Some commands and hardware features are unavailable. Original DOS and Windows executables require a separate x86 runtime.

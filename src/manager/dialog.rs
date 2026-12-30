@@ -239,7 +239,7 @@ impl Dialog {
     }
     fn list_len(&self, manager: &Manager) -> usize {
         if self.picker {
-            PROGRAMS.len()
+            programs().len()
         } else if let Some(t) = &self.targets {
             t.len()
         } else {
@@ -329,7 +329,7 @@ impl Dialog {
                     break;
                 }
                 let s = if self.picker {
-                    PROGRAMS[i].name
+                    programs()[i].name
                 } else {
                     &manager.groups[i].name
                 };
@@ -362,7 +362,7 @@ impl Dialog {
                 }
             }
             if self.icon_picker {
-                icons::draw(c, r.right() - 65, r.y + 157, PROGRAMS[self.selected].kind)
+                icons::draw(c, r.right() - 65, r.y + 157, programs()[self.selected].kind)
             }
         } else {
             match self.form {
@@ -480,7 +480,7 @@ impl Dialog {
         }
         if self.picker {
             self.picker = false;
-            let p = &PROGRAMS[self.selected];
+            let p = &programs()[self.selected];
             if self.icon_picker {
                 self.icon_kind = Some(p.kind);
                 self.icon_picker = false;
@@ -648,7 +648,7 @@ impl Dialog {
             }
             Form::Search => {
                 let q = name.to_ascii_lowercase();
-                let text = if let Some(p) = PROGRAMS
+                let text = if let Some(p) = programs()
                     .iter()
                     .find(|p| p.name.to_ascii_lowercase().contains(&q))
                 {
@@ -775,7 +775,7 @@ impl Dialog {
                 let q = text.to_ascii_lowercase();
                 if let Some(i) = (1..=count).map(|i| (self.selected + i) % count).find(|&i| {
                     let name = if self.picker {
-                        PROGRAMS[i].name
+                        programs()[i].name
                     } else {
                         let id = self.targets.as_ref().map_or(i, |t| t.id(i));
                         &m.groups[id].name

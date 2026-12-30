@@ -8,6 +8,7 @@ pub mod commdlg;
 pub mod control;
 pub mod desktop;
 pub mod files;
+pub mod games;
 pub mod gdi;
 pub mod help;
 #[cfg(target_os = "macos")]
