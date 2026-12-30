@@ -268,6 +268,37 @@ fn patience_pointer_drag_double_click_and_undo() {
     assert_eq!(d.render().pixels[..above], first[..above]);
 }
 
+#[test]
+fn patience_cards_can_change_under_a_drag() {
+    // Turn the whole stock, pick up the waste card, then gather or move it
+    // away by keyboard and by the right button before letting go.
+    for interrupt in ["key", "button"] {
+        let mut d = launch(0);
+        let table = Columns {
+            client: d.active_client().unwrap(),
+        };
+        for _ in 0..24 {
+            key(&mut d, Key::Char('d'));
+        }
+        let waste = table.point(1, 40);
+        d.event(Input::Down(waste.0, waste.1, Mouse::Left, Mods::default()));
+        d.event(Input::Move(waste.0, waste.1 + 90, Mods::default()));
+        if interrupt == "key" {
+            key(&mut d, Key::Char('d'));
+        } else {
+            d.event(Input::Down(waste.0, waste.1, Mouse::Right, Mods::default()));
+        }
+        d.render();
+        d.event(Input::Up(
+            waste.0,
+            waste.1 + 90,
+            Mouse::Left,
+            Mods::default(),
+        ));
+        d.render();
+    }
+}
+
 // Arrow keys from wherever the frame is to a cell.
 fn walk(d: &mut Desktop, w: usize, cell: usize) {
     key(d, Key::PageUp);

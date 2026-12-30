@@ -326,6 +326,8 @@ impl Patience {
     }
 
     fn key(&mut self, key: Key, m: Mods) -> Action {
+        // A key can move the cards under a drag, so it ends the drag.
+        self.held = None;
         if m.shortcut() {
             return match key {
                 Key::Char('z') => self.command("undo"),
@@ -760,6 +762,7 @@ impl App for Patience {
                 self.down(x, y, clicks, w, h)
             }
             Event::Down(x, y, Mouse::Right, ..) => {
+                self.held = None;
                 if let Some((pile, 1)) = self.hit(x, y, w, h)
                     && self.deal.send_home(pile)
                 {
