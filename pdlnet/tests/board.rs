@@ -575,7 +575,7 @@ fn accounts_have_posting_password_and_signup_limits() {
 fn reading_and_handle_guessing_have_limits() {
     let (server, at) = board(Limits {
         views: Rate::new(6, 600),
-        probes: Rate::new(4, 600),
+        probes: Rate::new(5, 600), // One goes to the sign up below.
         ..relaxed()
     });
     let mut a = Wire::dial(&at.to_string(), Trust::default());
@@ -606,11 +606,11 @@ fn reading_and_handle_guessing_have_limits() {
 
     let mut b = Wire::dial(&at.to_string(), Trust::default());
     b.answer("Handle:", b"new\r");
-    for _ in 0..3 {
-        b.answer("Pick a handle:", b"READER\r");
-        b.answer("That handle is taken.", b"");
+    b.answer("Pick a handle:", b"READER\r");
+    for reply in [&b"READER\r"[..], b"READER\r", b"READER\r", b"free\r"] {
+        let seen = b.answer("Pick a handle:", reply);
+        assert!(String::from_utf8_lossy(&seen).contains("That handle is taken."));
     }
-    b.answer("Pick a handle:", b"free\r");
     b.answer("Too many tries.", b"");
 }
 

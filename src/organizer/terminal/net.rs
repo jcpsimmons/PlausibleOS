@@ -496,7 +496,7 @@ mod tests {
             // A handshake record that promises 16 KB and arrives by the byte.
             let _ = s.write_all(&[22, 3, 3, 0x40, 0, 2, 0, 0x3f, 0xfc]);
             while s.write_all(&[0]).is_ok() {
-                thread::sleep(Duration::from_millis(20))
+                thread::sleep(Duration::from_millis(2))
             }
         });
         let start = Instant::now();
