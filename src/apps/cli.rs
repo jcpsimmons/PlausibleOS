@@ -7,11 +7,12 @@ pub const USAGE: &str = "PlausibleOS --app COMMAND
   pack DIR OUTPUT.pos          build a package from manifest.json, app.wasm and icon.png
   check FILE.pos               validate a package without installing it
   snapshot FILE.pos OUT.png    draw the app's window without opening one
-  install FILE.pos             install for this user
+  install FILE.pos             install a new app for this user
+  replace FILE.pos             install over a copy that is already there
   remove ID                    uninstall
   list                         show installed apps
 
-Restart PlausibleOS after install or remove. Dropping a .pos file on a
+Restart PlausibleOS after install, replace or remove. Dropping a .pos file on a
 running desktop installs it immediately.";
 
 fn read(path: &Path) -> Result<Package, String> {
@@ -68,8 +69,19 @@ pub fn command_line(args: &[OsString]) -> Result<(), String> {
         }
         ["install", _] => {
             attach_home()?;
-            let id = install_package(&read(path(1))?)?;
-            println!("Installed {id}.");
+            let package = read(path(1))?;
+            if let Some(r) = replacement(&package) {
+                return Err(format!(
+                    "{}\n\nTo do that, use --app replace.",
+                    r.question()
+                ));
+            }
+            println!("Installed {}.", install_package(&package)?);
+            Ok(())
+        }
+        ["replace", _] => {
+            attach_home()?;
+            println!("Installed {}.", install_approved(&read(path(1))?)?);
             Ok(())
         }
         ["remove", id] => {

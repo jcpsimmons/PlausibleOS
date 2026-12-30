@@ -66,10 +66,24 @@ impl Desktop {
     /// A package dropped on the desktop or opened in File Manager.
     fn install_app(&mut self, path: &Path) {
         use crate::apps;
-        let result = crate::kernel::read_file(path, apps::PACKAGE_LIMIT)
-            .and_then(|bytes| apps::install_and_reload(&bytes));
+        let package = crate::kernel::read_file(path, apps::PACKAGE_LIMIT)
+            .and_then(|bytes| apps::Package::parse(&bytes));
+        match package {
+            Ok(p) => match apps::replacement(&p) {
+                Some(r) => self.ask_replace(r.question(), p),
+                None => self.installed(apps::install_package(&p)),
+            },
+            Err(e) => self.installed(Err(e)),
+        }
+    }
+    /// The user answered Yes to `ask_replace`.
+    pub(super) fn replace_app(&mut self, package: &crate::apps::Package) {
+        let result = crate::apps::install_and_reload_approved(package);
+        self.installed(result.map(|(id, _)| id))
+    }
+    fn installed(&mut self, result: Result<crate::apps::AppId, String>) {
         let text = match result {
-            Ok((id, _)) => format!(
+            Ok(id) => format!(
                 "{} is installed. Open it from the Applications group in Program Manager.",
                 id.name()
             ),
