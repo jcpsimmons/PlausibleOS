@@ -35,6 +35,8 @@ On first launch, Janus Navigator opens [win.pdl.wtf](https://win.pdl.wtf/) insid
 
 ![Janus Navigator showing the bundled homepage](docs/screenshots/Navigator.png)
 
+Navigator is also the way into the PlausibleOS webring, a ring of hand-made pages with no JavaScript. Open **Main → PDL Webring** or use the **Ring** menu. **Hotlist** saves the addresses you want back. [How to make a page and join](docs/WEBRING.md).
+
 ## Try it
 
 Build on an Apple Silicon Mac with the Apple command line tools and a recent Rust toolchain. The app targets macOS 12 or newer. Development and hardware verification used an M4 Max.

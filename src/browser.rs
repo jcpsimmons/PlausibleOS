@@ -1,8 +1,11 @@
 //! Janus Navigator. JANUS.C Go/Step/Buttons, with a cancellable URL worker
 //! in place of the serial modem. The SITE copy works when disconnected.
+//! The webring, Hotlist, pictures and GET forms are native additions.
 mod assets;
+mod hotlist;
 mod net;
 mod page;
+pub mod ring;
 use crate::{
     api::*,
     gdi::*,
@@ -11,9 +14,11 @@ use crate::{
         scroll::{Bar, Part},
     },
 };
-use page::Page;
+use hotlist::Hotlist;
+use page::{Entry, Images, Page};
 use std::{
     cell::RefCell,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -38,14 +43,64 @@ pub(crate) fn external_url(raw: &str) -> Option<String> {
     .then(|| url.into())
 }
 
+enum Reply {
+    Page(Result<(Url, String), String>),
+    Picture(Url, Canvas),
+}
 struct Transfer {
     cancel: Arc<AtomicBool>,
-    rx: mpsc::Receiver<Result<(Url, String), String>>,
+    rx: mpsc::Receiver<Reply>,
 }
 impl Drop for Transfer {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
     }
+}
+
+/// Fetch a page, then the pictures it names that are not already bundled.
+fn retrieve(url: Url, cancel: &AtomicBool, tx: &mpsc::Sender<Reply>) {
+    let result = net::fetch(&url, cancel);
+    let wanted = result
+        .as_ref()
+        .map_or_else(|_| vec![], |(url, html)| pictures(url, html));
+    if tx.send(Reply::Page(result)).is_err() {
+        return;
+    }
+    let mut budget = ring::TOTAL_LIMIT * 2;
+    for url in wanted {
+        let limit = budget.min(ring::IMAGE_LIMIT * 2);
+        if limit == 0 || cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(data) = net::fetch_image(&url, cancel, limit) else {
+            continue;
+        };
+        budget = budget.saturating_sub(data.len());
+        if let Some(picture) = assets::decode(&data)
+            && tx.send(Reply::Picture(url, picture)).is_err()
+        {
+            return;
+        }
+    }
+}
+
+fn pictures(base: &Url, html: &str) -> Vec<Url> {
+    let doc = scraper::Html::parse_document(html);
+    let images = scraper::Selector::parse("img[src]").expect("selector");
+    let mut found: Vec<Url> = vec![];
+    for img in doc.select(&images) {
+        let Some(url) = img.value().attr("src").and_then(|s| base.join(s).ok()) else {
+            continue;
+        };
+        if found.len() < ring::IMAGE_COUNT
+            && assets::picture(&url).is_none()
+            && !net::crosses_to_local(base, &url)
+            && !found.contains(&url)
+        {
+            found.push(url);
+        }
+    }
+    found
 }
 
 const TOOLS: [&str; 5] = ["back", "forward", "home", "reload", "stop"];
@@ -80,10 +135,45 @@ pub struct Browser {
     status: String,
     offline: bool,
     now: u64,
+    images: Images,
+    /// One edit box per form control, rebuilt with each page.
+    values: RefCell<Vec<Field>>,
+    input: Option<usize>,
+    ring: Vec<ring::Site>,
+    ring_cache: Option<PathBuf>,
+    ring_html: Option<String>,
+    hotlist: Hotlist,
 }
 impl Browser {
     pub fn new(live: bool) -> Self {
+        Self::open(live, Hotlist::default(), None)
+    }
+    /// A desktop session keeps its Hotlist and the last downloaded ring
+    /// list beside Program Manager's settings.
+    pub fn with_settings(live: bool, profile: &std::path::Path) -> Self {
+        Self::open(
+            live,
+            Hotlist::open(profile.with_file_name("HOTLIST.TXT")),
+            Some(profile.with_file_name("RING.HTM")),
+        )
+    }
+    fn open(live: bool, hotlist: Hotlist, ring_cache: Option<PathBuf>) -> Self {
+        let ring_html = ring_cache
+            .as_deref()
+            .and_then(|p| crate::kernel::read_file(p, 64 * 1024).ok())
+            .and_then(|b| String::from_utf8(b).ok())
+            .filter(|html| !ring::members(html).is_empty());
+        let ring = ring_html
+            .as_deref()
+            .map_or_else(ring::bundled, ring::members);
         let mut b = Self {
+            images: Images::new(),
+            values: RefCell::default(),
+            input: None,
+            ring,
+            ring_cache,
+            ring_html,
+            hotlist,
             live,
             job: None,
             history: vec![home()],
@@ -109,6 +199,9 @@ impl Browser {
         self.html = html;
         self.offline = offline;
         *self.layout.get_mut() = (0, Page::default());
+        self.images.clear();
+        self.values.get_mut().clear();
+        self.input = None;
         self.scroll = 0;
         self.hover.clear();
         self.grab = None;
@@ -118,41 +211,66 @@ impl Browser {
         self.job = None;
         let url = self.url().clone();
         self.address.set_text(url.as_str());
-        let local = assets::local(&url);
-        self.set_html(local.unwrap_or_default().to_owned(), local.is_some());
+        if url.as_str() == hotlist::PAGE {
+            self.set_html(self.hotlist.html(), true);
+            self.status = "Done".into();
+            return;
+        }
+        let local = match &self.ring_html {
+            Some(cached) if url.as_str() == ring::DIRECTORY => Some(cached.clone()),
+            _ => assets::local(&url).map(str::to_owned),
+        };
+        let saved = local.is_some();
+        self.set_html(local.unwrap_or_default(), saved);
         if self.live {
             let cancel = Arc::new(AtomicBool::new(false));
             let flag = cancel.clone();
             let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = tx.send(net::fetch(&url, &flag));
-            });
+            std::thread::spawn(move || retrieve(url, &flag, &tx));
             self.job = Some(Transfer { cancel, rx });
             self.status = "Connecting...".into();
         } else {
-            self.status = if local.is_some() {
-                "Done"
-            } else {
-                "Network disabled"
-            }
-            .into();
+            self.status = if saved { "Done" } else { "Network disabled" }.into();
         }
     }
     fn poll(&mut self) {
-        let Some(job) = &self.job else {
-            return;
+        loop {
+            let Some(job) = &self.job else {
+                return;
+            };
+            match job.rx.try_recv() {
+                Ok(Reply::Page(result)) => self.arrived(result),
+                Ok(Reply::Picture(url, picture)) => {
+                    self.images.insert(url.into(), Arc::new(picture));
+                    // Lay the page out again around the picture.
+                    self.layout.get_mut().0 = 0;
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.job = None;
+                    if self.status == "Connecting..." {
+                        self.failed("Connection interrupted.".into());
+                    }
+                }
+            }
+        }
+    }
+    fn failed(&mut self, msg: String) {
+        self.status = if self.offline {
+            format!("Using saved page. {msg}")
+        } else {
+            msg
         };
-        let result = match job.rx.try_recv() {
-            Ok(res) => res,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(_) => Err("Connection interrupted.".into()),
-        };
-        self.job = None;
+    }
+    fn arrived(&mut self, result: Result<(Url, String), String>) {
         match result {
             Ok((url, html)) => {
-                let same = assets::local(&url).is_some_and(|s| s == html);
+                let same = html == self.html;
                 if !self.focused {
                     self.address.set_text(url.as_str());
+                }
+                if url.as_str() == ring::DIRECTORY {
+                    self.refresh_ring(&html);
                 }
                 self.history[self.at] = url;
                 if !same {
@@ -161,29 +279,104 @@ impl Browser {
                 self.offline = false;
                 self.status = "Done".into();
             }
-            Err(msg) => {
-                self.status = if self.offline {
-                    format!("Using saved page. {msg}")
-                } else {
-                    msg
-                }
-            }
+            Err(msg) => self.failed(msg),
         }
+    }
+    fn refresh_ring(&mut self, html: &str) {
+        let members = ring::members(html);
+        if members.is_empty() {
+            return;
+        }
+        self.ring = members;
+        self.ring_html = Some(html.to_owned());
+        if let Some(path) = &self.ring_cache
+            && let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_ok()
+            && let Err(err) = crate::kernel::write_file(path, html.as_bytes())
+        {
+            eprintln!("Could not save the ring list. {err}");
+        }
+    }
+    fn visit(&mut self, url: Url) {
+        if &url != self.url() {
+            self.history.truncate(self.at + 1);
+            self.history.push(url);
+            if self.history.len() > 64 {
+                self.history.remove(0);
+            }
+            self.at = self.history.len() - 1;
+        }
+        self.load();
     }
     fn go(&mut self, raw: &str) {
         match net::address(raw) {
             Err(msg) => self.status = msg,
             Ok(url) => {
-                if &url != self.url() {
-                    self.history.truncate(self.at + 1);
-                    self.history.push(url);
-                    if self.history.len() > 64 {
-                        self.history.remove(0);
-                    }
-                    self.at = self.history.len() - 1;
+                if let Some((step, from)) = ring_request(&url) {
+                    self.ring_step(step, from.as_deref());
+                } else {
+                    self.visit(url);
                 }
-                self.load();
             }
+        }
+    }
+    fn ring_step(&mut self, step: ring::Step, from: Option<&str>) {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(self.now, |d| u64::from(d.subsec_nanos()) / 1000);
+        match ring::step(&self.ring, self.url(), from, step, seed) {
+            Some(url) => self.visit(url),
+            None => self.status = "The ring is empty.".into(),
+        }
+    }
+    /// A clicked link. Bundled site pages hand modern sites to the Mac
+    /// browser, as before. Ring members and links on other sites stay here.
+    fn follow(&mut self, link: Url) -> Action {
+        if let Some(index) = hotlist_removal(&link)
+            && self.url().as_str() == hotlist::PAGE
+        {
+            self.hotlist.remove(index);
+            self.load();
+            return Action::None;
+        }
+        let Some(raw) = external_url(link.as_str()) else {
+            self.status = "Only web links are supported.".into();
+            return Action::None;
+        };
+        let leaving = link.origin() != self.url().origin();
+        if net::crosses_to_local(self.url(), &link) {
+            self.status = "A web page cannot open an address on your network.".into();
+        } else if leaving
+            && ((self.url().origin() == home().origin() && !self.saved_or_listed(&link))
+                || (link.scheme() == "http" && !net::local(&link)))
+        {
+            return Action::Browse(raw);
+        } else {
+            self.go(&raw);
+        }
+        Action::None
+    }
+    fn saved_or_listed(&self, link: &Url) -> bool {
+        ring::contains(&self.ring, link) || self.url().as_str() == hotlist::PAGE
+    }
+    fn submit(&mut self, by: usize) {
+        let Some(url) = self.layout.borrow().1.submission(by, &self.values.borrow()) else {
+            return;
+        };
+        if net::crosses_to_local(self.url(), &url) {
+            self.status = "A web page cannot open an address on your network.".into();
+        } else {
+            self.input = None;
+            self.go(url.as_str());
+        }
+    }
+    /// Move typing to the next text box, or back out to the page.
+    fn next_input(&mut self, after: usize) {
+        let next = (after + 1..self.values.get_mut().len())
+            .find(|&i| self.layout.borrow().1.control_rect(i).is_some());
+        self.input = next;
+        if let Some(i) = next {
+            self.values.get_mut()[i].select_all();
         }
     }
     fn enabled(&self, index: usize) -> bool {
@@ -197,6 +390,7 @@ impl Browser {
     fn command(&mut self, cmd: &str) -> Action {
         match cmd {
             "location" => {
+                self.input = None;
                 self.focused = true;
                 self.address.select_all();
             }
@@ -209,6 +403,24 @@ impl Browser {
                 self.load();
             }
             "home" => self.go(home().as_str()),
+            "ring" => self.go(ring::DIRECTORY),
+            "ring_prev" => self.ring_step(ring::Step::Previous, None),
+            "ring_next" => self.ring_step(ring::Step::Next, None),
+            "ring_random" => self.ring_step(ring::Step::Random, None),
+            "hot_add" => {
+                let title = self.layout.borrow().1.title.clone();
+                let url = self.url().clone();
+                self.status = if url.as_str() == hotlist::PAGE {
+                    "This is the Hotlist.".into()
+                } else {
+                    self.hotlist.add(&url, &title)
+                };
+            }
+            "hot_show" => {
+                if let Ok(url) = Url::parse(hotlist::PAGE) {
+                    self.visit(url);
+                }
+            }
             "reload" => self.load(),
             "stop" => {
                 self.focused = false;
@@ -223,6 +435,7 @@ impl Browser {
                 let help = concat!(
                     "Ctrl+L opens a location. F5 reloads.\n",
                     "Use HTTPS for simple HTML pages.\n",
+                    "Ring walks the PlausibleOS webring.\n",
                     "Janus displays the bundled site images.\n",
                     "Use File > Open in Mac Browser for\n",
                     "modern sites and scripts."
@@ -246,7 +459,24 @@ impl Browser {
         let r = Self::content(w, h);
         let mut layout = self.layout.borrow_mut();
         if layout.0 != r.w {
-            *layout = (r.w, Page::parse(self.url(), &self.html, r.w));
+            *layout = (
+                r.w,
+                Page::parse_with(self.url(), &self.html, r.w, &self.images),
+            );
+        }
+        // One edit box per control, ready before the first paint.
+        let mut values = self.values.borrow_mut();
+        if values.len() != layout.1.inputs.len() {
+            *values = layout
+                .1
+                .inputs
+                .iter()
+                .map(|input| {
+                    let mut field = Field::default();
+                    field.set_text(&input.value);
+                    field
+                })
+                .collect();
         }
         let max = (layout.1.height - r.h).max(0) as usize;
         Bar {
@@ -266,6 +496,16 @@ impl Browser {
             .1
             .link(x - rect.x, y - rect.y + bar.position as i32)
             .cloned()
+    }
+    /// The form control under a client point, with its client rectangle.
+    fn control(&self, x: i32, y: i32, bar: Bar) -> Option<(usize, Rect)> {
+        if !Rect::new(1, 41, bar.rect.x - 1, bar.rect.h - 2).contains(x, y) {
+            return None;
+        }
+        let top = 41 - bar.position as i32;
+        let layout = self.layout.borrow();
+        let (i, rect) = layout.1.control_at(x - 1, y - top)?;
+        (i < self.values.borrow().len()).then(|| (i, rect.offset(1, top)))
     }
     fn toolbar(&self, c: &mut Canvas, r: Rect, active: bool, now: u64) {
         let strip = |c: &mut Canvas, src: &Canvas, x: i32, y: i32, s: Rect| {
@@ -348,6 +588,23 @@ impl App for Browser {
                 ],
             ),
             (
+                "&Ring",
+                vec![
+                    Item::new("Ring &Directory", "ring"),
+                    Item::sep(),
+                    Item::new("&Previous Site", "ring_prev"),
+                    Item::new("&Next Site", "ring_next"),
+                    Item::new("&Random Site", "ring_random"),
+                ],
+            ),
+            (
+                "Hot&list",
+                vec![
+                    Item::new("&Add This Page", "hot_add"),
+                    Item::new("&Show Hotlist", "hot_show"),
+                ],
+            ),
+            (
                 "&Dr. J",
                 SITES
                     .iter()
@@ -363,7 +620,14 @@ impl App for Browser {
         let bar = self.bar(r.w, r.h);
         let content = Self::content(r.w, r.h).offset(r.x, r.y);
         c.frame(content.inset(-1), BLACK);
-        self.layout.borrow().1.draw(c, content, bar.position as i32);
+        self.layout.borrow().1.draw(
+            c,
+            content,
+            bar.position as i32,
+            &self.values.borrow(),
+            self.input.filter(|_| active),
+            now,
+        );
         crate::notepad::scrollbar(c, bar.rect.offset(r.x, r.y), true, bar.position, bar.max);
         let status = Rect::new(r.x + 4, r.bottom() - 19, r.w - 100, 17);
         c.bevel(status, true);
@@ -397,7 +661,14 @@ impl App for Browser {
         c.text(mode.x + 18, mode.y + 2, label, Font::Normal, BLACK);
     }
     fn cursor(&self, x: i32, y: i32) -> Cursor {
-        if (9..31).contains(&y) && x >= 232 {
+        let layout = self.layout.borrow();
+        let control = layout.1.control_at(x - 1, y - 41 + self.scroll as i32);
+        if let Some((i, _)) = control.filter(|_| y >= 41) {
+            match layout.1.inputs[i].kind {
+                Entry::Text => Cursor::Text,
+                _ => Cursor::Hand,
+            }
+        } else if (9..31).contains(&y) && x >= 232 {
             Cursor::Text
         } else if !self.hover.is_empty() {
             Cursor::Hand
@@ -414,6 +685,40 @@ impl App for Browser {
         let bar = self.bar(w, h);
         let field = Self::field(w);
         let page = (bar.rect.h - 20).max(16);
+        // A focused text box on the page takes typing before the shortcuts.
+        if let Some(i) = self.input.filter(|&i| i < self.values.get_mut().len()) {
+            let rect = self.layout.borrow().1.control_rect(i);
+            if let Some(rect) = rect {
+                let rect = rect.offset(1, 41 - bar.position as i32);
+                let max = self.layout.borrow().1.inputs[i].max;
+                match e {
+                    Event::Key(Key::Enter, _) => {
+                        // Enter presses the form's first button.
+                        let by = self.layout.borrow().1.default_button(i);
+                        self.submit(by);
+                        return Action::None;
+                    }
+                    Event::Key(Key::Tab, _) => {
+                        self.next_input(i);
+                        return Action::None;
+                    }
+                    Event::Key(Key::Escape, _) => {
+                        self.input = None;
+                        return Action::None;
+                    }
+                    Event::Key(Key::F(_), _) => {}
+                    Event::Key(k, m) if m.alt && matches!(k, Key::Home) => {}
+                    Event::Key(Key::Char('l' | 'r'), m) if m.shortcut() => {}
+                    Event::Key(..) | Event::Text(_) | Event::Paste(_) => {
+                        return self.values.get_mut()[i].event(&e, rect, max, self.now);
+                    }
+                    Event::Move(..) | Event::Up(..) => {
+                        self.values.get_mut()[i].event(&e, rect, max, self.now);
+                    }
+                    _ => {}
+                }
+            }
+        }
         let delta = match e {
             Event::Command(cmd) => return self.command(cmd),
             Event::Key(Key::Char('l'), m) if m.shortcut() => return self.command("location"),
@@ -430,6 +735,7 @@ impl App for Browser {
                 return Action::None;
             }
             Event::Down(x, y, Mouse::Left, ..) => {
+                self.input = None;
                 self.focused = field.contains(x, y);
                 if self.focused {
                     return self.address.event(&e, field, 2048, self.now);
@@ -452,16 +758,17 @@ impl App for Browser {
                             0
                         }
                     }
-                } else if let Some(link) = self.link(x, y, bar) {
-                    if let Some(raw) = external_url(link.as_str()) {
-                        if link.origin() != self.url().origin() {
-                            return Action::Browse(raw);
-                        }
-                        self.go(&raw);
+                } else if let Some((i, rect)) = self.control(x, y, bar) {
+                    if self.layout.borrow().1.inputs[i].kind == Entry::Submit {
+                        self.submit(i);
                     } else {
-                        self.status = "Only web links are supported.".into();
+                        self.input = Some(i);
+                        let max = self.layout.borrow().1.inputs[i].max;
+                        return self.values.get_mut()[i].event(&e, rect, max, self.now);
                     }
                     return Action::None;
+                } else if let Some(link) = self.link(x, y, bar) {
+                    return self.follow(link);
                 } else {
                     0
                 }
@@ -496,6 +803,38 @@ impl App for Browser {
         Action::None
     }
 }
+
+/// `RING.HTM?go=next&from=id`, which pages use for their ring links.
+fn ring_request(url: &Url) -> Option<(ring::Step, Option<String>)> {
+    let mut page = url.clone();
+    page.set_query(None);
+    if page.as_str() != ring::DIRECTORY {
+        return None;
+    }
+    let value = |key| {
+        url.query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    };
+    let step = match value("go")?.as_str() {
+        "prev" => ring::Step::Previous,
+        "next" => ring::Step::Next,
+        "random" => ring::Step::Random,
+        _ => return None,
+    };
+    Some((step, value("from")))
+}
+
+fn hotlist_removal(url: &Url) -> Option<usize> {
+    let mut page = url.clone();
+    page.set_query(None);
+    (page.as_str() == hotlist::PAGE)
+        .then(|| url.query()?.strip_prefix("remove=")?.parse().ok())
+        .flatten()
+}
+
+#[cfg(test)]
+mod ring_tests;
 
 #[cfg(test)]
 mod tests {

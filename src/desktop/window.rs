@@ -11,7 +11,10 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
             None if crate::control::brand_active() => crate::manager::Manager::native(),
             None => crate::manager::Manager::default(),
         }),
-        Browser => Box::new(crate::browser::Browser::new(profile.is_some())),
+        Browser | Webring => Box::new(match profile {
+            Some(p) => crate::browser::Browser::with_settings(true, &p),
+            None => crate::browser::Browser::new(false),
+        }),
         Pi => Box::new(crate::pi::Pi::new(profile.is_some())),
         Calc => Box::new(crate::calc::Calc::default()),
         Notepad => Box::new(crate::notepad::Notepad::default()),
@@ -62,7 +65,7 @@ impl Window {
             // HINIT.C starts WinHelp in the right two thirds of the display.
             Help => (w / 3, 2, w - w / 3 - 2, h - 4, 332, 194),
             // JANUS.C WinMain centers a 660 by 520 frame on larger displays.
-            Browser => (
+            Browser | Webring => (
                 (w - 660).max(0) / 2,
                 (h - 520).max(0) / 2,
                 w.min(660),
@@ -150,7 +153,7 @@ impl Window {
         let label = match self.kind {
             Manager if crate::control::brand_active() => "PlausibleOS",
             // An arbitrary page title can overflow the parked icon slot.
-            Browser => "Janus Navigator",
+            Browser | Webring => "Janus Navigator",
             _ => name.trim_end(),
         };
         let f = Font::Normal;

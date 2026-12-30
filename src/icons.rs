@@ -88,7 +88,7 @@ fn program(kind: Kind) -> &'static Icon {
         Kind::SoundRecorder => icon!("soundrec"),
         Kind::Help => icon!("winhelp"),
         Kind::Pi => icon!("pi"),
-        Kind::Browser => icon!("janus"),
+        Kind::Browser | Kind::Webring => icon!("janus"),
     }
 }
 

@@ -213,6 +213,11 @@ impl Desktop {
         self.launch_window(kind, None);
     }
     fn launch_window(&mut self, kind: Kind, app: Option<Box<dyn App>>) -> Handle {
+        if kind == Kind::Webring {
+            let id = self.launch_window(Kind::Browser, app);
+            self.dispatch(id, Event::Command("ring"));
+            return id;
+        }
         if app.is_none()
             && !matches!(
                 kind,

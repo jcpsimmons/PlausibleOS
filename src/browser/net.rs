@@ -15,7 +15,30 @@ const TOO_BIG: &str = "Page too large. Open it in your Mac browser.";
 const LIMIT: usize = 512 * 1024;
 const MAX_OUTPUT: usize = LIMIT + 96 * 1024;
 
-fn local(url: &Url) -> bool {
+/// This Mac or the network it sits on, judged by the address as written.
+fn private(url: &Url) -> bool {
+    local(url)
+        || match url.host() {
+            Some(Host::Domain(name)) => name.ends_with(".local") || name.ends_with(".localhost"),
+            Some(Host::Ipv4(ip)) => ip.is_private() || ip.is_link_local() || ip.is_unspecified(),
+            Some(Host::Ipv6(ip)) => {
+                ip.is_unspecified()
+                    || ip.is_unique_local()
+                    || ip.is_unicast_link_local()
+                    || ip
+                        .to_ipv4_mapped()
+                        .is_some_and(|v4| v4.is_loopback() || v4.is_private())
+            }
+            None => false,
+        }
+}
+
+/// A page on the public web may not point Navigator at this Mac or its network.
+pub(super) fn crosses_to_local(from: &Url, to: &Url) -> bool {
+    !private(from) && private(to)
+}
+
+pub(super) fn local(url: &Url) -> bool {
     match url.host() {
         Some(Host::Domain("localhost")) => true,
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
@@ -48,24 +71,66 @@ pub(super) fn address(raw: &str) -> Result<Url, String> {
 }
 
 pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), String> {
+    const ACCEPT: &str = "text/html, application/xhtml+xml, text/plain";
+    let (current, mime, page) = download(url, cancel, ACCEPT, LIMIT)?;
+    if !matches!(
+        mime.as_str(),
+        "" | "text/html" | "application/xhtml+xml" | "text/plain"
+    ) || page.contains(&0)
+    {
+        return Err("This browser displays HTML and text only.".into());
+    }
+    let text = match std::str::from_utf8(&page) {
+        Ok(s) => s.to_owned(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode(&page).0.into_owned(),
+    };
+    let html = if mime == "text/plain" {
+        format!(
+            "<pre>{}</pre>",
+            text.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        )
+    } else {
+        text
+    };
+    Ok((current, html))
+}
+
+/// One picture for a page, no larger than `limit` bytes.
+pub(super) fn fetch_image(url: &Url, cancel: &AtomicBool, limit: usize) -> Result<Vec<u8>, String> {
+    let limit = limit.min(LIMIT);
+    let (_, mime, data) = download(url, cancel, "image/gif, image/png, image/bmp", limit)?;
+    if !mime.is_empty() && !mime.starts_with("image/") {
+        return Err("Not a picture.".into());
+    }
+    Ok(data)
+}
+
+fn download(
+    url: &Url,
+    cancel: &AtomicBool,
+    accept: &str,
+    limit: usize,
+) -> Result<(Url, String, Vec<u8>), String> {
     let mut current = address(url.as_str())?;
     for _ in 0..=5 {
         if cancel.load(Ordering::Relaxed) {
             return Err(STOPPED.into());
         }
-        let data = request(&current, cancel)?;
+        let mut data = request(&current, cancel, accept, limit)?;
         // Metadata is a single JSON line appended by curl, never supplied
         // by the document. A bounded reader also covers chunked responses.
         let end = data
             .iter()
             .rposition(|&b| b == b'\n')
             .ok_or("Missing response status.")?;
-        let (page, metadata) = data.split_at(end);
-        if page.len() > LIMIT {
+        let meta: serde_json::Value =
+            serde_json::from_slice(&data[end..]).map_err(|_| "Invalid response status.")?;
+        data.truncate(end);
+        if data.len() > limit {
             return Err(TOO_BIG.into());
         }
-        let meta: serde_json::Value =
-            serde_json::from_slice(metadata).map_err(|_| "Invalid response status.")?;
         match meta["http_code"].as_u64().ok_or("Missing HTTP status.")? {
             200..=299 => {
                 let mime = meta["content_type"]
@@ -76,28 +141,7 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
                     .unwrap_or_default()
                     .trim()
                     .to_ascii_lowercase();
-                if !matches!(
-                    mime.as_str(),
-                    "" | "text/html" | "application/xhtml+xml" | "text/plain"
-                ) || page.contains(&0)
-                {
-                    return Err("This browser displays HTML and text only.".into());
-                }
-                let text = match std::str::from_utf8(page) {
-                    Ok(s) => s.to_owned(),
-                    Err(_) => encoding_rs::WINDOWS_1252.decode(page).0.into_owned(),
-                };
-                let html = if mime == "text/plain" {
-                    format!(
-                        "<pre>{}</pre>",
-                        text.replace('&', "&amp;")
-                            .replace('<', "&lt;")
-                            .replace('>', "&gt;")
-                    )
-                } else {
-                    text
-                };
-                return Ok((current, html));
+                return Ok((current, mime, data));
             }
             301 | 302 | 303 | 307 | 308 => {
                 let next = address(
@@ -105,7 +149,7 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
                         .as_str()
                         .ok_or("Missing redirect address.")?,
                 )?;
-                if (!local(&current) && local(&next))
+                if crosses_to_local(&current, &next)
                     || (current.scheme() == "https" && next.scheme() != "https")
                 {
                     return Err("Unsafe redirect blocked.".into());
@@ -118,7 +162,7 @@ pub(super) fn fetch(url: &Url, cancel: &AtomicBool) -> Result<(Url, String), Str
     Err("Too many redirects.".into())
 }
 
-fn request(url: &Url, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
+fn request(url: &Url, cancel: &AtomicBool, accept: &str, limit: usize) -> Result<Vec<u8>, String> {
     // Keep URLs out of process arguments. Disable personal curl configs,
     // proxies and URL globbing. No cookies, credentials or referrer.
     let mut child = Command::new("/usr/bin/curl")
@@ -134,9 +178,9 @@ fn request(url: &Url, cancel: &AtomicBool) -> Result<Vec<u8>, String> {
             "--max-time",
             "12",
             "--max-filesize",
-            &LIMIT.to_string(),
+            &limit.to_string(),
             "--header",
-            "Accept: text/html, application/xhtml+xml, text/plain",
+            &format!("Accept: {accept}"),
             "--write-out",
             "\n%{json}",
             "--config",

@@ -106,6 +106,8 @@ pub enum Kind {
     Help,
     Pi,
     Browser,
+    /// Opens Janus Navigator at the webring directory.
+    Webring,
 }
 #[derive(Debug, Clone)]
 pub enum Action {
