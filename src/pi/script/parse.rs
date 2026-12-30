@@ -8,6 +8,10 @@ type Res<T> = Result<T, Box<Fault>>;
 /// Nesting allowed in one script. Keeps every recursive pass off the end of
 /// the host's stack.
 const DEPTH: usize = 120;
+/// Levels allowed in the finished tree. A chain such as `a + b + c` adds a
+/// level per link without nesting in the source, and later passes recurse
+/// into those levels too.
+const HEIGHT: usize = 200;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -302,6 +306,8 @@ struct Parser {
     tokens: Vec<Token>,
     at: usize,
     depth: usize,
+    /// Levels in the tallest tree parsed so far at this depth.
+    height: usize,
     /// Functions seen so far. A loop compares it before and after its body.
     functions: usize,
 }
@@ -383,9 +389,19 @@ impl Parser {
             return fault(self.line(), "This code is nested too deeply.");
         }
         self.depth += 1;
+        let outside = std::mem::take(&mut self.height);
         let r = f(self);
+        self.height = outside.max(self.height + 1);
         self.depth -= 1;
         r
+    }
+    /// One more link in a chain. It goes on top of what is already there.
+    fn link(&mut self) -> Res<()> {
+        self.height += 1;
+        if self.height > HEIGHT {
+            return fault(self.line(), "This expression is too long. Split it up.");
+        }
+        Ok(())
     }
     /// A semicolon, or the end of a line where one may be left out.
     fn end(&mut self) -> Res<()> {
@@ -882,7 +898,6 @@ impl Parser {
 
     fn binary(&mut self, min: u8) -> Res<Expr> {
         let mut left = self.unary()?;
-        let mut length = 0;
         loop {
             enum Kind {
                 Op(Op),
@@ -924,14 +939,11 @@ impl Parser {
             if power <= min {
                 return Ok(left);
             }
-            length += 1;
-            if length > DEPTH {
-                return fault(self.line(), "This expression is too long. Split it up.");
-            }
             let line = self.line();
             self.next();
             // Powers group to the right, everything else to the left.
             let right = self.deeper(|p| p.binary(power - u8::from(power == 11)))?;
+            self.link()?;
             let (a, b) = (Box::new(left), Box::new(right));
             left = Expr {
                 line,
@@ -987,15 +999,10 @@ impl Parser {
 
     fn postfix(&mut self) -> Res<Expr> {
         let mut e = self.primary()?;
-        let mut length = 0;
         // As in JavaScript, `a?.b.c` stops at a missing `a`.
         let mut soft = false;
         loop {
             let line = self.line();
-            length += 1;
-            if length > DEPTH {
-                return fault(line, "This expression is too long. Split it up.");
-            }
             let optional = self.eat("?.");
             soft |= optional;
             let ex = if self.is("(") {
@@ -1026,6 +1033,7 @@ impl Parser {
                 return Ok(e);
             };
             e = Expr { line, ex };
+            self.link()?;
         }
     }
 
@@ -1062,6 +1070,7 @@ impl Parser {
                                 tokens,
                                 at: 0,
                                 depth: self.depth + 1,
+                                height: 0,
                                 functions: self.functions,
                             };
                             let e = inner.expr()?;
@@ -1072,6 +1081,7 @@ impl Parser {
                                 );
                             }
                             self.functions = inner.functions;
+                            self.height = self.height.max(inner.height + 1);
                             out.push(e);
                         }
                     }
@@ -1209,6 +1219,7 @@ pub fn program(source: &str) -> Res<Vec<Stmt>> {
         tokens,
         at: 0,
         depth: 0,
+        height: 0,
         functions: 0,
     };
     let mut body = vec![];

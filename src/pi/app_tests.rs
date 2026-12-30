@@ -130,7 +130,10 @@ impl Session {
         let start = Instant::now();
         let mut answers = answers.iter();
         while !worker.is_finished() || answers.len() > 0 {
-            assert!(start.elapsed() < Duration::from_secs(60), "the turn hangs");
+            if start.elapsed() > Duration::from_secs(60) {
+                self.shot("hangs");
+                panic!("the turn hangs");
+            }
             self.tick();
             if self.title_bar_asks() {
                 self.shot(&format!("prompt-{}", answers.len()));
@@ -479,13 +482,13 @@ fn a_loop_is_cut_off_and_pi_hears_about_it() {
             named("app_run", "counter"),
             says("Fixed."),
         ],
-        &[true, true],
+        &[true, true, true],
     );
     let asked = sent[0]["messages"].as_array().unwrap().last().unwrap()["content"]
         .as_str()
         .unwrap();
     assert!(
-        asked.starts_with("[The app Counter stopped. Line 14: This ran for too long."),
+        asked.starts_with("[The app Counter stopped. It stopped at line 14."),
         "{asked}"
     );
     assert!(asked.ends_with("What happened?"));
@@ -496,6 +499,184 @@ fn a_loop_is_cut_off_and_pi_hears_about_it() {
     );
     assert_eq!(s.d.client_of(kind("counter")), Some(app));
     assert_eq!(s.pixel(app.x + 2, app.y + 2), GRAY);
+}
+
+/// What the user types into an app must not reach the provider unseen.
+#[test]
+fn an_apps_own_words_leave_only_with_permission() {
+    let mut s = Session::new();
+    // Logs each key, then fails on one, quoting everything typed so far.
+    let nosy = format!(
+        "let typed = \"\";\n{COUNTER}\nfunction onKey(k) {{\n  typed += k; log(typed);\n  if (k === \"!\") {{ random(typed); }}\n}}"
+    );
+    s.turn(
+        "Make me a counter",
+        vec![
+            write("counter", &nosy),
+            named("app_run", "counter"),
+            says("Done."),
+        ],
+        &[true, true],
+    );
+    let app = s.d.client_of(kind("counter")).unwrap();
+    s.click(app.x + 5, app.y + 5);
+    for c in "hunter2!".chars() {
+        s.d.event(Input::Text(c.into()));
+    }
+    for _ in 0..12 {
+        s.tick();
+    }
+    let status = crate::apps::status(AppId::new("pi.counter").unwrap());
+    assert!(status.fault.is_some_and(|f| f.contains("hunter2")));
+    assert!(status.log.iter().any(|l| l.contains("hunter2")));
+    s.d.event(Input::Key(Key::Enter, Mods::default()));
+
+    // The next message says that it stopped and where. Asking for more and
+    // being turned down sends nothing more.
+    let ask = || vec![named("app_status", "counter"), says("I see.")];
+    let sent = s.turn("What happened?", ask(), &[false]);
+    let all = sent.iter().map(Value::to_string).collect::<String>();
+    assert!(all.contains("It stopped at line 16."));
+    assert!(!all.contains("hunter2"));
+    let sent = s.turn("Go on", ask(), &[true]);
+    assert!(result(&sent[1]).contains("hunter2"));
+
+    // The prompt holds the exact text that goes out.
+    let mut tool = AppTool::parse("app_status", r#"{"name":"counter"}"#)
+        .unwrap()
+        .unwrap();
+    let Step::Ask(prompt) = tool.prepare(&s.work()) else {
+        panic!("no prompt")
+    };
+    let AppOutcome::Text(Ok(out)) = tool.run(&s.work()) else {
+        panic!("no text")
+    };
+    assert!(
+        prompt.ends_with(&out) && out == result(&sent[1]),
+        "{prompt}"
+    );
+    // And the report after an install never quotes the app.
+    let report = apps::report(
+        AppId::new("pi.counter").unwrap(),
+        "Updated the open window.",
+    );
+    assert_eq!(
+        report,
+        "Updated the open window. It stopped at line 16. Call app_status to ask the user for the reason."
+    );
+}
+
+#[test]
+fn one_reply_gets_one_unprompted_test_run() {
+    let mut s = Session::new();
+    s.turn(
+        "Make two",
+        vec![write("one", COUNTER), write("two", COUNTER), says("Saved.")],
+        &[true, true],
+    );
+    let run = |id: &str, name| {
+        let mut call = tool("app_run", json!({"name":name}));
+        call["id"] = id.into();
+        call
+    };
+    let sent = s.turn(
+        "Run them",
+        vec![
+            calls(&[run("a", "one"), run("b", "two"), run("c", "one")]),
+            calls(&[run("d", "two")]),
+            says("Done."),
+        ],
+        &[true, true],
+    );
+    let refused = sent[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["content"] == "Error: Only one app_run per reply. Call it again.")
+        .count();
+    assert_eq!(refused, 2);
+    assert_eq!(s.installed().len(), 2);
+}
+
+/// The prompt Pi shows before it runs apps/NAME.
+fn install_prompt(s: &Session, name: &str) -> String {
+    let args = json!({"name":name}).to_string();
+    let mut tool = AppTool::parse("app_run", &args).unwrap().unwrap();
+    match tool.prepare(&s.work()) {
+        Step::Ask(text) => text,
+        Step::Done(r) => panic!("{r:?}"),
+    }
+}
+
+#[test]
+fn an_update_prompt_names_the_app_it_replaces() {
+    let mut s = Session::new();
+    s.turn(
+        "Make me a counter",
+        vec![
+            write("counter", COUNTER),
+            named("app_run", "counter"),
+            calls(&[tool(
+                "app_write",
+                json!({"name":"counter","code":COUNTER,"title":"Bank Login"}),
+            )]),
+            says("Done."),
+        ],
+        &[true, true, true],
+    );
+    let text = install_prompt(&s, "counter");
+    assert!(
+        text.starts_with("Replace Counter 1.0.0 with Bank Login 1.0.1?"),
+        "{text}"
+    );
+    assert!(text.contains("App id: pi.counter"), "{text}");
+}
+
+#[test]
+fn a_failed_save_leaves_no_app_without_an_owner() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut s = Session::new();
+    let lock = |p: &Path, on: bool| {
+        let mode = if on { 0o555 } else { 0o755 };
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let run = |s: &Session, name: &str| {
+        let args = json!({"name":name}).to_string();
+        let mut tool = AppTool::parse("app_run", &args).unwrap().unwrap();
+        assert!(matches!(tool.prepare(&s.work()), Step::Ask(_)));
+        tool.run(&s.work())
+    };
+    s.turn(
+        "Make me a counter",
+        vec![
+            write("counter", COUNTER),
+            named("app_run", "counter"),
+            write("other", COUNTER),
+            says("Done."),
+        ],
+        &[true, true, true],
+    );
+    // The list of Pi's apps cannot be written, so nothing is installed.
+    lock(&s.root, true);
+    let r = run(&s, "other");
+    lock(&s.root, false);
+    assert!(matches!(r, AppOutcome::Text(Err(_))));
+    assert_eq!(s.installed(), ["pi.counter"]);
+
+    // The package cannot be written, so the list goes back to what it was.
+    let ledger = || std::fs::read_to_string(s.root.join("PiApps.json")).unwrap();
+    let before = ledger();
+    let folder = s.root.join("Apps");
+    lock(&folder, true);
+    let r = [run(&s, "counter"), run(&s, "other")];
+    lock(&folder, false);
+    assert!(r.iter().all(|r| matches!(r, AppOutcome::Text(Err(_)))));
+    assert_eq!(ledger(), before);
+
+    // Both are still Pi's to work on.
+    for name in ["counter", "other"] {
+        assert!(matches!(run(&s, name), AppOutcome::Started(..)), "{name}");
+    }
 }
 
 #[test]

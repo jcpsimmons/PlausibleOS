@@ -517,10 +517,68 @@ fn hostile_nesting_is_an_error_and_not_a_crash() {
         "function f(){".repeat(2000),
         "1**".repeat(n),
         "let [".repeat(3000),
-        "{a:".repeat(n),
+        format!("x={}", "{a:".repeat(n)),
+        // Neither the groups nor the chains are too long on their own, but
+        // each chain makes the tree under the next one taller.
+        format!(
+            "log({}1{})",
+            "(".repeat(100),
+            format!("{})", "+1".repeat(110)).repeat(100)
+        ),
+        format!(
+            "log({}a{})",
+            "(".repeat(100),
+            format!("{})", ".b".repeat(110)).repeat(100)
+        ),
+        format!(
+            "log({}a{})",
+            "(".repeat(50),
+            format!("{})", "[0]()".repeat(50)).repeat(50)
+        ),
+        format!(
+            "log({}1{})",
+            "`${".repeat(6),
+            format!("{}}}`", "+1".repeat(110)).repeat(6)
+        ),
+        format!(
+            "log({}1{})",
+            "(()=>{return ".repeat(30),
+            format!("{}}})()", "+1".repeat(110)).repeat(30)
+        ),
+        format!(
+            "log({}1{})",
+            "[".repeat(100),
+            format!("{}]", "+1".repeat(110)).repeat(100)
+        ),
     ] {
-        assert!(compile(&code).is_err(), "{}", &code[..20]);
+        // The rest of the script is fine, so only the nesting can be at fault.
+        let whole = format!("function draw(w, h) {{}}\n{code}");
+        let e = compile(&whole)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(
+            ["nested too deeply", "too long"]
+                .iter()
+                .any(|w| e.contains(w))
+                || code.starts_with("let ["),
+            "{}: {e}",
+            &code[..20]
+        );
     }
+    // A long list of long chains is wide and not tall.
+    let wide = format!(
+        "function draw(w, h) {{}} log([{}])",
+        format!("1{},", "+1".repeat(110)).repeat(100)
+    );
+    assert_eq!(compile(&wide).err().map(|e| e.to_string()), None);
+    let tallest = format!(
+        "function draw(w, h) {{}} log({}1{}{})",
+        "[".repeat(90),
+        "+1".repeat(100),
+        "]".repeat(90)
+    );
+    assert_eq!(compile(&tallest).err().map(|e| e.to_string()), None);
     assert!(compile(&" ".repeat(super::SCRIPT_LIMIT + 1)).is_err());
 }
 

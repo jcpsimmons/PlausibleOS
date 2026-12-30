@@ -212,6 +212,37 @@ mod tests {
     }
 
     /// Programs of the size and style models write, inside every limit.
+    /// The test run happens before the user has agreed to anything, on the
+    /// thread that draws the desktop.
+    #[test]
+    fn a_test_run_is_bounded_whatever_the_script_does() {
+        const CALL: u64 = 50_000_000;
+        let settings = Settings {
+            title: "Test".into(),
+            width: 1024,
+            height: 768,
+            icon: vec![],
+        };
+        let run = |n: u32| {
+            let source = format!(
+                "let x = 0; function draw(w, h) {{ for (let i = 0; i < {n}; i++) x += i; rect(0, 0, 9, 9, \"red\") }}"
+            );
+            crate::apps::rehearsal(&package("pi.test", &settings, &source, 0).unwrap()).unwrap()
+        };
+        // Cheap paints reach every kind of step, but not all 1,938 points.
+        let (steps, cheap) = run(0);
+        assert_eq!(steps, 1 + 4 + 320 + 6);
+        // A paint this small used to count as free.
+        let (steps, spent) = run(250);
+        let each = spent / steps as u64;
+        assert!((500_000..2_500_000).contains(&each), "{each}");
+        assert!(cheap < spent && steps < 331, "{steps}");
+        for n in [250, 2000, 5000] {
+            let (_, spent) = run(n);
+            assert!((4 * CALL..8 * CALL).contains(&spent), "{n}: {spent}");
+        }
+    }
+
     #[test]
     fn whole_games_fit() {
         for (title, source) in [

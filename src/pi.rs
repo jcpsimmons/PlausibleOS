@@ -109,6 +109,8 @@ pub struct Pi {
     /// Faults since the last message, for the next one to carry.
     news: Vec<String>,
     guided: bool,
+    /// The current reply has already had its unprompted test run.
+    tested: bool,
     rounds: usize,
     allowed: usize,
     messages: Vec<Value>,
@@ -149,6 +151,7 @@ impl Pi {
             watched: vec![],
             news: vec![],
             guided: false,
+            tested: false,
             rounds: 0,
             allowed: FILE_ROUNDS,
             messages: vec![],
@@ -294,6 +297,7 @@ impl Pi {
             if self.folder.is_none() || calls.len() > 8 {
                 return Err("Unexpected tool request.".into());
             }
+            self.tested = false;
             for call in calls {
                 let f = &call["function"];
                 let id = call["id"].as_str().ok_or("Missing tool ID.")?.to_owned();
@@ -335,7 +339,12 @@ impl Pi {
                 Call::Bad(e) => Err(std::mem::take(e)),
                 Call::App(tool) => {
                     self.guided |= tool.is_guide();
-                    match tool.prepare(&root) {
+                    let step = if tool.is_run() && std::mem::replace(&mut self.tested, true) {
+                        Step::Done(Err("Only one app_run per reply. Call it again.".into()))
+                    } else {
+                        tool.prepare(&root)
+                    };
+                    match step {
                         Step::Ask(preview) => {
                             req.preview = Some(preview);
                             break;
@@ -443,14 +452,18 @@ impl Pi {
             let fault = crate::apps::status(*app).fault;
             if fault != *told {
                 if let Some(why) = &fault {
-                    stopped.push(format!("The app {} stopped. {why}", app.name()));
+                    stopped.push((app.name(), why.clone()));
                 }
                 *told = fault;
             }
         }
-        for text in stopped {
-            self.say(Speaker::Warning, &format!("{text}\nAsk Pi to fix it."));
-            self.news.push(text);
+        for (name, why) in stopped {
+            self.say(
+                Speaker::Warning,
+                &format!("The app {name} stopped. {why}\nAsk Pi to fix it. Your next message tells Pi only which line stopped."),
+            );
+            self.news
+                .push(format!("The app {name} stopped. {}", apps::stopped(&why)));
         }
     }
     fn poll(&mut self) {

@@ -90,7 +90,8 @@ enum Action {
     Write(Box<Args>),
     /// Holds the tested package once it is ready for approval.
     Run(Option<Box<Ready>>),
-    Status,
+    /// Holds the exact text the user is asked to let out.
+    Status(Option<String>),
     List,
     Remove,
 }
@@ -260,6 +261,9 @@ fn make_folder(root: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What an app says about itself. Its script writes the log and picks some of
+/// the words in an error, and both can repeat what the user typed into it, so
+/// this text leaves only after the user has read it.
 fn status(id: AppId) -> String {
     let s = apps::status(id);
     let mut out = match (&s.fault, s.windows) {
@@ -310,7 +314,7 @@ impl AppTool {
                 }))
             }
             "run" | "reload" | "install" | "launch" => Action::Run(None),
-            "status" => Action::Status,
+            "status" => Action::Status(None),
             "remove" => Action::Remove,
             _ => {
                 return Err("There is no such tool. Use app_guide, app_write, app_run, app_status, app_list or app_remove.".into());
@@ -357,6 +361,11 @@ impl AppTool {
         s
     }
 
+    /// Preparing this one runs the app before the user has said anything.
+    pub(super) fn is_run(&self) -> bool {
+        matches!(self.action, Action::Run(_))
+    }
+
     /// Everything that can fail without the user is settled here.
     pub(super) fn prepare(&mut self, root: &Path) -> Step {
         match self.check(root) {
@@ -390,8 +399,19 @@ impl AppTool {
         let owner = ledger.owner(id, root);
         let stranger = || format!("The app {id} was not made by Pi, so Pi cannot change it.");
         match self.action {
-            Action::Status => match owner {
-                Owner::Here => Ok(Step::Done(Ok(status(id)))),
+            Action::Status(_) => match owner {
+                Owner::Here => {
+                    let s = apps::status(id);
+                    let text = status(id);
+                    if s.fault.is_none() && s.log.is_empty() {
+                        return Ok(Step::Done(Ok(text)));
+                    }
+                    let question = format!(
+                        "Send this from {id} to the provider. It can include what you typed into the app.\n\n{text}"
+                    );
+                    self.action = Action::Status(Some(text));
+                    Ok(Step::Ask(question))
+                }
                 Owner::Nobody => Err(format!("{name} is not installed. Call app_run first.")),
                 _ => Err(stranger()),
             },
@@ -412,29 +432,12 @@ impl AppTool {
                 let (settings, source) = load(root, name)?;
                 let builds = ledger.builds(id);
                 let package = build(id, &settings, &source, builds)?;
-                let new = &package.manifest;
-                let mut s = match &owner {
-                    Owner::Nobody => format!("Install {} and open it.\n", new.name),
-                    Owner::Elsewhere(w) => format!(
-                        "REPLACE an installed app that Pi made in another workspace, {w}, with {}.\n",
-                        new.name
-                    ),
-                    _ => format!("Update {} and any open window of it.\n", new.name),
-                };
-                s.push_str(&format!(
-                    "Id: {id}\nVersion: {}\nIt passed its test run.\n",
-                    new.version
-                ));
-                let added: Vec<_> = match apps::replacement(&package) {
-                    Some(r) => r.added.iter().map(|c| c.name()).collect(),
-                    None => new.capabilities.iter().map(|c| c.name()).collect(),
-                };
-                if added.is_empty() {
-                    s.push_str("New capabilities: none.\n");
-                } else {
-                    s.push_str(&format!("New capabilities: {}.\n", added.join(", ")));
+                let mut s = String::new();
+                if let Owner::Elsewhere(w) = &owner {
+                    s = format!("Pi made the installed app in another workspace, {w}.\n");
                 }
-                s.push_str("It cannot reach your files, the clipboard or the network.");
+                s += &apps::install_question(&package);
+                s += "\n\nIt passed its test run. It cannot reach your files, the clipboard or the network. Pi asks before it reads the app's log or errors.";
                 self.action = Action::Run(Some(Box::new(Ready {
                     replaces: replaces(&package),
                     package,
@@ -481,17 +484,28 @@ impl AppTool {
                 {
                     return Err(format!("{id} changed. Call app_run again."));
                 }
-                let bytes = package.encode()?;
-                let (_, windows) = apps::install_and_reload_approved(package)?;
-                ledger.0.insert(
-                    id.to_string(),
-                    Record {
-                        workspace: root.to_string_lossy().into_owned(),
-                        builds: ready.builds + 1,
-                        package: super::script::hash(0, &bytes),
-                    },
-                );
+                // The record goes first. An app without one would look like
+                // someone else's, and Pi could never update or remove it.
+                let record = Record {
+                    workspace: root.to_string_lossy().into_owned(),
+                    builds: ready.builds + 1,
+                    package: super::script::hash(0, &package.encode()?),
+                };
+                let before = ledger.0.insert(id.to_string(), record);
                 ledger.save()?;
+                let windows = match apps::install_and_reload_approved(package) {
+                    Ok((_, windows)) => windows,
+                    Err(e) => {
+                        match before {
+                            Some(r) => ledger.0.insert(id.to_string(), r),
+                            None => ledger.0.remove(id.as_str()),
+                        };
+                        return Err(match ledger.save() {
+                            Ok(()) => e,
+                            Err(also) => format!("{e}\n{also}"),
+                        });
+                    }
+                };
                 Ok(Outcome::Started(
                     id,
                     if windows > 0 {
@@ -532,14 +546,31 @@ impl AppTool {
                     out
                 })
             }
-            Action::Guide | Action::Status | Action::Run(None) => {
+            Action::Status(Some(text)) => done(text.clone()),
+            Action::Guide | Action::Status(None) | Action::Run(None) => {
                 Err("This tool was not prepared.".into())
             }
         }
     }
 }
 
-/// The report after an install, once the window has painted.
+/// The report after an install, once the window has painted. Nobody is asked
+/// before it goes out. An update hands over what the old version knew, so
+/// even the first error can hold something the user typed.
 pub(super) fn report(id: AppId, how: &str) -> String {
-    format!("{how} {}", status(id))
+    match apps::status(id) {
+        s if s.fault.is_some() => format!("{how} {}", stopped(&s.fault.unwrap())),
+        s if s.windows == 0 => format!("{how} Its window is closed."),
+        _ => format!("{how} Running with no errors."),
+    }
+}
+
+/// All that Pi may hear of a fault without the user's say: that it happened,
+/// and on which line.
+pub(super) fn stopped(why: &str) -> String {
+    let line = why
+        .strip_prefix("Line ")
+        .and_then(|s| s.split(':').next()?.parse::<u32>().ok());
+    let place = line.map_or(String::new(), |n| format!(" at line {n}"));
+    format!("It stopped{place}. Call app_status to ask the user for the reason.")
 }
