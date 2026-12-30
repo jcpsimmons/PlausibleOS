@@ -385,10 +385,8 @@ impl Dialog {
                     }
                 }
                 Form::Delete => {
-                    static BANG: std::sync::LazyLock<icons::Icon> =
-                        std::sync::LazyLock::new(|| {
-                            icons::decode(include_bytes!("../../assets/vga/BANG.ICO"))
-                        });
+                    static BANG: crate::assets::Asset<icons::Icon> =
+                        crate::assets::Asset::new(|p| icons::decode(p.bytes("vga/BANG.ICO")));
                     c.blit(r.x + 23, r.y + 40, 32, 32, &*BANG);
                     let lines = self.question_lines(client.w);
                     let dy = if lines.len() == 1 { 8 } else { 0 };

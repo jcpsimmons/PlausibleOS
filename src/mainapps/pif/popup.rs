@@ -5,13 +5,12 @@ use super::format::NameWarning;
 use super::*;
 use crate::chrome::{Frame, Hit};
 use std::cell::Cell;
-use std::sync::LazyLock;
 
-static NOTE: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../../assets/vga/NOTE.ICO")));
+static NOTE: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/NOTE.ICO")));
 
-static WARN: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../../assets/vga/BANG.ICO")));
+static WARN: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/BANG.ICO")));
 
 #[derive(Default)]
 pub(super) struct Popup {

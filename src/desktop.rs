@@ -69,6 +69,13 @@ impl Desktop {
         self.printer = true;
     }
 
+    pub fn asset_error(&mut self, error: String) {
+        self.message(
+            "Assets".into(),
+            format!("The Assets folder was not used. {error}"),
+        )
+    }
+
     pub fn print_error(&mut self, error: String) {
         self.message("Print".into(), error)
     }

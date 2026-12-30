@@ -12,6 +12,7 @@ mod edit;
 mod group;
 mod grp;
 use grp::Target;
+pub(crate) use grp::valid as valid_group;
 mod hotkey;
 use hotkey::HotKey;
 mod mdi;

@@ -14,25 +14,18 @@ pub(crate) mod widgets;
 pub use clipboard::Clipboard;
 pub use panel::Control;
 pub use profile::load_settings;
+pub(crate) use {color::check_schemes, desktop::check_wallpaper};
 
 use crate::gdi::{BLACK, Canvas, Color, DARK, GRAY, NAVY, WHITE, color_dither, nearest_color};
 use std::cell::Cell;
 
-// CPCOLOR.C InitColor reads resource #1 OEMBIN from the display driver.
-// RC_HIGH/CONFIG.BIN has nine WORD metrics and 19 COLORREF defaults.
-// InactiveTitleText and ButtonHilight are added by the applet.
-const DEFAULT_COLORS: [Color; 21] = {
-    let data = include_bytes!("../assets/control/CONFIG.BIN");
-    let mut values = [BLACK; 21];
-    let mut i = 0;
-    while i < 19 {
-        let k = 18 + i * 4;
-        values[i] = u32::from_be_bytes([0, data[k], data[k + 1], data[k + 2]]);
-        i += 1;
-    }
-    values[20] = WHITE;
-    values
-};
+// CPCOLOR.C InitColor takes nineteen system colors from the display driver.
+// These are the VGA values, checked against the driver's CONFIG.BIN in the
+// tests. InactiveTitleText and ButtonHilight are added by the applet.
+pub(crate) const DEFAULT_COLORS: [Color; 21] = [
+    0xc0c0c0, 0xc0c0c0, 0x000080, WHITE, WHITE, WHITE, BLACK, BLACK, BLACK, WHITE, 0xc0c0c0,
+    0xc0c0c0, WHITE, 0x000080, WHITE, 0xc0c0c0, 0x808080, 0xc0c0c0, BLACK, BLACK, WHITE,
+];
 
 /// Replaces Get/WriteProfileString and SystemParametersInfo. All GUI
 /// messages and painting run on the same thread. Each GUI thread

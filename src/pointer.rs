@@ -10,36 +10,40 @@
 
 use crate::{
     api::Cursor,
+    assets::Asset,
     gdi::{Canvas, Color, Rect, WHITE},
 };
 
 const RECORD: usize = 2 + 32 * 8;
 // One monochrome CUR directory entry and BITMAPINFOHEADER, followed
 // by two palette entries, the XOR plane and finally the AND plane.
-// Resource rows have a bottom-left origin. Convert once at compile time.
-const fn unpack(cur: &[u8; 326]) -> [u8; RECORD] {
-    assert!(cur[2] == 2 && cur[4] == 1 && cur[6] == 32 && cur[7] == 32 && cur[18] == 22);
-    assert!(cur[10] < 32 && cur[12] < 32 && cur[36] == 1);
+// Resource rows have a bottom-left origin. Convert once per asset pack.
+pub(crate) fn unpack(cur: &[u8]) -> Option<[u8; RECORD]> {
+    if cur.len() != 326
+        || !(cur[2] == 2 && cur[4] == 1 && cur[6] == 32 && cur[7] == 32 && cur[18] == 22)
+        || !(cur[10] < 32 && cur[12] < 32 && cur[36] == 1)
+    {
+        return None;
+    }
     let mut record = [0; RECORD];
     record[0] = cur[10];
     record[1] = cur[12];
-    let mut i = 0;
-    while i < 128 {
+    for i in 0..128 {
         let row = i / 4;
         let byte = i % 4;
         let src = 70 + (31 - row) * 4 + byte;
         record[2 + 8 * row + byte] = cur[src + 128];
         record[6 + 8 * row + byte] = cur[src];
-        i += 1;
     }
-    record
+    Some(record)
 }
 fn mask(cursor: Cursor) -> Option<&'static [u8]> {
     macro_rules! cursor_mask {
         ($name:literal) => {{
-            static MASK: [u8; RECORD] =
-                unpack(include_bytes!(concat!("../assets/cursors/", $name, ".CUR")));
-            &MASK
+            static MASK: Asset<[u8; RECORD]> = Asset::new(|p| {
+                unpack(p.bytes(concat!("cursors/", $name, ".CUR"))).expect("checked cursor")
+            });
+            MASK.get()
         }};
     }
     Some(match cursor {

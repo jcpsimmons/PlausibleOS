@@ -1,16 +1,14 @@
 //! WIN31/CORE/SHELL/WINFILE drawing procedures. Original bitmap indices
 //! are the BM_IND_* values in WINFILE.H. Win16 DCs become clipped Canvases.
 use super::*;
+use crate::assets::Asset;
 use crate::control::system_color as sys;
-use std::sync::LazyLock;
 
-static BITMAP: LazyLock<Vec<Color>> = LazyLock::new(|| {
-    let raster = image::load_from_memory_with_format(
-        include_bytes!("../../assets/icons/bitmap.bmp"),
-        image::ImageFormat::Bmp,
-    )
-    .expect("WinFile BITMAP.BMP")
-    .into_rgb8();
+static BITMAP: Asset<Vec<Color>> = Asset::new(|p| {
+    let raster =
+        image::load_from_memory_with_format(p.bytes("icons/bitmap.bmp"), image::ImageFormat::Bmp)
+            .expect("WinFile BITMAP.BMP")
+            .into_rgb8();
     assert_eq!(raster.dimensions(), (208, 46));
     raster
         .enumerate_pixels()

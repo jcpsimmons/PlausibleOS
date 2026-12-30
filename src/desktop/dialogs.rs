@@ -17,10 +17,10 @@ static JANUS: LazyLock<Vec<Color>> = LazyLock::new(|| {
         })
         .collect()
 });
-static BANG: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../assets/vga/BANG.ICO")));
-static NOTE: LazyLock<crate::icons::Icon> =
-    LazyLock::new(|| crate::icons::decode(include_bytes!("../../assets/vga/NOTE.ICO")));
+static BANG: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/BANG.ICO")));
+static NOTE: crate::assets::Asset<crate::icons::Icon> =
+    crate::assets::Asset::new(|p| crate::icons::decode(p.bytes("vga/NOTE.ICO")));
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Style {
     Message,

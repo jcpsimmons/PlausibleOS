@@ -10,10 +10,10 @@
 //! rasters, so they can be blitted over a different desktop background too.
 use crate::{
     api::Kind,
+    assets::Asset,
     gdi::{Canvas, Color, TRANSPARENT, vga},
 };
 use image::ImageFormat;
-use std::sync::LazyLock;
 
 pub(crate) type Icon = [Color; 32 * 32];
 
@@ -23,11 +23,16 @@ pub(crate) type Icon = [Color; 32 * 32];
 /// The ICO decoder exposes the AND plane as inverted alpha. A transparent
 /// sentinel lets Canvas::blit perform the same operation in one pass.
 pub(crate) fn decode(bytes: &[u8]) -> Icon {
+    try_decode(bytes).expect("checked icon")
+}
+
+pub(crate) fn try_decode(bytes: &[u8]) -> Option<Icon> {
     // Old RC directory entries can leave wPlanes and wBitCount zero.
     // Select by bColorCount as on the 16-color display. In particular
     // HELPICON.ICO puts its color variant first and monochrome last.
-    let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
-    let entry = bytes[6..6 + count * 16]
+    let count = u16::from_le_bytes([*bytes.get(4)?, *bytes.get(5)?]) as usize;
+    let entry = bytes
+        .get(6..6 + count * 16)?
         .chunks_exact(16)
         .find(|e| e[0..3] == [32, 32, 16]);
     let mut directory;
@@ -40,26 +45,28 @@ pub(crate) fn decode(bytes: &[u8]) -> Icon {
         bytes
     };
     let image = image::load_from_memory_with_format(bytes, ImageFormat::Ico)
-        .expect("valid embedded .ico")
+        .ok()?
         .into_rgba8();
-    assert_eq!(image.dimensions(), (32, 32));
+    if image.dimensions() != (32, 32) {
+        return None;
+    }
     let mut pixels = [TRANSPARENT; 32 * 32];
     for (dst, src) in pixels.iter_mut().zip(image.pixels()) {
         let [r, g, b, a] = src.0;
+        // A colored pixel under the mask would invert the desktop. No icon
+        // in either pack has one, so treat it as clear.
         if a != 0 {
             *dst = vga(Color::from_be_bytes([0, r, g, b]));
-        } else {
-            debug_assert_eq!([r, g, b], [0; 3], "background-dependent XOR pixel");
         }
     }
-    pixels
+    Some(pixels)
 }
 
 macro_rules! icon {
     ($name:literal) => {{
-        static ICON: LazyLock<Icon> =
-            LazyLock::new(|| decode(include_bytes!(concat!("../assets/icons/", $name, ".ico"))));
-        &*ICON
+        static ICON: Asset<Icon> =
+            Asset::new(|p| decode(p.bytes(concat!("icons/", $name, ".ico"))));
+        ICON.get()
     }};
 }
 
@@ -108,13 +115,10 @@ struct Folder {
     large: Icon,
 }
 
-static FOLDERS: LazyLock<[Folder; 2]> = LazyLock::new(|| {
-    let strip = image::load_from_memory_with_format(
-        include_bytes!("../assets/icons/bitmap.bmp"),
-        ImageFormat::Bmp,
-    )
-    .expect("valid embedded File Manager bitmap")
-    .into_rgb8();
+static FOLDERS: Asset<[Folder; 2]> = Asset::new(|p| {
+    let strip = image::load_from_memory_with_format(p.bytes("icons/bitmap.bmp"), ImageFormat::Bmp)
+        .expect("valid embedded File Manager bitmap")
+        .into_rgb8();
     [5, 7].map(|tile| {
         let small = std::array::from_fn(|i| {
             let [r, g, b] = strip

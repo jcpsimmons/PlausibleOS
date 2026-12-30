@@ -18,6 +18,7 @@ const USAGE: &str = "PlausibleOS for Apple Silicon
   PlausibleOS --metal-test
   PlausibleOS --host-test
 
+Put --assets FOLDER first to use another asset pack, or set PLAUSIBLEOS_ASSETS.
 Views: browser, pi, providers, desktop, wallpaper, max, accessories, about, janus, help, notepad, write, paint, calc, scientific.
 Prefix a view with dark- to preview PlausibleOS Dark.
 Snapshots draw the live desktop without opening a window or reading saved settings.
@@ -119,7 +120,22 @@ fn snapshot(view: &str, path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn run(args: Vec<OsString>) -> Result<(), String> {
+fn run(mut args: Vec<OsString>) -> Result<(), String> {
+    let mut folder = None;
+    if args.first().is_some_and(|a| a == "--assets") {
+        if args.len() < 2 {
+            return Err(USAGE.into());
+        }
+        folder = Some(PathBuf::from(args.remove(1)));
+        args.remove(0);
+    }
+    let command = args
+        .first()
+        .is_some_and(|a| a != "--" && a.to_string_lossy().starts_with("--"));
+    let settings = env::var_os("HOME")
+        .filter(|_| !command)
+        .map(|h| PathBuf::from(h).join("Library/Application Support/PlausibleOS"));
+    plausibleos::assets::launch(folder.as_deref(), settings.as_deref())?;
     match args.first().and_then(|a| a.to_str()) {
         Some("--help" | "-h") => {
             println!("{USAGE}");
