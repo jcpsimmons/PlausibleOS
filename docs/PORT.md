@@ -39,6 +39,8 @@ The [print device](../src/printing.rs) adapts the PRNTCTL.C document and page bo
 
 ## Platform boundaries
 
+The browser, Linux and Windows hosts replace the macOS row in the diagram above. [Running outside the Mac app](HOSTS.md) describes them.
+
 * No guest CPU, protected-mode kernel, segmented address space, legacy executable loader or emulated hardware runs as part of the app.
 * The original command prompt name opens a limited Rust command processor. The Terminal port takes local input. Recorder confines capture and playback to its own scratch area.
 * Desktop settings are local to PlausibleOS. Bundled wallpaper choices persist. Imported pictures remain session-local. The regular Mac desktop stays unchanged.

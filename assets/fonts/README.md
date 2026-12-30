@@ -23,6 +23,14 @@ The converter reads the FNT character table, transposes the eight-pixel-wide
 column strips into rows and synthesizes the VGA one-dot bold overstrike on
 MS Sans Serif. The archive path uses macOS bsdtar.
 
+## Extended glyphs
+
+`extended.bin` holds characters that the original strikes lack, drawn once by CoreText for hosts that do not have it. The Mac app does not read it. Rebuild it on a Mac.
+
+```sh
+EXTENDED_GLYPHS=$PWD/assets/fonts/extended.bin cargo test --lib rebuild_extended -- --ignored
+```
+
 ## TrueType strikes
 
 `tools/GLYPHS.C` is a small reference exporter written for this project.

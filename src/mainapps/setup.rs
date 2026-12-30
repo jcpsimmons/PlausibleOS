@@ -200,10 +200,17 @@ mod tests {
             ["vga.drv", "keyboard.typ", "mouse.drv", ""]
         );
         s.event(Event::Command("native"), 385, 74);
-        assert_eq!(s.device(0, 640, 480), "Metal / 640 x 480 desktop");
-        assert_eq!(s.device(0, 1024, 768), "Metal / 1024 x 768 desktop");
+        let (display, system) = (words::DISPLAY, words::SYSTEM);
+        assert_eq!(
+            s.device(0, 640, 480),
+            format!("{display} / 640 x 480 desktop")
+        );
+        assert_eq!(
+            s.device(0, 1024, 768),
+            format!("{display} / 1024 x 768 desktop")
+        );
         s.keyboard = Some("U.S.".into());
-        assert_eq!(s.device(1, 640, 480), "macOS / U.S.");
+        assert_eq!(s.device(1, 640, 480), format!("{system} / U.S."));
         assert!(s.device(2, 640, 480).contains(" ms"));
         s.event(
             Event::Down(30, 11, Mouse::Left, Mods::default(), 2),

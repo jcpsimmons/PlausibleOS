@@ -63,6 +63,14 @@ The tests decode the compressed pages and check image samples, edges, page count
 
 The hidden Mac probe prepares the edited Notepad document twice with PDFKit and confirms that each operation has a print panel, a Letter page and no leftover current operation. The bridge tests exercise cancellation and completion callbacks and check isolated copies of NSPrintInfo. They never present a live sheet or submit a physical print job. The tested page rasters are outputs from the translated applications. The VGA comparisons cover screen output only.
 
+## Browser build
+
+```sh
+scripts/build-web.sh && node scripts/test-web.mjs
+```
+
+The test loads the web build in a headless Chromium and compares the canvas with the original VGA capture and with a native snapshot. Both comparisons allow zero differing pixels. [Running outside the Mac app](HOSTS.md#test-the-browser-build) lists the rest.
+
 ## Native probes
 
 ```sh

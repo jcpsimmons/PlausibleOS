@@ -50,10 +50,12 @@ pub(super) fn test_file() -> impl std::ops::Deref<Target = std::path::PathBuf> {
     }
     impl Drop for Take {
         fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
+            let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
         }
     }
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let id = SERIAL.fetch_add(1, Ordering::Relaxed);
-    Take(std::env::temp_dir().join(format!("plausible-wave-{}-{id}.wav", std::process::id())))
+    let dir = std::env::temp_dir().join(format!("plausible-wave-{}-{id}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    Take(dir.join("take.wav"))
 }
