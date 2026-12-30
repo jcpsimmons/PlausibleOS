@@ -2,6 +2,7 @@
 //! shows what an app asks for and hands verified bytes to `crate::apps`.
 //! A copy of the index and the seed packages ship inside the program, so
 //! browsing and installing those works with the network off.
+#[cfg_attr(target_family = "wasm", path = "shareware/fetch_web.rs")]
 mod fetch;
 pub mod registry;
 mod view;
@@ -18,6 +19,14 @@ use registry::Entry;
 use std::rc::Rc;
 
 const TITLE: &str = "Shareware";
+const TOO_BIG: &str = "The download is larger than the catalog allows.";
+
+fn https_only(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") || url.chars().any(char::is_control) {
+        return Err("The catalog only downloads over HTTPS.".into());
+    }
+    Ok(())
+}
 
 /// Where a catalog window gets its listing and packages.
 #[derive(Clone)]
@@ -325,11 +334,8 @@ impl Shareware {
         let Some(fetch) = &self.fetch else {
             return;
         };
-        let fetch = fetch.clone();
-        self.refreshing = Some(Job::start(move |cancel| {
-            let (url, limit) = (registry::INDEX_URL, registry::INDEX_LIMIT);
-            fetch::bounded(&fetch, url, limit, cancel)
-        }));
+        let (url, limit) = (registry::INDEX_URL, registry::INDEX_LIMIT);
+        self.refreshing = Some(Job::download(fetch, url, limit, Ok));
         self.status = "Looking for new programs...".into();
     }
 
@@ -435,13 +441,10 @@ impl Shareware {
         let job = if let Some(&(_, bytes)) = seed {
             self.status = format!("Installing {}...", entry.name);
             Job::start(move |_| listed.check(bytes))
-        } else if let Some(fetch) = self.fetch.clone() {
+        } else if let Some(fetch) = &self.fetch {
             self.status = format!("Downloading {}...", entry.name);
-            Job::start(move |cancel| {
-                let limit = listed.size as usize;
-                let bytes = fetch::bounded(&fetch, &listed.url, limit, cancel)?;
-                listed.check(&bytes)
-            })
+            let (url, limit) = (entry.url.clone(), entry.size as usize);
+            Job::download(fetch, &url, limit, move |bytes| listed.check(&bytes))
         } else {
             return self.finish(entry, before, Err("The network is off.".into()));
         };

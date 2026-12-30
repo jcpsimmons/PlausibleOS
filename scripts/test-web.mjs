@@ -5,6 +5,7 @@
 //
 // CHROME can name a Chrome or Chromium binary. SAVE_WEB=dir keeps captures.
 import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -147,7 +148,7 @@ const hash = () => evaluate(`(async () => {
 const ALT = 1, CTRL = 2;
 const LINK = [22, 98]; // the first line of a page in Janus
 const PROGRAMS = ["write", "pbrush", "calc", "winfile", "winhelp", "control", "printman", "clipbrd", "setup", "pifedit",
-  "calendar", "cardfile", "clock", "charmap", "terminal", "recorder", "packager", "soundrec", "mplayer", "patience", "declass", "janus", "webring"];
+  "calendar", "cardfile", "clock", "charmap", "terminal", "recorder", "packager", "soundrec", "mplayer", "patience", "declass", "janus", "webring", "shareware"];
 const press = async (key, code = "", modifiers = 0) => {
   const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9 }[key] ?? key.toUpperCase().charCodeAt(0);
   const event = { key, code, modifiers, windowsVirtualKeyCode };
@@ -522,6 +523,61 @@ try {
     await mouse("mousePressed", 60, 100); await mouse("mouseReleased", 60, 100); await frame();
     await shot("app-drawn");
     assert.notEqual(await hash(), blank, "the app draws");
+  });
+  await check("Shareware installs offline, and refuses a download that is not the one listed", async () => {
+    const installed = () => evaluate(`Object.keys(localStorage).filter((k) => k.endsWith(".pos"))`);
+    const clear = () => evaluate(`Object.keys(localStorage).filter((k) => k.endsWith(".pos")).forEach((k) => localStorage.removeItem(k))`);
+    await clear();
+    await open();
+    await run("shareware"); await sleep(400);
+    await press("Enter"); await sleep(600);
+    await shot("shareware-offline");
+    assert.deepEqual(await installed(), []);
+    await press("Enter"); await sleep(300);
+    assert.equal((await installed()).length, 1, "the bundled app installs with the network blocked");
+    problems.length = 0; // Chromium logs the blocked index itself.
+
+    // The same app with a zip comment, so its hash is not a bundled one.
+    const real = Buffer.concat([readFileSync(join(root, "catalog/packages/org.pdl.pixels-1.0.0.pos")), Buffer.from("!")]);
+    real.writeUInt16LE(1, real.length - 3);
+    const changed = Buffer.from(real);
+    changed[changed.length - 1]++;
+    const live = "https://raw.githubusercontent.com/jcpsimmons/PlausibleOS/master/catalog/";
+    const listed = JSON.parse(readFileSync(join(root, "catalog/index.json"))).apps.find((a) => a.id === "org.pdl.pixels");
+    listed.size = real.length;
+    listed.sha256 = createHash("sha256").update(real).digest("hex");
+    const index = Buffer.from(JSON.stringify({ format: 1, apps: [listed], publishers: {} }));
+    const cors = { name: "access-control-allow-origin", value: "*" };
+    let answer, asked;
+    onFetch = ({ requestId, request }) => {
+      asked.push(request.url);
+      const reply = request.url === `${live}index.json` ? { body: index } : answer;
+      send("Fetch.fulfillRequest", { requestId, responseCode: reply.code ?? 200, body: reply.body?.toString("base64") ?? "",
+        responseHeaders: [cors, ...(reply.headers ?? [])] });
+    };
+    await send("Network.setBlockedURLs", { urls: [] });
+    await send("Fetch.enable", { patterns: [{ urlPattern: "https://*" }] });
+    for (const [name, reply, installs] of [
+      ["changed", { body: changed }, 0],
+      ["longer", { body: Buffer.concat([real, real]) }, 0],
+      ["moved", { code: 302, headers: [{ name: "location", value: "https://elsewhere.test/a.pos" }] }, 0],
+      ["listed", { body: real }, 1],
+    ]) {
+      await clear();
+      await open();
+      [answer, asked] = [reply, []];
+      await run("shareware"); await sleep(400);
+      await press("Enter"); await sleep(800);
+      await shot(`shareware-${name}`);
+      assert.deepEqual(await installed(), [], `${name}: nothing installs before a yes`);
+      await press("Tab", "Tab"); await press("Enter"); await sleep(400);
+      assert.equal((await installed()).length, installs, name);
+      assert.deepEqual(asked, [`${live}index.json`, listed.url], name);
+      problems.length = 0; // Chromium logs the refused redirect itself.
+    }
+    await send("Fetch.disable");
+    await send("Network.setBlockedURLs", { urls: ["https://*"] });
+    await clear();
   });
   await check("game options are saved in this browser", async () => {
     await open();

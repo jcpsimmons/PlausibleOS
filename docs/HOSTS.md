@@ -14,6 +14,8 @@ Every feature works or says why it cannot. "Tab" is any browser tab. Nobody has 
 | Your own asset folder (`--assets`) | Yes | Yes. The `Assets` folder goes beside the settings files. | No. A tab has no command line or folder to read at start. |
 | `.pos` apps | Yes | Yes | Yes. An interpreter inside the page runs them, with the same limits. |
 | Install questions and file type checks | Yes | Yes | Yes. Drop the package on the page. |
+| Shareware catalog | Yes | Yes | Yes. The page fetches it from GitHub, which allows requests from web pages. |
+| Catalog checks: fixed address, no redirects, size, SHA-256, manifest | Yes | Yes | Yes. The same code checks the bytes before it asks you. |
 | `--app` package tools | Yes | Yes | No command line |
 | Calling PDL Net from Terminal | Yes | Yes | No. A web page cannot open a telnet or TLS socket. Dial says so. The phone book still saves entries. |
 | Webring, Hotlist and GET forms | Yes | Yes | Only for sites that allow requests from web pages. The bundled ring list always opens. |

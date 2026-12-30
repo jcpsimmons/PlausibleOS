@@ -66,8 +66,10 @@ The validator cannot read your intentions, and a compiled module is hard to read
 - Its source disappears.
 - Its author asks.
 
-Removing an app deletes its entry and package from `catalog/`. Its line in `publishers` stays, so nobody else can publish under that id. Running copies of PlausibleOS drop it the next time they read the listing. Copies already installed stay on their owners' Macs, and Git history keeps the old file.
+Removing an app deletes its entry and package from `catalog/`. Its line in `publishers` stays, so nobody else can publish under that id. Running copies of PlausibleOS drop it the next time they read the listing. Copies already installed stay on their owners' computers, and Git history keeps the old file.
 
 ## How a download is checked
+
+These checks are the same in the Mac, Linux, Windows and [browser](HOSTS.md#what-works-where) builds.
 
 Shareware downloads over HTTPS only, does not follow redirects and stops at the size in the listing. It then compares the size and SHA-256, validates the package and confirms that the manifest matches the listing. For a new app it then asks the same question every other install asks. For an update it asked before the download. Only a yes reaches the installer. A failure writes nothing, and neither does an app claiming a file type that another installed app holds.

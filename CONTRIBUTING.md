@@ -103,6 +103,8 @@ cargo build --workspace --release --locked
 cargo test --workspace --all-targets --locked
 ```
 
+CI also lints, builds and tests on Linux, and runs the [browser build](docs/HOSTS.md) in headless Chrome. If you touch files, clocks, threads or the network, go through `src/platform.rs`, because a browser tab has none of those in Rust's standard library.
+
 If you changed the packaging, the PDF output or a screenshot in the README, run `./scripts/verify.sh` too. It does the same checks, then builds the app, unpacks the ZIP and tests what's inside.
 
 ## Commits and pull requests
