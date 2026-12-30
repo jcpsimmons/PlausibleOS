@@ -572,6 +572,87 @@ fn accounts_have_posting_password_and_signup_limits() {
 }
 
 #[test]
+fn reading_and_handle_guessing_have_limits() {
+    let (server, at) = board(Limits {
+        views: Rate::new(6, 600),
+        probes: Rate::new(4, 600),
+        ..relaxed()
+    });
+    let mut a = Wire::dial(&at.to_string(), Trust::default());
+    a.sign_up("reader");
+    a.until("the menu", |w| {
+        String::from_utf8_lossy(&w.data).contains("Your choice:")
+    });
+    let user = server.store().user("reader").unwrap().unwrap();
+    let thread = server.store().start_thread(1, &user, "Long", "1").unwrap();
+    for i in 2..=11 {
+        server
+            .store()
+            .reply(thread, &user, &format!("post {i}"))
+            .unwrap();
+    }
+    a.answer("Your choice:", b"b");
+    a.answer("Board number", b"1\r");
+    a.answer("Number to read", b"1\r");
+    // Ten posts, then one more on the second page.
+    a.answer("-- more --", b" ");
+    a.answer("M more,", b"m\r");
+    let page = a.answer("P earlier,", b"\r");
+    assert!(String::from_utf8_lossy(&page).contains("post 11"));
+    a.answer("Number to read", b"1\r");
+    a.answer("-- more --", b"q");
+    a.answer("M more,", b"m\r");
+    a.answer("reading too fast", b"");
+
+    let mut b = Wire::dial(&at.to_string(), Trust::default());
+    b.answer("Handle:", b"new\r");
+    for _ in 0..3 {
+        b.answer("Pick a handle:", b"READER\r");
+        b.answer("That handle is taken.", b"");
+    }
+    b.answer("Pick a handle:", b"free\r");
+    b.answer("Too many tries.", b"");
+}
+
+/// One byte at a time keeps rustls inside a single read.
+#[test]
+fn trickled_tls_bytes_do_not_hold_a_line() {
+    let dir = scratch("trickle");
+    let made = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+    std::fs::write(&cert, made.cert.pem()).unwrap();
+    std::fs::write(&key, made.signing_key.serialize_pem()).unwrap();
+    let server = Server::start(Config {
+        tls: Some(Tls {
+            listen: ([127, 0, 0, 1], 0).into(),
+            cert,
+            key,
+        }),
+        limits: Limits {
+            handshake: Duration::from_secs(1),
+            ..relaxed()
+        },
+        ..Config::default()
+    })
+    .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    let mut s = raw(server.tls_address.unwrap());
+    // A hello that promises 16 KB.
+    s.write_all(&[22, 3, 1, 0x40, 0, 1, 0, 0x3f, 0xfc]).unwrap();
+    let start = Instant::now();
+    while server.callers() == 0 {
+        assert!(start.elapsed() < PATIENCE);
+        sleep(Duration::from_millis(2));
+    }
+    while server.callers() > 0 {
+        assert!(start.elapsed() < Duration::from_secs(5), "still held");
+        let _ = s.write(&[0]);
+        sleep(Duration::from_millis(20));
+    }
+    assert!(start.elapsed() >= Duration::from_millis(800));
+}
+
+#[test]
 fn oversized_input_is_cut_to_size() {
     let (server, at) = board(Limits {
         flood: Rate::new(1 << 30, 10),
@@ -600,7 +681,7 @@ fn oversized_input_is_cut_to_size() {
     s.write_all(b"\r").unwrap();
     let start = Instant::now();
     let posts = loop {
-        let posts = server.store().posts(1).unwrap();
+        let posts = server.store().posts(1, 0, 10).unwrap();
         if !posts.is_empty() {
             break posts;
         }
@@ -762,7 +843,20 @@ fn accounts_survive_a_restart_and_passwords_are_not_stored() {
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
     }
+    #[cfg(unix)]
+    {
+        // As if somebody restored a readable copy.
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, PermissionsExt::from_mode(0o644)).unwrap();
+    }
     let server = Server::start(config()).unwrap();
+    #[cfg(unix)]
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        use std::os::unix::fs::PermissionsExt;
+        let entry = entry.unwrap();
+        let mode = entry.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{:?}", entry.path());
+    }
     let mut a = Wire::dial(&server.address.unwrap().to_string(), Trust::default());
     a.answer("Handle:", b"KEEPER\r");
     a.answer("Password:", b"hunter2hunter2\r");

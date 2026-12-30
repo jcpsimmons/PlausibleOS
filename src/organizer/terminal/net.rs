@@ -24,7 +24,13 @@ const TLS_PORT: u16 = 992;
 /// Socket waits. Short enough for typing, and for noticing a hang up.
 const POLL: Duration = Duration::from_millis(20);
 const CONNECT: Duration = Duration::from_secs(10);
-const HANDSHAKE: Duration = Duration::from_secs(20);
+const HANDSHAKE: Duration = if cfg!(test) {
+    Duration::from_secs(3)
+} else {
+    Duration::from_secs(20)
+};
+/// Longest single TLS read or write.
+const SLICE: Duration = Duration::from_millis(200);
 const QUIET: Duration = Duration::from_secs(60);
 pub const CHUNK: usize = 4096;
 /// Unread screen data waiting for the desktop is at most this many chunks.
@@ -254,21 +260,60 @@ fn idle(e: &io::Error) -> bool {
     )
 }
 
+/// A socket with a deadline of its own. rustls keeps reading inside one call
+/// while bytes arrive, so a check between calls is not enough.
+struct Timed {
+    socket: TcpStream,
+    until: Instant,
+}
+impl Timed {
+    fn extend(&mut self) {
+        self.until = Instant::now() + SLICE
+    }
+    fn check(&self) -> io::Result<()> {
+        if Instant::now() >= self.until {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(())
+    }
+}
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.check()?;
+        self.socket.read(buf)
+    }
+}
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.check()?;
+        self.socket.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.socket.flush()
+    }
+}
+
 enum Stream {
     Plain(TcpStream),
-    Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+    Tls(Box<StreamOwned<ClientConnection, Timed>>),
 }
 impl Stream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
             Self::Plain(s) => s.read(buf),
-            Self::Tls(s) => s.read(buf),
+            Self::Tls(s) => {
+                s.sock.extend();
+                s.read(buf)
+            }
         }
     }
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
             Self::Plain(s) => s.write(buf),
-            Self::Tls(s) => s.write(buf),
+            Self::Tls(s) => {
+                s.sock.extend();
+                s.write(buf)
+            }
         }
     }
 }
@@ -313,7 +358,13 @@ fn secure(
     let name = ServerName::try_from(address.host.clone())
         .map_err(|_| "That name cannot be used for TLS.")?;
     let conn = ClientConnection::new(trust.0, name).map_err(|e| e.to_string())?;
-    let mut tls = StreamOwned::new(conn, socket);
+    let mut tls = StreamOwned::new(
+        conn,
+        Timed {
+            socket,
+            until: Instant::now(),
+        },
+    );
     let started = Instant::now();
     while tls.conn.is_handshaking() {
         if stop.load(Ordering::Acquire) {
@@ -322,6 +373,7 @@ fn secure(
         if started.elapsed() > HANDSHAKE {
             return Err("No encrypted connection was offered in time.".into());
         }
+        tls.sock.extend();
         match tls.conn.complete_io(&mut tls.sock) {
             Ok(_) => {}
             Err(e) if idle(&e) => {}
@@ -369,6 +421,7 @@ fn call(
         if stop.load(Ordering::Acquire) {
             if let Stream::Tls(s) = &mut stream {
                 s.conn.send_close_notify();
+                s.sock.extend();
                 let _ = s.conn.write_tls(&mut s.sock);
             }
             return Ok(());
@@ -432,6 +485,28 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(20), "no event");
             thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    #[test]
+    fn trickled_bytes_do_not_extend_the_handshake() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            // A handshake record that promises 16 KB and arrives by the byte.
+            let _ = s.write_all(&[22, 3, 3, 0x40, 0, 2, 0, 0x3f, 0xfc]);
+            while s.write_all(&[0]).is_ok() {
+                thread::sleep(Duration::from_millis(20))
+            }
+        });
+        let start = Instant::now();
+        let address = Address::parse(&format!("tls://localhost:{port}")).unwrap();
+        let link = Link::dial(address, Trust::default());
+        let Event::Closed(why) = wait(&link) else {
+            panic!("connected")
+        };
+        assert!(why.contains("in time"), "{why}");
+        assert!(start.elapsed() < HANDSHAKE + Duration::from_secs(3));
     }
 
     #[test]

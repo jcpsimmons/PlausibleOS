@@ -6,8 +6,8 @@ mod session;
 pub mod store;
 pub mod text;
 
-use conn::{Conn, End, Notice, POLL, Stream};
-use limit::{Limiter, Rate, address_key};
+use conn::{Conn, End, Notice, POLL, Stream, Timed};
+use limit::{Limiter, Lines, Origin, OriginLimiter, Rate};
 use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::pem::PemObject};
 use std::{
     collections::HashMap,
@@ -34,13 +34,17 @@ pub struct Limits {
     pub guesses: Rate,
     pub account_guesses: Rate,
     pub signups: Rate,
+    /// Handles tried while signing up, since each one shows if it is taken.
+    pub probes: Rate,
     /// Per account.
+    pub views: Rate,
     pub posts: Rate,
     pub mail: Rate,
     pub pages: Rate,
     pub wall: Rate,
     /// Bytes from one connection.
     pub flood: Rate,
+    pub handshake: Duration,
     pub login: Duration,
     pub idle: Duration,
 }
@@ -53,11 +57,14 @@ impl Default for Limits {
             guesses: Rate::new(10, 600),
             account_guesses: Rate::new(20, 900),
             signups: Rate::new(3, 3600),
+            probes: Rate::new(20, 600),
+            views: Rate::new(120, 60),
             posts: Rate::new(10, 600),
             mail: Rate::new(10, 600),
             pages: Rate::new(6, 60),
             wall: Rate::new(3, 600),
             flood: Rate::new(32 * 1024, 10),
+            handshake: Duration::from_secs(10),
             login: Duration::from_secs(180),
             idle: Duration::from_secs(900),
         }
@@ -108,10 +115,12 @@ impl Gate {
 }
 
 struct Limiters {
-    connects: Limiter,
-    guesses: Limiter,
+    connects: OriginLimiter,
+    guesses: OriginLimiter,
     account_guesses: Limiter,
-    signups: Limiter,
+    signups: OriginLimiter,
+    probes: OriginLimiter,
+    views: Limiter,
     posts: Limiter,
     mail: Limiter,
     pages: Limiter,
@@ -124,7 +133,7 @@ struct Shared {
     rate: Limiters,
     gate: Gate,
     online: Mutex<HashMap<i64, Online>>,
-    addresses: Mutex<HashMap<String, usize>>,
+    lines: Mutex<Lines>,
     sessions: AtomicU64,
     stop: Arc<AtomicBool>,
 }
@@ -132,8 +141,8 @@ impl Shared {
     fn online(&self) -> MutexGuard<'_, HashMap<i64, Online>> {
         self.online.lock().unwrap_or_else(|e| e.into_inner())
     }
-    fn addresses(&self) -> MutexGuard<'_, HashMap<String, usize>> {
-        self.addresses.lock().unwrap_or_else(|e| e.into_inner())
+    fn lines(&self) -> MutexGuard<'_, Lines> {
+        self.lines.lock().unwrap_or_else(|e| e.into_inner())
     }
     fn dismiss(&self, user: i64, why: &'static str) -> bool {
         // A full queue means the session is stuck. Its own timeouts end it.
@@ -157,7 +166,7 @@ impl Drop for Server {
             let _ = l.join();
         }
         let start = Instant::now();
-        while !self.shared.addresses().is_empty() && start.elapsed() < Duration::from_secs(3) {
+        while self.shared.lines().total() > 0 && start.elapsed() < Duration::from_secs(3) {
             thread::sleep(Duration::from_millis(10))
         }
     }
@@ -200,6 +209,18 @@ pub fn open_store(path: &Path) -> io::Result<Store> {
         options.mode(0o600);
     }
     drop(options.open(path)?);
+    // A restored copy keeps the mode it came with. Tighten it, and any journal
+    // files beside it, before SQLite puts anything there.
+    #[cfg(unix)]
+    for end in ["", "-wal", "-shm"] {
+        use std::os::unix::fs::PermissionsExt;
+        let mut file = path.as_os_str().to_owned();
+        file.push(end);
+        match std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            other => other?,
+        }
+    }
     Store::open(path).map_err(other)
 }
 
@@ -213,10 +234,12 @@ impl Server {
         let shared = Arc::new(Shared {
             store,
             rate: Limiters {
-                connects: Limiter::new(l.connects),
-                guesses: Limiter::new(l.guesses),
+                connects: OriginLimiter::new(l.connects),
+                guesses: OriginLimiter::new(l.guesses),
                 account_guesses: Limiter::new(l.account_guesses),
-                signups: Limiter::new(l.signups),
+                signups: OriginLimiter::new(l.signups),
+                probes: OriginLimiter::new(l.probes),
+                views: Limiter::new(l.views),
                 posts: Limiter::new(l.posts),
                 mail: Limiter::new(l.mail),
                 pages: Limiter::new(l.pages),
@@ -225,7 +248,7 @@ impl Server {
             limits: l,
             gate: Gate::default(),
             online: Mutex::default(),
-            addresses: Mutex::default(),
+            lines: Mutex::default(),
             sessions: AtomicU64::new(1),
             stop: Arc::new(AtomicBool::new(false)),
         });
@@ -250,7 +273,7 @@ impl Server {
     }
     /// Callers connected now, logged in or not.
     pub fn callers(&self) -> usize {
-        self.shared.addresses().values().sum()
+        self.shared.lines().total()
     }
 
     fn listen(&mut self, at: SocketAddr, tls: Option<Arc<ServerConfig>>) -> io::Result<SocketAddr> {
@@ -274,39 +297,30 @@ impl Server {
 /// Holds a caller's place in the connection counts.
 struct Place {
     shared: Arc<Shared>,
-    address: String,
+    from: Origin,
 }
 impl Drop for Place {
     fn drop(&mut self) {
-        let mut all = self.shared.addresses();
-        if let Some(n) = all.get_mut(&self.address) {
-            *n -= 1;
-            if *n == 0 {
-                all.remove(&self.address);
-            }
-        }
+        self.shared.lines().leave(&self.from)
     }
 }
 
 fn admit(shared: &Arc<Shared>, socket: TcpStream, ip: IpAddr, tls: Option<Arc<ServerConfig>>) {
-    let address = address_key(ip);
+    let from = Origin::new(ip);
     // Refusals close the socket without a word. That costs the least.
-    if !shared.rate.connects.take(&address) || shared.store.blocked(&address).unwrap_or(true) {
+    if !shared.rate.connects.take(&from) || shared.store.blocked(&from.address).unwrap_or(true) {
         return;
     }
+    let limits = &shared.limits;
+    if !shared
+        .lines()
+        .enter(&from, limits.connections, limits.per_address)
     {
-        let mut all = shared.addresses();
-        let here = all.get(&address).copied().unwrap_or(0);
-        if here >= shared.limits.per_address
-            || all.values().sum::<usize>() >= shared.limits.connections
-        {
-            return;
-        }
-        all.insert(address.clone(), here + 1);
+        return;
     }
     let place = Place {
         shared: shared.clone(),
-        address,
+        from,
     };
     let ready = socket
         .set_nonblocking(false)
@@ -336,13 +350,13 @@ fn serve(
             let Ok(conn) = ServerConnection::new(config) else {
                 return;
             };
-            let mut s = StreamOwned::new(conn, socket);
-            let start = Instant::now();
+            let mut s = StreamOwned::new(conn, Timed::new(socket));
+            let end = Instant::now() + shared.limits.handshake;
             while s.conn.is_handshaking() {
-                let expired = start.elapsed() > Duration::from_secs(10);
-                if expired || shared.stop.load(Ordering::Acquire) {
+                if Instant::now() >= end || shared.stop.load(Ordering::Acquire) {
                     return;
                 }
+                s.sock.extend(Some(end));
                 match s.conn.complete_io(&mut s.sock) {
                     Ok(_) => {}
                     Err(e)
@@ -363,7 +377,7 @@ fn serve(
     let mut conn = Conn::new(stream, rx, shared.stop.clone(), limits.flood, limits.idle);
     let id = shared.sessions.fetch_add(1, Ordering::Relaxed);
     let private = secure || ip.to_canonical().is_loopback();
-    let end = session::run(shared, &mut conn, &place.address, private, id, tx);
+    let end = session::run(shared, &mut conn, &place.from, private, id, tx);
     shared.online().retain(|_, o| o.session != id);
     let words = match end {
         End::Closed => return,

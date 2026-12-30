@@ -58,7 +58,7 @@ cargo build --release -p pdlnet
 target/release/pdlnet serve --data /path/to/pdlnet.db
 ```
 
-The database is one SQLite file, plus the two journal files SQLite keeps beside it while the board runs. Only your user can read it. Back up all of it with the board stopped.
+The database is one SQLite file, plus the two journal files SQLite keeps beside it while the board runs. Only your user can read it, and the board sets that again each time it starts, in case you restored a copy. Back up all of it with the board stopped.
 
 Make yourself the sysop. Sign up through Terminal first, then run this on the machine that holds the database. It works while the board runs.
 
@@ -97,7 +97,8 @@ Do not put it behind a proxy or a tunnel that hides caller addresses. Every call
 
 A board can draw text and color in the Terminal window. It can open a net send message box, which holds plain text and appears at most once every ten seconds. That is all it can do.
 
-- Nothing a board sends reaches the clipboard, your files or the code that starts programs. Terminal ignores the escape sequences that ask for those, and the ones that ask it to type something back. It answers the telnet questions about terminal type and window size.
+- Nothing a board sends reaches the clipboard, your files or the code that starts programs. Terminal ignores the escape sequences that ask for those.
+- A board can ask Terminal a few standard questions, and Terminal answers by itself. The answers are its terminal type, its window size, the cursor position, and fixed codes that say it is working and what it supports. They never contain screen text, or anything else the board chose.
 - Every buffer has a limit. Terminal reads at most 32 KB per tick, so a flood cannot freeze the desktop.
 - Connecting, TLS and reading run off the desktop's thread. A dead network leaves the rest of the desktop working. A dial gives up after 30 seconds.
 - TLS checks the certificate and the name. A failed check ends the call.
@@ -111,18 +112,22 @@ A board can draw text and color in the Terminal window. It can open a net send m
 
 | Limit | Default |
 |---|---|
-| Connections | 64 total, 4 per address |
+| Connections | 64 total, 4 per address, 10 seconds to finish the TLS handshake |
 | New connections | 20 a minute per address |
 | Wrong or right passwords | 10 in ten minutes per address, 20 in fifteen minutes per account |
-| New accounts | 3 an hour per address |
+| New accounts | 3 an hour per address, and 20 handles tried in ten minutes |
+| Boards, threads and mail opened | 120 a minute per account |
 | Posts, and mail | 10 each in ten minutes per account |
 | Net send | 6 a minute per account |
 | Wall | 3 lines in ten minutes per account |
+| Everything one account writes | 256 KB of posts and mail a day |
+| The whole database | 512 MB. Callers can write until it is nine tenths full. |
 | Input | 32 KB in ten seconds per connection |
+| Output | 20 seconds to take what the board has queued |
 | One message | 6,000 characters and 100 lines |
 | Quiet caller | 3 minutes to log in, 15 minutes after that |
 
-IPv6 callers count by their /64, because one house usually has a whole /64.
+IPv6 callers count by their /64, because one house usually has a whole /64. Some have a /48, which holds 65,536 of those, so a /48 as a whole gets four times each address limit.
 
 ### What it does not protect
 

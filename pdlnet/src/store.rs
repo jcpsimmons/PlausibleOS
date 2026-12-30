@@ -19,6 +19,13 @@ const THREAD_POSTS: i64 = 500;
 const BOARD_THREADS: i64 = 5000;
 const WALL_LINES: i64 = 100;
 const LOG_LINES: i64 = 2000;
+/// Bytes of posts and mail one account may add in a day.
+pub const DAILY: usize = 256 * 1024;
+/// What a row costs beyond its text.
+const ROW: usize = 200;
+/// The whole database, in SQLite's 4 KB pages: 512 MB. Callers stop at nine
+/// tenths of it, so bans and the log still work on a full board.
+const PAGES: i64 = 128 * 1024;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users(
@@ -46,6 +53,8 @@ CREATE INDEX IF NOT EXISTS mail_owner ON mail(owner, id);
 CREATE TABLE IF NOT EXISTS wall(
   id INTEGER PRIMARY KEY, author INTEGER NOT NULL REFERENCES users,
   created INTEGER NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS written(
+  user INTEGER PRIMARY KEY REFERENCES users, day INTEGER NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(address TEXT PRIMARY KEY, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS log(
   id INTEGER PRIMARY KEY, created INTEGER NOT NULL, actor TEXT NOT NULL, text TEXT NOT NULL);
@@ -115,7 +124,6 @@ pub struct Mail {
     pub from: String,
     pub created: i64,
     pub subject: String,
-    pub body: String,
     pub seen: bool,
 }
 /// A dated line: wall entries and the sysop log.
@@ -129,14 +137,46 @@ pub struct Entry {
 fn line(r: &Row, i: usize) -> rusqlite::Result<String> {
     Ok(clean(&r.get::<_, String>(i)?, 200))
 }
-fn body(r: &Row, i: usize) -> rusqlite::Result<String> {
-    let text: String = r.get(i)?;
+/// Takes a while on a long message. Never call it with the database locked.
+fn body(text: &str) -> String {
     let lines: Vec<_> = text
         .split('\n')
         .take(BODY_LINES)
         .map(|l| clean(l, BODY))
         .collect();
-    Ok(lines.join("\n"))
+    lines.join("\n")
+}
+
+/// Refuse when the database is nearly full.
+fn room(db: &Connection, pages: i64) -> Result<()> {
+    let pragma = |name| db.pragma_query_value(None, name, |r| r.get::<_, i64>(0));
+    if pragma("page_count")? - pragma("freelist_count")? >= pages / 10 * 9 {
+        return Err(Error::Refused("The board is out of space. Tell the sysop."));
+    }
+    Ok(())
+}
+/// Count text against today's allowance, inside the caller's transaction.
+fn charge(db: &Connection, pages: i64, user: i64, bytes: usize) -> Result<()> {
+    room(db, pages)?;
+    let (today, bytes) = (now() / 86_400, (bytes + ROW) as i64);
+    let used: i64 = db
+        .query_row(
+            "SELECT bytes FROM written WHERE user = ?1 AND day = ?2",
+            [user, today],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(0);
+    if used + bytes > DAILY as i64 {
+        return Err(Error::Refused(
+            "That is all you can write today. Come back tomorrow.",
+        ));
+    }
+    db.execute(
+        "INSERT OR REPLACE INTO written(user, day, bytes) VALUES(?1, ?2, ?3)",
+        [user, today, used + bytes],
+    )?;
+    Ok(())
 }
 
 pub fn now() -> i64 {
@@ -145,18 +185,22 @@ pub fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-pub struct Store(Mutex<Connection>);
+pub struct Store {
+    db: Mutex<Connection>,
+    pages: i64,
+}
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        Self::prepare(Connection::open(path)?)
+        Self::prepare(Connection::open(path)?, PAGES)
     }
     pub fn memory() -> Result<Self> {
-        Self::prepare(Connection::open_in_memory()?)
+        Self::prepare(Connection::open_in_memory()?, PAGES)
     }
-    fn prepare(db: Connection) -> Result<Self> {
+    fn prepare(db: Connection, pages: i64) -> Result<Self> {
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "trusted_schema", false)?;
+        db.pragma_update(None, "max_page_count", pages)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch(SCHEMA)?;
         let boards: i64 = db.query_row("SELECT count(*) FROM boards", [], |r| r.get(0))?;
@@ -173,11 +217,14 @@ impl Store {
                 )?;
             }
         }
-        Ok(Self(Mutex::new(db)))
+        Ok(Self {
+            db: Mutex::new(db),
+            pages,
+        })
     }
     fn db(&self) -> MutexGuard<'_, Connection> {
         // A panic elsewhere cannot leave a half-applied statement in SQLite.
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn user_where(&self, clause: &str, value: &dyn rusqlite::ToSql) -> Result<Option<User>> {
@@ -207,6 +254,7 @@ impl Store {
     }
     pub fn add_user(&self, handle: &str, hash: &str) -> Result<i64> {
         let db = self.db();
+        room(&db, self.pages)?;
         let added = db.execute(
             "INSERT OR IGNORE INTO users(handle, hash, created) VALUES(?1, ?2, ?3)",
             params![handle, hash, now()],
@@ -347,6 +395,7 @@ impl Store {
         if count >= BOARD_THREADS {
             return Err(Error::Refused("This board is full. Tell the sysop."));
         }
+        charge(&tx, self.pages, author.id, subject.len() + text.len())?;
         tx.execute(
             "INSERT INTO threads(board, subject, author, updated) VALUES(?1, ?2, ?3, ?4)",
             params![board, subject, author.id, now()],
@@ -383,6 +432,7 @@ impl Store {
             }
             _ => {}
         }
+        charge(&tx, self.pages, author.id, text.len())?;
         tx.execute(
             "INSERT INTO posts(thread, author, created, body) VALUES(?1, ?2, ?3, ?4)",
             params![thread, author.id, now(), text],
@@ -394,18 +444,28 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-    pub fn posts(&self, thread: i64) -> Result<Vec<Post>> {
+    /// Part of a thread. Everybody shares the lock, so it covers the query and
+    /// nothing else.
+    pub fn posts(&self, thread: i64, skip: usize, count: usize) -> Result<Vec<Post>> {
+        let mut posts = self.raw_posts(thread, skip, count)?;
+        for p in &mut posts {
+            p.body = body(&p.body)
+        }
+        Ok(posts)
+    }
+    fn raw_posts(&self, thread: i64, skip: usize, count: usize) -> Result<Vec<Post>> {
         let db = self.db();
         let mut q = db.prepare(
             "SELECT p.id, u.handle, p.created, p.body FROM posts p
-             JOIN users u ON u.id = p.author WHERE p.thread = ?1 ORDER BY p.id",
+             JOIN users u ON u.id = p.author WHERE p.thread = ?1 ORDER BY p.id
+             LIMIT ?2 OFFSET ?3",
         )?;
-        let rows = q.query_map([thread], |r| {
+        let rows = q.query_map([thread, count as i64, skip as i64], |r| {
             Ok(Post {
                 id: r.get(0)?,
                 author: line(r, 1)?,
                 created: r.get(2)?,
-                body: body(r, 3)?,
+                body: r.get(3)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -458,8 +518,9 @@ impl Store {
         if text.trim().is_empty() {
             return Err(Error::Refused("Nothing to send."));
         }
-        let db = self.db();
-        let held: i64 = db.query_row("SELECT count(*) FROM mail WHERE owner = ?1", [to], |r| {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let held: i64 = tx.query_row("SELECT count(*) FROM mail WHERE owner = ?1", [to], |r| {
             r.get(0)
         })?;
         if held >= MAILBOX {
@@ -470,16 +531,19 @@ impl Store {
         } else {
             subject
         };
-        db.execute(
+        charge(&tx, self.pages, from, subject.len() + text.len())?;
+        tx.execute(
             "INSERT INTO mail(sender, owner, created, subject, body) VALUES(?1, ?2, ?3, ?4, ?5)",
             params![from, to, now(), subject, text],
         )?;
+        tx.commit()?;
         Ok(())
     }
+    /// The mailbox without its letters.
     pub fn mail(&self, owner: i64) -> Result<Vec<Mail>> {
         let db = self.db();
         let mut q = db.prepare(
-            "SELECT m.id, u.handle, m.created, m.subject, m.body, m.seen FROM mail m
+            "SELECT m.id, u.handle, m.created, m.subject, m.seen FROM mail m
              JOIN users u ON u.id = m.sender WHERE m.owner = ?1 ORDER BY m.id DESC",
         )?;
         let rows = q.query_map([owner], |r| {
@@ -488,11 +552,21 @@ impl Store {
                 from: line(r, 1)?,
                 created: r.get(2)?,
                 subject: line(r, 3)?,
-                body: body(r, 4)?,
-                seen: r.get(5)?,
+                seen: r.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn letter(&self, owner: i64, id: i64) -> Result<Option<String>> {
+        let text: Option<String> = self
+            .db()
+            .query_row(
+                "SELECT body FROM mail WHERE id = ?1 AND owner = ?2",
+                [id, owner],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(text.map(|t| body(&t)))
     }
     pub fn new_mail(&self, owner: i64) -> Result<i64> {
         Ok(self.db().query_row(
@@ -643,7 +717,7 @@ mod tests {
         assert!(matches!(s.add_user("Ann", "y"), Err(Error::Refused(_))));
         let t = s.start_thread(1, &ann, "Hi", "first").unwrap();
         s.reply(t, &bob, "second").unwrap();
-        let posts = s.posts(t).unwrap();
+        let posts = s.posts(t, 0, 10).unwrap();
         assert!(s.delete_post(posts[0].id, &bob).is_err());
         s.toggle_lock(t).unwrap();
         assert!(s.reply(t, &bob, "third").is_err());
@@ -655,6 +729,8 @@ mod tests {
 
         s.send_mail(ann.id, bob.id, "s", "b").unwrap();
         let id = s.mail(bob.id).unwrap()[0].id;
+        assert!(s.letter(ann.id, id).unwrap().is_none());
+        assert_eq!(s.letter(bob.id, id).unwrap().unwrap(), "b");
         s.delete_mail(ann.id, id).unwrap();
         assert_eq!(s.new_mail(bob.id).unwrap(), 1);
         s.mail_seen(bob.id, id).unwrap();
@@ -663,6 +739,87 @@ mod tests {
             s.send_mail(ann.id, bob.id, "s", "b").unwrap();
         }
         assert!(s.send_mail(ann.id, bob.id, "s", "b").is_err());
+    }
+
+    #[test]
+    fn a_full_thread_does_not_hold_the_database() {
+        let (s, _, _) = pair();
+        let text = "█".repeat(BODY);
+        let mut thread = 0;
+        for i in 0..50 {
+            let id = s.add_user(&format!("u{i}"), "x").unwrap();
+            let u = s.user_id(id).unwrap().unwrap();
+            for _ in 0..10 {
+                match thread {
+                    0 => thread = s.start_thread(1, &u, "Long", &text).unwrap(),
+                    t => s.reply(t, &u, &text).unwrap(),
+                }
+            }
+        }
+        assert_eq!(s.thread(thread).unwrap().unwrap().posts, THREAD_POSTS);
+        let page = s.posts(thread, 490, 20).unwrap();
+        assert_eq!((page.len(), page[9].body.chars().count()), (10, BODY));
+
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        s.posts(thread, 480, 10).unwrap();
+                    }
+                });
+            }
+            let mut worst = std::time::Duration::ZERO;
+            for _ in 0..100 {
+                let start = std::time::Instant::now();
+                s.blocked("10.0.0.1").unwrap();
+                worst = worst.max(start.elapsed());
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(worst < std::time::Duration::from_millis(500), "{worst:?}");
+        });
+    }
+
+    #[test]
+    fn writing_has_a_daily_and_a_total_limit() {
+        let (s, ann, bob) = pair();
+        let text = "x".repeat(BODY);
+        let t = s.start_thread(1, &ann, "Hi", "x").unwrap();
+        let refused = loop {
+            match s.reply(t, &ann, &text) {
+                Ok(()) => {}
+                Err(e) => break e,
+            }
+        };
+        assert!(refused.to_string().contains("today"), "{refused}");
+        let count = s.thread(t).unwrap().unwrap().posts as usize;
+        assert!(count * BODY <= DAILY && count > 30);
+        // Mail draws on the same allowance, and other accounts have their own.
+        assert!(s.send_mail(ann.id, bob.id, "s", &text).is_err());
+        s.reply(t, &bob, &text).unwrap();
+        s.db()
+            .execute("UPDATE written SET day = day - 1", [])
+            .unwrap();
+        s.reply(t, &ann, &text).unwrap();
+
+        let s = Store::prepare(Connection::open_in_memory().unwrap(), 60).unwrap();
+        let ann = s.add_user("ann", "x").unwrap();
+        let ann = s.user_id(ann).unwrap().unwrap();
+        let t = s.start_thread(1, &ann, "Hi", "x").unwrap();
+        let refused = loop {
+            match s.reply(t, &ann, &text) {
+                Ok(()) => {}
+                Err(e) => break e,
+            }
+        };
+        assert!(refused.to_string().contains("out of space"), "{refused}");
+        assert!(s.add_user("late", "x").is_err());
+        // The sysop can still act, and deleting makes room.
+        s.note("boss", "cleaning up").unwrap();
+        s.set_banned(ann.id, true).unwrap();
+        s.delete_thread(t).unwrap();
+        s.start_thread(1, &ann, "Hi", &text).unwrap();
     }
 
     #[test]
@@ -675,7 +832,7 @@ mod tests {
                  UPDATE threads SET subject = char(27) || ']0;x' || char(7);",
             )
             .unwrap();
-        assert_eq!(s.posts(t).unwrap()[0].body, "a[2J\nb");
+        assert_eq!(s.posts(t, 0, 1).unwrap()[0].body, "a[2J\nb");
         assert_eq!(s.thread(t).unwrap().unwrap().subject, "]0;x");
     }
 }

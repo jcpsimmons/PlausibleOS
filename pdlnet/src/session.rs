@@ -2,6 +2,7 @@
 use crate::{
     Online, Shared,
     conn::{Conn, End, Key, Notice},
+    limit::Origin,
     store::{self, BODY, BODY_LINES, Error, SUBJECT, Store, User, WALL},
     text::{Charset, clean, valid_handle, wrap},
 };
@@ -19,6 +20,7 @@ use time::{OffsetDateTime, macros::format_description};
 const JANUS: &str = include_str!("art/janus.ans");
 const WIDTH: usize = 78;
 const PAGE: usize = 14;
+const POSTS: usize = 10;
 const PASSWORD_MIN: usize = 8;
 const PASSWORD_MAX: usize = 64;
 
@@ -82,13 +84,13 @@ struct Session<'a> {
 pub fn run(
     shared: &Shared,
     c: &mut Conn,
-    address: &str,
+    from: &Origin,
     private: bool,
     id: u64,
     notices: SyncSender<Notice>,
 ) -> End {
     c.deadline = Some(Instant::now() + shared.limits.login);
-    let user = match welcome(shared, c, address, private) {
+    let user = match welcome(shared, c, from, private) {
         Ok(user) => user,
         Err(end) => return end,
     };
@@ -96,7 +98,7 @@ pub fn run(
     let entry = Online {
         handle: user.handle.clone(),
         since: store::now(),
-        address: address.to_owned(),
+        address: from.address.clone(),
         notices,
         session: id,
     };
@@ -109,7 +111,7 @@ pub fn run(
     let mut session = Session {
         shared,
         c,
-        address,
+        address: &from.address,
         user,
     };
     match session.refresh().and_then(|_| {
@@ -151,9 +153,9 @@ fn splash(c: &mut Conn, callers: usize) {
     c.put(&page)
 }
 
-fn welcome(shared: &Shared, c: &mut Conn, address: &str, private: bool) -> Step<User> {
+fn welcome(shared: &Shared, c: &mut Conn, from: &Origin, private: bool) -> Step<User> {
     c.settle()?;
-    splash(c, shared.addresses().values().sum());
+    splash(c, shared.lines().total());
     if !private {
         c.put(&format!(
             "{GOLD} This line is not encrypted. Use a password you use nowhere else.{OFF}\r\n"
@@ -163,7 +165,7 @@ fn welcome(shared: &Shared, c: &mut Conn, address: &str, private: bool) -> Step<
         let handle = c.line(&format!("{MINT} Handle:{OFF} "), 16, false)?;
         let handle = handle.trim();
         if handle.eq_ignore_ascii_case("new") {
-            if let Some(user) = signup(shared, c, address)? {
+            if let Some(user) = signup(shared, c, from)? {
                 return Ok(user);
             }
             continue;
@@ -175,7 +177,7 @@ fn welcome(shared: &Shared, c: &mut Conn, address: &str, private: bool) -> Step<
         c.flush()?;
         let key = handle.to_ascii_lowercase();
         // Count the guess first. Parallel attempts cannot slip past the limit.
-        if !shared.rate.guesses.take(address) || !shared.rate.account_guesses.take(&key) {
+        if !shared.rate.guesses.take(from) || !shared.rate.account_guesses.take(&key) {
             c.put(&format!(
                 "{RED} Too many attempts. Wait a while and call back.{OFF}\r\n"
             ));
@@ -201,7 +203,7 @@ fn welcome(shared: &Shared, c: &mut Conn, address: &str, private: bool) -> Step<
     Err(End::Goodbye)
 }
 
-fn signup(shared: &Shared, c: &mut Conn, address: &str) -> Step<Option<User>> {
+fn signup(shared: &Shared, c: &mut Conn, from: &Origin) -> Step<Option<User>> {
     if !shared.store.signups_open().unwrap_or(false) {
         c.put(&format!("{RED} New accounts are closed for now.{OFF}\r\n"));
         return Ok(None);
@@ -212,6 +214,10 @@ fn signup(shared: &Shared, c: &mut Conn, address: &str) -> Step<Option<User>> {
         let handle = handle.trim().to_owned();
         if handle.is_empty() {
             return Ok(None);
+        }
+        if !shared.rate.probes.take(from) {
+            say(c, "Too many tries. Wait a while and call back.");
+            return Err(End::Goodbye);
         }
         match valid_handle(&handle) {
             Err(why) => say(c, why),
@@ -236,7 +242,7 @@ fn signup(shared: &Shared, c: &mut Conn, address: &str) -> Step<Option<User>> {
         }
         say(c, "Those do not match.");
     };
-    if !shared.rate.signups.take(address) {
+    if !shared.rate.signups.take(from) {
         say(c, "Too many new accounts from your address. Try later.");
         return Ok(None);
     }
@@ -298,6 +304,15 @@ impl Session<'_> {
     }
     fn say(&mut self, text: &str) {
         self.c.put(&format!("{TEAL} {text}{OFF}\r\n"))
+    }
+    /// Count one screen that reads the boards or the mail.
+    fn look(&mut self) -> Step<bool> {
+        if self.shared.rate.views.take(&self.user.id.to_string()) {
+            return Ok(true);
+        }
+        self.warn("You are reading too fast. Wait a minute.");
+        self.pause()?;
+        Ok(false)
     }
     fn log(&self, text: &str) {
         if let Err(e) = self.store().note(&self.user.handle, text) {
@@ -415,7 +430,7 @@ impl Session<'_> {
     }
 
     fn boards(&mut self) -> Step {
-        loop {
+        while self.look()? {
             let boards = self.must(self.store().boards())?;
             self.title("Message boards");
             let mut page = String::from("\r\n");
@@ -449,11 +464,12 @@ impl Session<'_> {
                 self.board(b.id, &b.name)?
             }
         }
+        Ok(())
     }
 
     fn board(&mut self, id: i64, name: &str) -> Step {
         let mut skip = 0;
-        loop {
+        while self.look()? {
             let threads = self.must(self.store().threads(id, skip, PAGE + 1))?;
             self.title(name);
             let mut page = String::new();
@@ -506,6 +522,7 @@ impl Session<'_> {
                 }
             }
         }
+        Ok(())
     }
 
     /// Text a caller writes. None when they change their mind.
@@ -571,18 +588,24 @@ impl Session<'_> {
     }
 
     fn thread(&mut self, id: i64) -> Step {
-        loop {
+        let mut skip = 0;
+        while self.look()? {
             self.refresh()?;
             let Some(t) = self.must(self.store().thread(id))? else {
                 return Ok(());
             };
-            let posts = self.must(self.store().posts(id))?;
+            let total = t.posts as usize;
+            if skip >= total {
+                skip = total.saturating_sub(1) / POSTS * POSTS
+            }
+            let posts = self.must(self.store().posts(id, skip, POSTS))?;
+            let more = skip + POSTS < total;
             self.title(&t.subject);
             let mut lines = vec![];
             for (i, p) in posts.iter().enumerate() {
                 lines.push(format!(
                     " {GOLD}#{} {LIGHT}{} {DIM}{}",
-                    i + 1,
+                    skip + i + 1,
                     p.author,
                     date(p.created)
                 ));
@@ -595,6 +618,12 @@ impl Session<'_> {
             } else {
                 "R reply, X delete a post,"
             });
+            if more {
+                prompt += " M more,"
+            }
+            if skip > 0 {
+                prompt += " P earlier,"
+            }
             if self.user.sysop {
                 prompt += if t.locked { " L unlock," } else { " L lock," };
                 prompt += " K delete thread,"
@@ -602,6 +631,8 @@ impl Session<'_> {
             prompt += " Enter back:";
             match self.ask(&prompt, 3)?.to_ascii_lowercase().as_str() {
                 "" => return Ok(()),
+                "m" if more => skip += POSTS,
+                "p" => skip = skip.saturating_sub(POSTS),
                 "r" => {
                     let Some(text) = self.compose()? else {
                         continue;
@@ -615,6 +646,9 @@ impl Session<'_> {
                     let done = self.store().reply(id, &self.user, &text);
                     if self.tried(done)?.is_none() {
                         self.pause()?
+                    } else {
+                        // Show the page the reply is on.
+                        skip = total / POSTS * POSTS
                     }
                 }
                 "x" => {
@@ -623,7 +657,7 @@ impl Session<'_> {
                         .trim_start_matches('#')
                         .parse::<usize>()
                         .ok()
-                        .and_then(|n| posts.get(n.checked_sub(1)?));
+                        .and_then(|n| posts.get(n.checked_sub(skip + 1)?));
                     if let Some(p) = post
                         && self.sure("Delete it for good?")?
                     {
@@ -663,11 +697,12 @@ impl Session<'_> {
                 _ => {}
             }
         }
+        Ok(())
     }
 
     fn mail(&mut self) -> Step {
         let mut skip = 0;
-        loop {
+        while self.look()? {
             let mail = self.must(self.store().mail(self.user.id))?;
             if skip >= mail.len() {
                 skip = 0
@@ -714,8 +749,12 @@ impl Session<'_> {
                 }
             }
         }
+        Ok(())
     }
     fn read_mail(&mut self, m: &store::Mail) -> Step {
+        let Some(body) = self.must(self.store().letter(self.user.id, m.id))? else {
+            return Ok(());
+        };
         self.must(self.store().mail_seen(self.user.id, m.id))?;
         self.title(&m.subject);
         let mut lines = vec![format!(
@@ -723,7 +762,7 @@ impl Session<'_> {
             m.from,
             date(m.created)
         )];
-        lines.extend(Self::quoted(&m.body));
+        lines.extend(Self::quoted(&body));
         lines.push(String::new());
         self.page(&lines, 2)?;
         match self

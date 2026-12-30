@@ -35,7 +35,11 @@ const NOTIFY: u8 = 200;
 pub const POLL: Duration = Duration::from_millis(50);
 const INPUT_LIMIT: usize = 4096;
 const SUB_LIMIT: usize = 64;
-/// A caller who stops reading is dropped after this long.
+/// Output held back while queued keys are still being answered.
+const OUT_LIMIT: usize = 64 * 1024;
+/// Longest single read or write, so nothing outlasts a ban for long.
+const SLICE: Duration = Duration::from_millis(200);
+/// All queued output has to leave within this time, however it trickles.
 const STALL: Duration = Duration::from_secs(20);
 
 /// Why a session is over.
@@ -55,21 +59,66 @@ pub enum Notice {
     Dismiss(&'static str),
 }
 
+/// A socket with a deadline of its own. rustls keeps reading inside one call
+/// while bytes arrive, so a check between calls is not enough.
+pub struct Timed {
+    pub socket: TcpStream,
+    pub until: Instant,
+}
+impl Timed {
+    pub fn new(socket: TcpStream) -> Self {
+        let until = Instant::now() + SLICE;
+        Self { socket, until }
+    }
+    /// Allow one more slice, but nothing past `end`.
+    pub fn extend(&mut self, end: Option<Instant>) {
+        let next = Instant::now() + SLICE;
+        self.until = end.map_or(next, |e| e.min(next))
+    }
+    fn check(&self) -> io::Result<()> {
+        if Instant::now() >= self.until {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(())
+    }
+}
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.check()?;
+        self.socket.read(buf)
+    }
+}
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.check()?;
+        self.socket.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.socket.flush()
+    }
+}
+
 pub enum Stream {
     Plain(TcpStream),
-    Tls(Box<StreamOwned<ServerConnection, TcpStream>>),
+    Tls(Box<StreamOwned<ServerConnection, Timed>>),
 }
 impl Stream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
             Self::Plain(s) => s.read(buf),
-            Self::Tls(s) => s.read(buf),
+            Self::Tls(s) => {
+                s.sock.extend(None);
+                s.read(buf)
+            }
         }
     }
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
             Self::Plain(s) => s.write(buf),
-            Self::Tls(s) => s.write(buf),
+            Self::Tls(s) => {
+                s.sock.extend(None);
+                s.write(buf)
+            }
         }
     }
 }
@@ -94,6 +143,9 @@ pub struct Conn {
     stream: Stream,
     stop: Arc<AtomicBool>,
     notices: Receiver<Notice>,
+    /// Messages that arrived while output was still leaving.
+    pages: VecDeque<(String, String)>,
+    stall: Duration,
     state: State,
     sub: Vec<u8>,
     refused: [bool; 256],
@@ -136,6 +188,8 @@ impl Conn {
             stream,
             stop,
             notices,
+            pages: VecDeque::new(),
+            stall: STALL,
             state: State::Data,
             sub: vec![],
             refused: [false; 256],
@@ -261,20 +315,40 @@ impl Conn {
         encode(text, self.charset, self.color, &mut self.out)
     }
 
+    /// Everything that ends a call from outside. Every wait checks this.
+    fn check(&mut self) -> Result<(), End> {
+        if self.stop.load(Ordering::Acquire) {
+            return Err(End::Shutdown);
+        }
+        while let Ok(n) = self.notices.try_recv() {
+            match n {
+                Notice::Dismiss(why) => return Err(End::Dismissed(why)),
+                Notice::Page { from, text } if !self.quiet && self.pages.len() < 16 => {
+                    self.pages.push_back((from, text))
+                }
+                Notice::Page { .. } => {}
+            }
+        }
+        if self.last.elapsed() > self.idle || self.deadline.is_some_and(|d| Instant::now() > d) {
+            return Err(End::Idle);
+        }
+        Ok(())
+    }
+
     /// Write everything queued. Only this caller waits for a slow line.
     pub fn flush(&mut self) -> Result<(), End> {
-        let mut progress = Instant::now();
+        let start = Instant::now();
         while !self.out.is_empty() {
             match self.stream.write(&self.out) {
                 Ok(0) => return Err(End::Closed),
                 Ok(n) => {
                     self.out.drain(..n);
-                    progress = Instant::now()
                 }
                 Err(e) if waiting(&e) => {}
                 Err(_) => return Err(End::Closed),
             }
-            if progress.elapsed() > STALL || self.stop.load(Ordering::Acquire) {
+            self.check()?;
+            if start.elapsed() > self.stall {
                 return Err(End::Closed);
             }
         }
@@ -284,18 +358,9 @@ impl Conn {
     /// Flush, wait briefly for input, and deliver messages.
     fn pump(&mut self) -> Result<(), End> {
         self.flush()?;
-        if self.stop.load(Ordering::Acquire) {
-            return Err(End::Shutdown);
-        }
-        while let Ok(n) = self.notices.try_recv() {
-            match n {
-                Notice::Dismiss(why) => return Err(End::Dismissed(why)),
-                Notice::Page { .. } if self.quiet => {}
-                Notice::Page { from, text } => self.show(&from, &text),
-            }
-        }
-        if self.last.elapsed() > self.idle || self.deadline.is_some_and(|d| Instant::now() > d) {
-            return Err(End::Idle);
+        self.check()?;
+        while let Some((from, text)) = self.pages.pop_front() {
+            self.show(&from, &text)
         }
         if self.input.len() >= INPUT_LIMIT {
             return Ok(());
@@ -351,6 +416,11 @@ impl Conn {
 
     fn byte(&mut self) -> Result<u8, End> {
         loop {
+            // Queued keys can each draw a page. Do not let the pages pile up.
+            if self.out.len() > OUT_LIMIT {
+                self.flush()?
+            }
+            self.check()?;
             if let Some(b) = self.input.pop_front() {
                 return Ok(b);
             }
@@ -513,8 +583,9 @@ impl Conn {
             Stream::Plain(s) => s,
             Stream::Tls(s) => {
                 s.conn.send_close_notify();
+                s.sock.extend(None);
                 let _ = s.conn.write_tls(&mut s.sock);
-                &mut s.sock
+                &mut s.sock.socket
             }
         };
         let _ = socket.shutdown(std::net::Shutdown::Write);
@@ -530,6 +601,84 @@ impl Conn {
                 Err(e) if !waiting(&e) => break,
                 _ => {}
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        net::TcpListener,
+        sync::mpsc::{self, SyncSender},
+        thread,
+    };
+
+    fn call() -> (Conn, TcpStream, SyncSender<Notice>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let peer = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (s, _) = l.accept().unwrap();
+        s.set_read_timeout(Some(POLL)).unwrap();
+        s.set_write_timeout(Some(POLL)).unwrap();
+        let (tx, rx) = mpsc::sync_channel(16);
+        let c = Conn::new(
+            Stream::Plain(s),
+            rx,
+            Arc::default(),
+            Rate::new(1 << 20, 10),
+            Duration::from_secs(60),
+        );
+        (c, peer, tx)
+    }
+    /// Keeps reading, so every write makes a little progress.
+    fn sip(mut peer: TcpStream) {
+        thread::spawn(move || {
+            let mut buf = [0; 4096];
+            while peer.read(&mut buf).is_ok_and(|n| n > 0) {
+                thread::sleep(Duration::from_millis(20))
+            }
+        });
+    }
+    const LOT: usize = 64 << 20;
+
+    #[test]
+    fn a_slow_reader_cannot_outlast_a_ban() {
+        let (mut c, peer, tx) = call();
+        sip(peer);
+        c.out = vec![b'x'; LOT];
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            tx.send(Notice::Dismiss("Banned.")).unwrap();
+        });
+        let start = Instant::now();
+        assert!(matches!(c.flush(), Err(End::Dismissed("Banned."))));
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+    #[test]
+    fn a_slow_reader_cannot_outlast_the_timeouts() {
+        let (mut c, peer, _tx) = call();
+        sip(peer);
+        c.out = vec![b'x'; LOT];
+        c.stall = Duration::from_millis(300);
+        let start = Instant::now();
+        assert!(matches!(c.flush(), Err(End::Closed)));
+        c.stall = STALL;
+        c.deadline = Some(Instant::now() + Duration::from_millis(300));
+        assert!(matches!(c.flush(), Err(End::Idle)));
+        c.deadline = None;
+        c.idle = Duration::from_millis(300);
+        assert!(matches!(c.flush(), Err(End::Idle)));
+        assert!(start.elapsed() < Duration::from_secs(8));
+    }
+    #[test]
+    fn queued_keys_cannot_pile_up_output() {
+        let (mut c, mut peer, _tx) = call();
+        thread::spawn(move || io::copy(&mut peer, &mut io::sink()));
+        c.input = vec![b'x'; 1024].into();
+        for _ in 0..1024 {
+            c.key().unwrap();
+            assert!(c.out.len() <= OUT_LIMIT);
+            c.put(&"y".repeat(4000));
         }
     }
 }

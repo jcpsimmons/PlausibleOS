@@ -4,6 +4,8 @@
 //! of code page 437. That excludes every control character in every encoding,
 //! so a stored message has nothing a terminal could act on.
 
+use std::{collections::HashMap, sync::LazyLock};
+
 const HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +50,8 @@ fn to_cp437(c: char) -> Option<u8> {
     if (' '..='~').contains(&c) {
         return Some(c as u8);
     }
-    HIGH.chars().position(|h| h == c).map(|i| 128 + i as u8)
+    static CODES: LazyLock<HashMap<char, u8>> = LazyLock::new(|| HIGH.chars().zip(128..).collect());
+    CODES.get(&c).copied()
 }
 
 /// One line of a caller's text, safe to show to anybody.
