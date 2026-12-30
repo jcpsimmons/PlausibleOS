@@ -484,10 +484,9 @@ impl Session {
                 is_synthetic: false,
                 ..
             } if !event.state.is_pressed() => {
-                if let Some(k @ (crate::api::Key::Insert | crate::api::Key::Delete)) =
-                    input::key(&event.logical_key)
-                {
-                    self.dispatch(el, Input::KeyUp(k, mods));
+                // A modifier may have changed since the key went down.
+                if let Some(input) = input::release(&event.key_without_modifiers(), mods) {
+                    self.dispatch(el, input);
                 }
             }
             WindowEvent::KeyboardInput {

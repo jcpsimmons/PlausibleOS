@@ -11,7 +11,8 @@ const LEGACY: &str = "; PlausibleOS Program Manager 1";
 const PI_LAYOUT: &str = "; PlausibleOS Program Manager 2";
 const BROWSER_LAYOUT: &str = "; PlausibleOS Program Manager 3";
 const WEBRING_LAYOUT: &str = "; PlausibleOS Program Manager 4";
-const HEADER: &str = "; PlausibleOS Program Manager 5";
+const SHAREWARE_LAYOUT: &str = "; PlausibleOS Program Manager 5";
+const HEADER: &str = "; PlausibleOS Program Manager 6";
 const LIMIT: usize = 2 * 1024 * 1024;
 
 // PMGSEG.C WriteINIFile and PMINIT.C ReadConfigFile. Save the normal
@@ -50,7 +51,15 @@ impl Manager {
         manager.install(Kind::Shareware);
         manager.replace_dead_games();
         // The stock group has nothing left in it once the dead pair is gone.
-        if let Some(group) = manager.games_group() {
+        manager.add_originals();
+        manager.watch_apps();
+        manager
+    }
+
+    // Every original holds a place in a new profile's Games group. A saved
+    // layout gains later ones in `parse`, once, by its version.
+    fn add_originals(&mut self) {
+        if let Some(group) = self.games_group() {
             for game in Game::ALL {
                 let target = Target::Native(Kind::Game(game));
                 if !group.items.iter().any(|item| item.target == target) {
@@ -61,8 +70,6 @@ impl Manager {
                 }
             }
         }
-        manager.watch_apps();
-        manager
     }
 
     fn games_group(&mut self) -> Option<&mut Group> {
@@ -107,6 +114,10 @@ impl Manager {
     }
 
     fn install(&mut self, kind: Kind) {
+        self.install_in("Main", kind);
+    }
+
+    fn install_in(&mut self, name: &str, kind: Kind) {
         let target = Target::Native(kind);
         if self
             .groups
@@ -119,7 +130,7 @@ impl Manager {
         let Some(id) = self
             .groups
             .iter()
-            .position(|g| g.name.eq_ignore_ascii_case("Main"))
+            .position(|g| g.name.eq_ignore_ascii_case(name))
         else {
             return;
         };
@@ -266,7 +277,7 @@ impl Manager {
         let version = lines.next()?;
         if !matches!(
             version,
-            LEGACY | PI_LAYOUT | BROWSER_LAYOUT | WEBRING_LAYOUT | HEADER
+            LEGACY | PI_LAYOUT | BROWSER_LAYOUT | WEBRING_LAYOUT | SHAREWARE_LAYOUT | HEADER
         ) || lines.next()? != "[Settings]"
         {
             return None;
@@ -290,6 +301,7 @@ impl Manager {
                 m.install(Kind::Browser);
                 m.install(Kind::Webring);
                 m.install(Kind::Shareware);
+                m.install_in("Games", Kind::Game(Game::Ski));
                 return Some(m);
             }
             Some("[Groups]") => {}
@@ -373,11 +385,14 @@ impl Manager {
         if matches!(version, LEGACY | PI_LAYOUT) {
             m.install(Kind::Browser);
         }
-        if !matches!(version, WEBRING_LAYOUT | HEADER) {
+        if !matches!(version, WEBRING_LAYOUT | SHAREWARE_LAYOUT | HEADER) {
             m.install(Kind::Webring);
         }
-        if version != HEADER {
+        if !matches!(version, SHAREWARE_LAYOUT | HEADER) {
             m.install(Kind::Shareware);
+        }
+        if version != HEADER {
+            m.install_in("Games", Kind::Game(Game::Ski));
         }
         Some(m)
     }
@@ -548,19 +563,78 @@ mod tests {
             std::process::id(),
             std::thread::current().id()
         ));
-        let old = Manager::default().encode();
+        let old = Manager::default()
+            .encode()
+            .replacen(HEADER, SHAREWARE_LAYOUT, 1);
         std::fs::write(&path, &old).unwrap();
         let upgraded = Manager::with_settings(path.clone());
         assert_eq!(games(&upgraded), originals);
         drop(upgraded);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         std::fs::remove_file(path).unwrap();
-        for name in ["PATIENCE", "Janus Patience", "declass.exe", "Declassify"] {
+        for name in [
+            "PATIENCE",
+            "Janus Patience",
+            "declass.exe",
+            "Declassify",
+            "SKI.EXE",
+            "Plausible Ski",
+        ] {
             assert!(matches!(
                 run::command(name, false),
                 Some(Action::Launch(Kind::Game(_)))
             ));
         }
+    }
+
+    #[test]
+    fn an_older_layout_gains_plausible_ski_once() {
+        let ski = Target::Native(Kind::Game(Game::Ski));
+        let count = |m: &Manager| {
+            let items = m.groups.iter().flat_map(|g| &g.items);
+            items.filter(|i| i.target == ski).count()
+        };
+        let older = |m: &Manager| m.encode().replacen(HEADER, SHAREWARE_LAYOUT, 1);
+        let path = std::env::temp_dir().join(format!(
+            "plausible-ski-layout-{}-{:?}.ini",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let mut before = Manager::native();
+        before
+            .games_group()
+            .unwrap()
+            .items
+            .retain(|i| i.target != ski);
+        std::fs::write(&path, older(&before)).unwrap();
+        {
+            let mut upgraded = Manager::with_settings(path.clone());
+            assert_eq!(count(&upgraded), 1);
+            // Deleted after the upgrade, the originals stay deleted.
+            upgraded.games_group().unwrap().items.clear();
+        }
+        let saved = Manager::with_settings(path.clone());
+        assert!(saved.profile.is_some());
+        let games = saved.groups.iter().find(|g| g.name == "Games").unwrap();
+        assert!(games.items.is_empty());
+        drop(saved);
+        std::fs::remove_file(path).unwrap();
+
+        // One moved to another group is not added a second time.
+        let mut moved = Manager::native();
+        let item = moved.games_group().unwrap().items.pop().unwrap();
+        assert_eq!(item.target, ski);
+        moved.groups[3].items.push(item);
+        assert_eq!(count(&Manager::parse(&older(&moved)).unwrap()), 1);
+
+        // A full group is left as it was, so the layout still loads.
+        let group = before.games_group().unwrap();
+        while group.items.len() < 50 {
+            group.items.push(Shortcut::new(Target::Native(Kind::Calc)));
+        }
+        let full = Manager::parse(&older(&before)).unwrap();
+        assert_eq!(count(&full), 0);
+        assert!(Manager::parse(&full.encode()).is_some());
     }
 
     #[test]

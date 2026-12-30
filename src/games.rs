@@ -9,6 +9,7 @@ pub mod help;
 pub mod panel;
 pub mod patience;
 pub mod rng;
+pub mod skifree;
 
 use crate::{api::App, gdi::Rect, help::topics::Book, icons::Icon};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 pub enum Game {
     Patience,
     Declassify,
+    Ski,
 }
 
 pub struct Info {
@@ -59,15 +61,26 @@ static DECLASSIFY: Info = Info {
     },
     help: help::declassify,
 };
+static SKI: Info = Info {
+    name: "Plausible Ski",
+    command: "SKI.EXE",
+    window: Rect::new(8, 9, 624, 462),
+    min: (624, 462),
+    fixed: true,
+    icon: skifree::art::icon,
+    create: |dir| Box::new(skifree::Ski::new(dir.map(|d| d.join("SKI.INI")))),
+    help: help::ski,
+};
 
 impl Game {
     /// Program Manager shows these in this order.
-    pub const ALL: [Game; 2] = [Game::Patience, Game::Declassify];
+    pub const ALL: [Game; 3] = [Game::Patience, Game::Declassify, Game::Ski];
 
     pub fn info(self) -> &'static Info {
         match self {
             Self::Patience => &PATIENCE,
             Self::Declassify => &DECLASSIFY,
+            Self::Ski => &SKI,
         }
     }
 

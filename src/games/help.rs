@@ -141,10 +141,48 @@ static DECLASSIFY: LazyLock<Book> = LazyLock::new(|| {
     )
 });
 
+static SKI: LazyLock<Book> = LazyLock::new(|| {
+    book(
+        "skifree",
+        "Plausible Ski Help",
+        &[
+            Page {
+                title: "Plausible Ski",
+                keywords: &["ski", "skifree", "downhill", "cold aisle"],
+                body: &[
+                    "Dario skis down the cold aisle of a data center. Server racks and GPU dies stand in for the trees and rocks of the old downhill games. Reach 3000 m and the cold aisle is behind you.",
+                ],
+            },
+            Page {
+                title: "How to play",
+                keywords: &["rules", "yetis", "tokens", "gates"],
+                body: &[
+                    "The skis run downhill on their own. Left and Right steer, Down tucks for speed, and Up brakes. Hitting a rack, a die or a sign's post is a crash: a second on the floor, then you are off again.",
+                    "Tokens pay 100. A pair of COLD AISLE, HOT AISLE or company flags is a gate: ski through the gap and it pays 150. The status bar keeps metres, temperature, speed, tokens and gates.",
+                    "At 2000 m the Thermal Yeti wakes and chases you. He is faster than an easy run and slower than a tuck. Tucking heats the chip: the gauge on the status bar climbs, and a full gauge throttles you to a crawl for a moment. Bursts of tucking, with a cool spell between them, keep you ahead.",
+                    "The run ends when the yeti catches you, or in your favour at 3000 m. The best score and distance stay in SKI.INI.",
+                ],
+            },
+            Page {
+                title: "Mouse and keyboard",
+                keywords: &["keyboard", "keys", "pause"],
+                body: &[
+                    "Left and Right arrows or A and D steer. Down or S tucks. Up or W brakes. P or Escape pauses, and so does switching to another window.",
+                    "F2 starts a new run, and Enter starts one after a run has ended. F1 opens this book.",
+                ],
+            },
+        ],
+    )
+});
+
 pub fn patience() -> &'static Book {
     &PATIENCE
 }
 
 pub fn declassify() -> &'static Book {
     &DECLASSIFY
+}
+
+pub fn ski() -> &'static Book {
+    &SKI
 }

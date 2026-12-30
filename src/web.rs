@@ -604,9 +604,7 @@ pub extern "C" fn pos_key(down: i32, code: usize, bits: u32) -> i32 {
     };
     with(|s| {
         if down == 0 {
-            if matches!(key, Key::Insert | Key::Delete) {
-                s.dispatch(Input::KeyUp(key, mods));
-            }
+            s.dispatch(Input::KeyUp(key, mods));
             return;
         }
         if key == Key::Char('.') && mods.cmd && !mods.shift && !mods.ctrl && !mods.alt {

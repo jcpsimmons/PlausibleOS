@@ -1,6 +1,6 @@
 //! A small dialog drawn inside a game's client area: a title, a few lines,
 //! optional number fields and buttons. Tab moves, Enter accepts, Escape takes
-//! the last button.
+//! the last button unless `escape` names a safer one.
 use crate::{api::*, gdi::*};
 
 const W: i32 = 252;
@@ -10,6 +10,7 @@ pub struct Panel {
     pub lines: Vec<String>,
     pub fields: Vec<(&'static str, String)>,
     pub buttons: &'static [&'static str],
+    escape: usize,
     focus: usize,
     fresh: bool,
 }
@@ -26,9 +27,16 @@ impl Panel {
             lines,
             fields,
             buttons,
+            escape: buttons.len() - 1,
             focus: 0,
             fresh: true,
         }
+    }
+
+    /// Escape takes this button, for a panel whose last one is not a cancel.
+    pub fn escape(mut self, button: usize) -> Self {
+        self.escape = button;
+        self
     }
 
     /// The number in a field, or 0 when it is empty.
@@ -59,7 +67,7 @@ impl Panel {
         let fields = self.fields.len();
         let count = fields + self.buttons.len();
         match *e {
-            Event::Key(Key::Escape, _) => return Some(self.buttons.len() - 1),
+            Event::Key(Key::Escape, _) => return Some(self.escape),
             Event::Key(Key::Enter | Key::Space, _) => {
                 return Some(self.focus.saturating_sub(fields));
             }

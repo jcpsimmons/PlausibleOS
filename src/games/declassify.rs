@@ -186,7 +186,7 @@ impl Declassify {
         }
         self.panel = Some((
             Ask::Times,
-            Panel::new("Best times", lines, vec![], &["OK", "Clear"]),
+            Panel::new("Best times", lines, vec![], &["OK", "Clear"]).escape(0),
         ));
     }
 
