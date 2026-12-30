@@ -110,11 +110,11 @@ impl Ski {
             return;
         }
         self.recorded = true;
-        let score = self.run.score();
-        let metres = self.run.metres();
-        if self.best.is_none_or(|(_, best)| score > best) {
-            let distance = self.best.map_or(metres, |(d, _)| d.max(metres));
-            self.best = Some((distance, score));
+        // The farthest run and the best score may be different runs.
+        let run = (self.run.metres(), self.run.score());
+        let best = self.best.map_or(run, |(d, s)| (d.max(run.0), s.max(run.1)));
+        if self.best != Some(best) {
+            self.best = Some(best);
             self.store();
         }
     }
@@ -123,6 +123,13 @@ impl Ski {
         if !self.run.over() {
             self.paused = !self.paused;
         }
+    }
+
+    // Another window or a message box has the keyboard. The desktop sends it
+    // the key releases too, and ticks keep coming here.
+    fn step_away(&mut self) {
+        self.held = Keys::default();
+        self.paused |= !self.run.over();
     }
 
     fn show_best(&mut self) {
@@ -137,7 +144,7 @@ impl Ski {
                 "Score is metres + 100 a token + 150 a gate.".into(),
             ],
         };
-        self.panel = Some(Panel::new("Best run", lines, vec![], &["OK", "Clear"]));
+        self.panel = Some(Panel::new("Best run", lines, vec![], &["OK", "Clear"]).escape(0));
     }
 
     fn command(&mut self, command: &str) -> Action {
@@ -146,7 +153,10 @@ impl Ski {
             "pause" => self.toggle_pause(),
             "best" => self.show_best(),
             "exit" => return Action::Close,
-            "about" => return Action::About,
+            "about" => {
+                self.step_away();
+                return Action::About;
+            }
             _ => {}
         }
         Action::None
@@ -482,6 +492,10 @@ impl App for Ski {
             }
             return Action::None;
         }
+        if let Event::Blur = e {
+            self.step_away();
+            return Action::None;
+        }
         if let Event::Command(command) = e {
             self.panel = None;
             return self.command(command);
@@ -561,6 +575,50 @@ mod tests {
         game.event(Event::Key(Key::F(2), Mods::default()), CLIENT_W, CLIENT_H);
         assert_eq!(game.run().state, State::Playing);
         assert_eq!(game.run().x, VIEW_W as f32 / 2.0);
+    }
+
+    #[test]
+    fn distance_and_score_are_separate_records() {
+        let mut game = Ski::new(None);
+        game.best = Some((2300, 5000));
+        game.run.y = 3000.0;
+        game.run.state = State::Escaped;
+        assert!(game.run.score() < 5000);
+        game.record();
+        assert_eq!(game.best, Some((game.run.metres(), 5000)));
+        assert!(game.run.metres() > 2300);
+    }
+
+    #[test]
+    fn escape_closes_the_best_run_and_keeps_it() {
+        let mut game = Ski::new(None);
+        game.best = Some((2300, 5000));
+        game.event(Event::Command("best"), CLIENT_W, CLIENT_H);
+        game.event(Event::Key(Key::Escape, Mods::default()), CLIENT_W, CLIENT_H);
+        assert!(game.panel.is_none());
+        assert_eq!(game.best, Some((2300, 5000)));
+    }
+
+    #[test]
+    fn leaving_the_window_pauses_and_lets_go_of_the_keys() {
+        for leave in [Event::Blur, Event::Command("about")] {
+            let mut game = Ski::new(None);
+            game.event(Event::Tick(40), CLIENT_W, CLIENT_H);
+            game.event(Event::Key(Key::Right, Mods::default()), CLIENT_W, CLIENT_H);
+            game.event(leave, CLIENT_W, CLIENT_H);
+            let (x, y) = (game.run().x, game.run().y);
+            game.event(Event::Tick(1040), CLIENT_W, CLIENT_H);
+            assert_eq!((game.run().x, game.run().y), (x, y));
+            // Back again: the run goes on and nothing is still held.
+            game.event(
+                Event::Key(Key::Char('p'), Mods::default()),
+                CLIENT_W,
+                CLIENT_H,
+            );
+            game.event(Event::Tick(1140), CLIENT_W, CLIENT_H);
+            assert_eq!(game.run().x, x);
+            assert!(game.run().y > y);
+        }
     }
 
     #[test]

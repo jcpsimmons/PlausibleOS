@@ -25,12 +25,13 @@ A few things the existing two rely on:
 
 * `draw` gets the client rectangle in desktop pixels. `event` gets client-local pixels and the client size. Work out the layout from the size in both places.
 * End `draw` with `c.preserve_rgb(r)` so the dark scheme leaves your colors alone.
+* `App::key_up` reports every key release while the window is active. Let go of held keys on `Event::Blur`, since the next window gets the release, and pause there if the game runs in real time.
 * Time comes from `Event::Tick`. Return true from `animating` only while something moves, since it repaints 25 times a second.
 * `create` gets the profile folder, or `None` in a headless session. With `None`, read and write nothing and start from number 1.
 * Set `fixed` when the app sizes its own window with `Action::ResizeClient`.
 * [Panel](../src/games/panel.rs) is a small dialog for numbers and messages inside the window.
 
-A new game appears in the Games group of a fresh profile. A layout saved by an earlier build also gains the originals it is missing when the app opens it, in the order of `Game::ALL`.
+A new game appears in the Games group of a fresh profile. To add it to layouts saved by earlier builds, give the layout a new version in [settings.rs](../src/manager/settings.rs) and install the game for older versions only, as Plausible Ski does. A shortcut the user deletes later then stays deleted.
 
 ## Tests and reference frames
 

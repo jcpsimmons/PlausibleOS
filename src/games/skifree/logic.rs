@@ -435,6 +435,10 @@ impl Run {
 
         self.rows();
         self.collide(before);
+        // Over the line is out, even with the yeti at the skier's back.
+        if self.y >= EXIT_AT {
+            self.state = State::Escaped;
+        }
         self.move_yeti(dt);
 
         // Rows behind the camera are of no further use.
@@ -442,10 +446,6 @@ impl Run {
         self.ents.retain(|e| !e.taken && e.y + e.h() > behind);
         self.gate_list
             .retain(|g| !g.done && g.cross_y + 40.0 > behind);
-
-        if self.state == State::Playing && self.y >= EXIT_AT {
-            self.state = State::Escaped;
-        }
     }
 
     fn collide(&mut self, before: f32) {
@@ -504,7 +504,7 @@ impl Run {
         let step = (self.x - yeti.x).clamp(-YETI_STEER * dt, YETI_STEER * dt);
         yeti.x = (yeti.x + step).clamp(18.0, VIEW_W as f32 - 18.0);
         let box_ = (yeti.x - 20.0, yeti.y - 26.0, 40.0, 34.0);
-        if Self::overlap(self.skier_box(), box_) {
+        if self.state == State::Playing && Self::overlap(self.skier_box(), box_) {
             self.state = State::Caught;
         }
     }
@@ -725,6 +725,24 @@ mod tests {
         ride(&mut run, Keys::default(), 12.0);
         assert_eq!(run.state, State::Caught);
         assert!(run.metres() >= YETI_AT as u32 && run.metres() < EXIT_AT as u32);
+    }
+
+    #[test]
+    fn crossing_3000_metres_beats_a_yeti_within_reach() {
+        for (y, expected) in [
+            (EXIT_AT - 1.0, State::Escaped),
+            (EXIT_AT - 50.0, State::Caught),
+        ] {
+            let mut run = Run::new(10);
+            run.ents.clear();
+            run.gate_list.clear();
+            run.next_row = 1e9;
+            run.y = y;
+            run.speed = BASE_SPEED;
+            run.yeti = Some(Yeti { x: run.x, y });
+            run.step(Keys::default(), 0.04);
+            assert_eq!(run.state, expected);
+        }
     }
 
     #[test]

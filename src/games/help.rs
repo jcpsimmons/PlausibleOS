@@ -167,7 +167,7 @@ static SKI: LazyLock<Book> = LazyLock::new(|| {
                 title: "Mouse and keyboard",
                 keywords: &["keyboard", "keys", "pause"],
                 body: &[
-                    "Left and Right arrows or A and D steer. Down or S tucks. Up or W brakes. P or Escape pauses.",
+                    "Left and Right arrows or A and D steer. Down or S tucks. Up or W brakes. P or Escape pauses, and so does switching to another window.",
                     "F2 starts a new run, and Enter starts one after a run has ended. F1 opens this book.",
                 ],
             },

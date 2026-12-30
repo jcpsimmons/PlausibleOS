@@ -23,7 +23,7 @@ use winit::{
 };
 
 use crate::{
-    api::{HostAction, Input, Key, Mods},
+    api::{HostAction, Input, Mods},
     desktop::Desktop,
     gdi::Canvas,
     layout::{Layout, Mode, VGA, default_window, vga_window},
@@ -395,8 +395,9 @@ impl Session {
                 ..
             } => {
                 if !event.state.is_pressed() {
-                    if let Some(k @ (Key::Insert | Key::Delete)) = input::key(&event.logical_key) {
-                        self.dispatch(el, Input::KeyUp(k, mods));
+                    // A modifier may have changed since the key went down.
+                    if let Some(input) = input::release(&event.key_without_modifiers(), mods) {
+                        self.dispatch(el, input);
                     }
                     return Ok(());
                 }

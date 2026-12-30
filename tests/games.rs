@@ -503,6 +503,34 @@ fn skifree_from_program_manager_to_the_exit() {
 }
 
 #[test]
+fn skifree_waits_while_help_is_open() {
+    let mut d = launch(2);
+    let mut ms = 1000u64;
+    d.event(Input::Tick(ms));
+    key(&mut d, Key::Right);
+    key(&mut d, Key::F(1));
+    assert_eq!(d.active_kind(), Some(Kind::Help));
+    // Help gets the release. Long enough for the yeti to wake and catch him.
+    d.event(Input::KeyUp(Key::Right, Mods::default()));
+    for _ in 0..1000 {
+        ms += 40;
+        d.event(Input::Tick(ms));
+    }
+    let mods = Mods {
+        alt: true,
+        ..Mods::default()
+    };
+    d.event(Input::Key(Key::F(4), mods));
+    assert_eq!(d.active_kind(), Some(Kind::Game(Game::Ski)));
+    let paused = d.render().pixels.clone();
+    d.event(Input::Tick(ms + 40));
+    assert!(d.render().pixels == paused, "the run went on");
+    key(&mut d, Key::Char('p'));
+    d.event(Input::Tick(ms + 80));
+    assert!(d.render().pixels != paused, "the run is over");
+}
+
+#[test]
 fn skifree_a_standing_skier_is_caught_by_the_yeti() {
     let mut d = launch(2);
     let mut run = Run::new(1);

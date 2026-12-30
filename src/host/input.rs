@@ -68,6 +68,11 @@ pub(super) fn key(k: &NativeKey) -> Option<Key> {
     })
 }
 
+/// Every mapped key reports its release. Games steer by what is held.
+pub(super) fn release(k: &NativeKey, mods: Mods) -> Option<Input> {
+    key(k).map(|k| Input::KeyUp(k, mods))
+}
+
 pub(super) fn keyboard(
     k: &NativeKey,
     text: Option<&str>,
@@ -158,6 +163,22 @@ mod tests {
             .count(),
             1
         );
+    }
+
+    #[test]
+    fn every_mapped_key_reports_its_release() {
+        for (native, expected) in [
+            (NativeKey::Named(NamedKey::ArrowLeft), Key::Left),
+            (NativeKey::Named(NamedKey::ArrowDown), Key::Down),
+            (NativeKey::Named(NamedKey::Insert), Key::Insert),
+            (NativeKey::Character("D".into()), Key::Char('d')),
+        ] {
+            assert!(matches!(
+                release(&native, Mods::default()),
+                Some(Input::KeyUp(k, _)) if k == expected
+            ));
+        }
+        assert!(release(&NativeKey::Named(NamedKey::Shift), Mods::default()).is_none());
     }
 
     #[test]
