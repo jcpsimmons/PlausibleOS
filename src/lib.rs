@@ -34,6 +34,7 @@ pub mod platform;
 pub mod pointer;
 mod present;
 pub mod printing;
+pub mod shareware;
 pub mod update;
 #[cfg(target_family = "wasm")]
 pub mod web;

@@ -60,12 +60,14 @@ impl Desktop {
                         continue;
                     }
                     let kind = self.win(id).kind;
-                    // All three can raise a message box, which must not replace
+                    // These can raise a message box, which must not replace
                     // a dialog that is waiting for an answer.
-                    if matches!(kind, Kind::Calendar | Kind::Terminal | Kind::App(_))
-                        && (self.picker.is_some()
-                            || self.dialog.is_some()
-                            || self.task_list.is_some())
+                    if matches!(
+                        kind,
+                        Kind::Calendar | Kind::Terminal | Kind::Shareware | Kind::App(_)
+                    ) && (self.picker.is_some()
+                        || self.dialog.is_some()
+                        || self.task_list.is_some())
                     {
                         continue;
                     }
@@ -77,6 +79,7 @@ impl Desktop {
                                 | Kind::SoundRecorder
                                 | Kind::Pi
                                 | Kind::Browser
+                                | Kind::Shareware
                                 | Kind::Terminal
                         )
                     {
@@ -89,7 +92,7 @@ impl Desktop {
                             Kind::Files | Kind::MediaPlayer | Kind::SoundRecorder => {
                                 old / 200 != ms / 200
                             }
-                            Kind::App(_) | Kind::Manager | Kind::Terminal
+                            Kind::App(_) | Kind::Manager | Kind::Terminal | Kind::Shareware
                                 if self.win(id).app.needs_paint() =>
                             {
                                 true
@@ -357,7 +360,11 @@ impl Desktop {
         };
         self.clear_menu();
         // Native additions have their own instructions outside the WinHelp archive.
-        if matches!(kind, Kind::Pi | Kind::Browser | Kind::App(_)) && command == "contents" {
+        if matches!(
+            kind,
+            Kind::Pi | Kind::Browser | Kind::Shareware | Kind::App(_)
+        ) && command == "contents"
+        {
             self.dispatch(caller, Event::Command("help"));
             return;
         }

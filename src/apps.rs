@@ -22,6 +22,7 @@ mod runtime;
 
 pub use cli::command_line;
 pub use io::DATA_LIMIT;
+pub(crate) use package::icon as decode_icon;
 pub use package::{
     Capability, ICON_LIMIT, MANIFEST_LIMIT, MODULE_LIMIT, Manifest, PACKAGE_LIMIT, Package,
     WindowSpec,

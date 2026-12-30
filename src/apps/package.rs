@@ -213,7 +213,7 @@ impl std::fmt::Debug for Package {
     }
 }
 
-fn icon(png: &[u8]) -> Result<Box<Icon>, String> {
+pub(crate) fn icon(png: &[u8]) -> Result<Box<Icon>, String> {
     if png.len() > ICON_LIMIT {
         return Err(format!("{ICON} exceeds {ICON_LIMIT} bytes."));
     }
@@ -319,6 +319,11 @@ impl Package {
             return Err(format!("The package exceeds {PACKAGE_LIMIT} bytes."));
         }
         Ok(bytes)
+    }
+
+    /// The icon.png exactly as packed.
+    pub fn icon_png(&self) -> Option<&[u8]> {
+        self.icon_png.as_deref()
     }
 
     pub fn id(&self) -> AppId {
