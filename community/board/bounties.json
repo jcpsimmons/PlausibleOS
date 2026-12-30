@@ -153,7 +153,7 @@
    "size": "S",
    "level": 2,
    "source": false,
-   "why": "Program Manager already has the Run dialog, and it only launches registered Rust programs. File Manager needs the same dialog with the selected file filled in. Do not add a second launcher.",
+   "why": "Program Manager already has the Run dialog. It launches built-in programs and installed apps and refuses everything else. File Manager needs the same dialog with the selected file filled in. Do not add a second launcher.",
    "start": [
     "src/files.rs",
     "src/manager/run.rs",
@@ -213,10 +213,10 @@
    "size": "M",
    "level": 2,
    "source": false,
-   "why": "Associate ties a file extension to a program so a double-click opens the right one. Ours come from a fixed table. The choice should only ever name a registered PlausibleOS program and should live in the app settings folder.",
+   "why": "Associate ties a file extension to a program so a double-click opens the right one. Ours come from a fixed table, and then from the file types that installed apps claim. The choice should only ever name a built-in program or an installed app, and it should live in the app settings folder.",
    "start": [
     "src/files.rs",
-    "src/manager/run.rs",
+    "src/desktop/documents.rs",
     "src/control/profile.rs"
    ],
    "done": "a test sends .LOG files to Notepad, reloads the settings and opens one.",
@@ -485,11 +485,13 @@
    "size": "L",
    "level": 3,
    "source": true,
-   "why": "XMODEM and Kermit. Terminal has a connection now, so there is something to transfer over. Both protocols are well documented and easy to test against yourself.",
+   "why": "XMODEM and Kermit, over the network connection Terminal has now. The telnet code already escapes byte 255 in both directions. Both protocols are well documented and easy to test against yourself.",
    "start": [
-    "src/organizer/terminal.rs"
+    "src/organizer/terminal.rs",
+    "src/organizer/terminal/net.rs",
+    "src/organizer/terminal/telnet.rs"
    ],
-   "done": "a test sends a file through a noisy local pipe, both directions, and the bytes match.",
+   "done": "a test sends a file each way through a local listener that corrupts and drops blocks, and the bytes match.",
    "original": [
     "WIN31/APPS/TERMINAL"
    ],
@@ -506,9 +508,10 @@
    "size": "M",
    "level": 2,
    "source": true,
-   "why": "The original saves a session as a .TRM file: phone number, emulation, preferences and function keys. The two settings dialogs edit the same record. Read the format before you draw the dialogs.",
+   "why": "The original saves a session as a .TRM file: phone number, emulation, preferences and function keys. The two settings dialogs edit the same record. Our phone book already lives in TERMINAL.INI and holds network addresses. The number in a .TRM is for a modem, so keep it in the file and never dial it. Read the format before you draw the dialogs.",
    "start": [
-    "src/organizer/terminal.rs"
+    "src/organizer/terminal.rs",
+    "src/organizer/terminal/phone.rs"
    ],
    "done": "a .TRM file from the original loads, survives a save unchanged, and drives both dialogs.",
    "original": [
@@ -529,11 +532,11 @@
    "size": "M",
    "level": 2,
    "source": true,
-   "why": "The bar along the bottom has eight programmable keys in four levels, plus a clock that turns into an elapsed timer. It is a nice self-contained piece of drawing and hit testing.",
+   "why": "The bar along the bottom has eight programmable keys in four levels, plus a clock that turns into an elapsed timer. A key can type into a live call now, so its text should go out the same way typing does.",
    "start": [
     "src/organizer/terminal.rs"
    ],
-   "done": "a reference capture matches the bar, and a test clicks a key and sees its text arrive on the screen.",
+   "done": "a reference capture matches the bar, and a test clicks a key and a local listener receives its text.",
    "original": [
     "WIN31/APPS/TERMINAL"
    ],
@@ -550,12 +553,12 @@
    "size": "S",
    "level": 2,
    "source": false,
-   "why": "Printer Echo copies incoming text to the printer. On a Mac that should collect the session and make one print job when you turn it off, not open a sheet for every line.",
+   "why": "Printer Echo copies incoming text to the printer. On a Mac that should collect the session and make one print job when you turn it off, not open a sheet for every line. The text comes from a board you called, so cap the number of pages.",
    "start": [
     "src/organizer/terminal.rs",
     "src/notepad/print.rs"
    ],
-   "done": "a test turns echo on, feeds two pages of text, turns it off and gets one two-page job.",
+   "done": "a test turns echo on, feeds two pages of text, turns it off and gets one two-page job. A flood of text stops at the cap.",
    "original": [
     "WIN31/APPS/TERMINAL"
    ],
@@ -853,52 +856,6 @@
    ]
   },
   {
-   "id": "B39",
-   "area": "Solitaire",
-   "title": "Port Solitaire",
-   "size": "L",
-   "level": 2,
-   "source": false,
-   "why": "The icon is on the desktop and it opens an apology. It is the program most people ask about first.",
-   "start": [
-    "src/api.rs",
-    "src/manager/grp.rs",
-    "src/desktop/window.rs"
-   ],
-   "done": "you can deal, play, undo and win. Tests cover the rules and scoring, and a reference capture matches a fixed deal.",
-   "original": [
-    "WIN31/APPS/GAMES/SOL"
-   ],
-   "kind": [
-    "Solitaire",
-    "Sol",
-    "Klondike"
-   ]
-  },
-  {
-   "id": "B40",
-   "area": "Minesweeper",
-   "title": "Port Minesweeper",
-   "size": "M",
-   "level": 2,
-   "source": false,
-   "why": "Six source files and one window. If you want to take a whole program from an empty file to a green pull request, take this one.",
-   "start": [
-    "src/api.rs",
-    "src/manager/grp.rs",
-    "src/desktop/window.rs"
-   ],
-   "done": "all three levels and Custom play correctly, tests cover the first click, flood fill and chording, and a reference capture matches the opening board.",
-   "original": [
-    "WIN31/APPS/GAMES/WINMINE"
-   ],
-   "kind": [
-    "Minesweeper",
-    "Winmine",
-    "Mines"
-   ]
-  },
-  {
    "id": "B41",
    "area": "SysEdit",
    "title": "Port the System Configuration Editor",
@@ -972,11 +929,11 @@
    "size": "L",
    "level": 3,
    "source": false,
-   "why": "Text uses bitmap strikes exported at fixed sizes. Ask Write for 37 point Arial and you get the nearest strike, stretched. A rasterizer that lands on the same pixels as the original at the sizes we have would let us drop the stretching.",
+   "why": "Text uses bitmap strikes exported at fixed sizes. Ask Write for 37 point Arial and you get the nearest strike, stretched. The strikes the app ships come from Liberation, so the outlines are free to bundle. A rasterizer that lands on the same pixels at the sizes we have would let us drop the stretching.",
    "start": [
     "src/gdi/text.rs",
     "src/write/render.rs",
-    "assets/classic/tooling/FONTS.md"
+    "assets/pdl/source/fonts.py"
    ],
    "done": "every existing strike test still passes and sizes with no strike stop being scaled.",
    "original": [
@@ -986,6 +943,174 @@
     {
      "file": "src/write/README.md",
      "text": "use the nearest strike scaled to size"
+    }
+   ]
+  },
+  {
+   "id": "B45",
+   "area": "Games",
+   "title": "Make a third original game",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "why": "The Games group has a card game and a mine puzzle. It has room for another. Follow the public rules of a genre, or invent some, and draw your own art. The registry handles the icon, the window and Help, so most of the work is the game.",
+   "start": [
+    "docs/GAMES.md",
+    "src/games.rs",
+    "tests/games.rs"
+   ],
+   "done": "it opens from Program Manager, its rules have unit tests, and a test in tests/games.rs plays it to a win.",
+   "open_while": [
+    {
+     "file": "src/games.rs",
+     "text": "pub const ALL: [Game; 2]"
+    }
+   ]
+  },
+  {
+   "id": "B46",
+   "area": "Browser",
+   "title": "Number ordered lists in Navigator",
+   "size": "S",
+   "level": 1,
+   "source": false,
+   "why": "Janus Navigator puts a bullet in front of every list item, including the ones in an `ol`. Count them instead. Lists can sit inside other lists, and each one keeps its own count.",
+   "start": [
+    "src/browser/page.rs",
+    "docs/WEBRING.md"
+   ],
+   "done": "a test lays out a bulleted list inside a numbered one and reads the right markers, and the tag table says ol is numbered.",
+   "open_while": [
+    {
+     "file": "src/browser/page.rs",
+     "text": "`ol` is not numbered"
+    }
+   ],
+   "first": true
+  },
+  {
+   "id": "B47",
+   "area": "Browser",
+   "title": "Scale pictures to their width and height in Navigator",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "why": "Navigator draws every picture at its natural size and ignores the size the page asks for. Old pages used width and height all the time. The numbers come from a stranger's page, so clamp them before you multiply anything.",
+   "start": [
+    "src/browser/page.rs",
+    "src/gdi.rs",
+    "docs/WEBRING.md"
+   ],
+   "done": "a test scales one picture up and one down, a page with only a width keeps the proportions, and absurd sizes are clamped.",
+   "open_while": [
+    {
+     "file": "src/browser/page.rs",
+     "text": "GIF, BMP and PNG at natural size"
+    }
+   ]
+  },
+  {
+   "id": "B48",
+   "area": "Catalog",
+   "title": "Publish a stopwatch in the catalog",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "why": "Shareware lists two sample apps. A stopwatch is a good third, because an app can count milliseconds without asking for any permission. Start from the Hello sample, build a .pos package and submit it the way anyone would.",
+   "start": [
+    "docs/APPS.md",
+    "docs/CATALOG.md",
+    "sdk/apps/hello/src/lib.rs"
+   ],
+   "done": "an app named Stopwatch starts, stops, keeps lap times and passes the catalog validator with an empty capability list.",
+   "open_until": [
+    {
+     "file": "catalog/index.json",
+     "text": "\"name\": \"Stopwatch\""
+    }
+   ]
+  },
+  {
+   "id": "B49",
+   "area": "Catalog",
+   "title": "Refuse a changed publisher or package in the catalog check",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "why": "The catalog validator sees one commit. It can't tell that a pull request handed an id to a new publisher, or put different bytes under a version that is already listed. A reviewer has to spot both. A script that compares the listing with master can do it.",
+   "start": [
+    "docs/CATALOG.md",
+    "tests/catalog.rs",
+    "catalog/index.json"
+   ],
+   "done": "a script takes the old and new catalog folders, tests refuse a changed publisher, a deleted one and swapped bytes, and the guide drops those lines from the reviewer's list.",
+   "open_while": [
+    {
+     "file": "docs/CATALOG.md",
+     "text": "No line in `publishers` was changed or deleted."
+    }
+   ]
+  },
+  {
+   "id": "B50",
+   "area": "PDLNet",
+   "title": "Write a door game for PDL Net",
+   "size": "M",
+   "level": 2,
+   "source": false,
+   "why": "Boards had doors, the games you played after you read your mail. PDL Net has none. Write one small turn-based game inside the board, with a high score list. It runs in the board's own process, so it never starts another program, and it needs a rate limit like everything else there.",
+   "start": [
+    "pdlnet/src/session.rs",
+    "pdlnet/src/store.rs",
+    "pdlnet/tests/board.rs"
+   ],
+   "done": "the main menu has a Door games entry, a test plays a game to the end over a local call, and the score is still there after a restart.",
+   "open_until": [
+    {
+     "file": "pdlnet/src/session.rs",
+     "text": "\"Door games\""
+    }
+   ]
+  },
+  {
+   "id": "B51",
+   "area": "PDLNet",
+   "title": "Reload a renewed certificate without restarting the board",
+   "size": "S",
+   "level": 2,
+   "source": false,
+   "why": "PDL Net reads its certificate once, at startup. Certificates get renewed every few months, and a restart hangs up on everybody. Read the files again when they change, and keep the old certificate if the new one is broken.",
+   "start": [
+    "pdlnet/src/lib.rs",
+    "pdlnet/src/main.rs",
+    "pdlnet/tests/board.rs"
+   ],
+   "done": "a test swaps the certificate under a running board, a new call sees the new one, the call already up stays up, and a damaged file changes nothing.",
+   "open_while": [
+    {
+     "file": "docs/PDLNET.md",
+     "text": "Restart the board after you renew the certificate."
+    }
+   ]
+  },
+  {
+   "id": "B52",
+   "area": "PDLNet",
+   "title": "Let Terminal trust a board with its own certificate",
+   "size": "M",
+   "level": 3,
+   "source": false,
+   "why": "Terminal refuses a self-signed certificate and gives you no way around it, so a board on a home network either gets a real domain or sends passwords in the clear. Show the fingerprint, ask once and remember it for that phone book entry. If it ever changes, refuse the call. The answer has to come before any data is sent.",
+   "start": [
+    "src/organizer/terminal/net.rs",
+    "src/organizer/terminal/phone.rs",
+    "pdlnet/tests/board.rs"
+   ],
+   "done": "tests cover a first call, a refusal, a remembered certificate and a changed one, and an ordinary certificate still gets no question.",
+   "open_while": [
+    {
+     "file": "docs/PDLNET.md",
+     "text": "there is no button to accept it anyway"
     }
    ]
   }
@@ -1060,6 +1185,40 @@
     "Minimize On Use"
    ],
    "reason": "Our Recorder plays inside its own window, so there is nothing to see if it minimizes."
+  },
+  {
+   "area": "Solitaire",
+   "commands": [
+    "Deal",
+    "Undo",
+    "Deck",
+    "Options",
+    "Exit",
+    "Contents",
+    "Search for Help on",
+    "How to Use Help",
+    "About Solitaire"
+   ],
+   "reason": "Janus Patience is our Klondike. We made our own game instead of copying this one."
+  },
+  {
+   "area": "Minesweeper",
+   "commands": [
+    "New",
+    "Beginner",
+    "Intermediate",
+    "Expert",
+    "Custom",
+    "Marks (?)",
+    "Color",
+    "Best Times",
+    "Exit",
+    "Contents",
+    "Search for Help On",
+    "How to Use Help",
+    "About Minesweeper"
+   ],
+   "reason": "Declassify is our mine puzzle. We made our own game instead of copying this one."
   }
  ]
 }
