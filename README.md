@@ -97,7 +97,7 @@ Program Manager, Clock and Control Panel keep app-local settings under `~/Librar
 
 ## Run it in a browser
 
-The same desktop also builds for a browser tab. It takes about 1.7 MB with brotli and needs no server code.
+The same desktop also builds for a browser tab. It takes about 1.8 MB with brotli and needs no server code.
 
 ```sh
 rustup target add wasm32-unknown-unknown

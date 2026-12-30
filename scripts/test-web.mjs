@@ -19,7 +19,8 @@ const chrome = [
   ...globSync(join(homedir(), "Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")).sort().reverse(),
   ...globSync(join(homedir(), ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")).sort().reverse(),
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/chromium", "/usr/bin/google-chrome",
+  // Ubuntu lets the packaged Chrome make its sandbox, but not every Chromium.
+  "/usr/bin/google-chrome", "/usr/bin/chromium",
 ].find((p) => p && existsSync(p));
 if (!chrome) throw new Error("No Chromium found. Set CHROME.");
 
