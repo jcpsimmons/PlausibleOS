@@ -10,6 +10,8 @@ The listing is [catalog/index.json](../catalog/index.json) in this repository, w
 
 Update appears when the listing has a newer version than yours. If the new version asks for different things, Shareware asks you again. Remove deletes the installed package and leaves the files you saved with it.
 
+An id stays with its publisher. If the app you have under an id is by someone else, Shareware will not update over it.
+
 ## Submit an app by pull request
 
 1. Build and pack your app as [Apps](APPS.md) describes. The catalog requires `author` and `description` in the manifest. Keep the description to one line.
@@ -20,7 +22,7 @@ Update appears when the listing has a newer version than yours. If the new versi
    cargo run --example catalog_entry -- catalog/packages/com.example.clicks-1.0.0.pos
    ```
 
-4. Paste the entry into the `apps` list in `catalog/index.json`. The list is sorted by id.
+4. Paste the entry into the `apps` list in `catalog/index.json`. The list is sorted by id. For a new app, also add its id and your author name to `publishers`, exactly as the manifest spells it.
 5. Run the validator.
 
    ```sh
@@ -36,6 +38,7 @@ To publish a new version, raise the version in your manifest, add the new packag
 It runs as part of `cargo test`, so a pull request that fails it cannot pass CI.
 
 - Every entry has exactly the ten fields, within their length limits.
+- Every id appears in `publishers`, and the entry's author matches the name there.
 - Ids are listed once, in order. No two apps share a name, ignoring case.
 - Every entry's package is a regular file in `catalog/packages`, and every file there has an entry.
 - The URL points at that file on this repository's `master` branch.
@@ -48,6 +51,7 @@ It runs as part of `cargo test`, so a pull request that fails it cannot pass CI.
 The validator cannot read your intentions, and a compiled module is hard to read. Before merging, a reviewer checks these.
 
 - The pull request changes only `catalog/`, apart from a sample app's file name.
+- No line in `publishers` was changed or deleted. A new line belongs to a new id.
 - The source link works and the build command produces the module.
 - The app does what its name and description say.
 - Each capability has a reason a user would accept.
@@ -62,7 +66,7 @@ The validator cannot read your intentions, and a compiled module is hard to read
 - Its source disappears.
 - Its author asks.
 
-Removing an app deletes its entry and package from `catalog/`. Running copies of PlausibleOS drop it the next time they read the listing. Copies already installed stay on their owners' Macs, and Git history keeps the old file.
+Removing an app deletes its entry and package from `catalog/`. Its line in `publishers` stays, so nobody else can publish under that id. Running copies of PlausibleOS drop it the next time they read the listing. Copies already installed stay on their owners' Macs, and Git history keeps the old file.
 
 ## How a download is checked
 

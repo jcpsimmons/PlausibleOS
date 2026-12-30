@@ -237,6 +237,7 @@ impl Shareware {
                 State::Available => "",
                 State::Installed => "Installed",
                 State::Outdated => "Update",
+                State::Taken => "Id in use",
             };
             let right = area.right() - 6 - Font::NormalBold.width(tag);
             c.text(right, area.y + 35, tag, Font::NormalBold, color);
@@ -287,7 +288,15 @@ impl Shareware {
             c,
         };
         column.text(&format!("By {}", entry.author), Font::Normal, BLACK);
-        if let Some(a) = installed(entry)
+        if state(entry) == State::Taken
+            && let Some(a) = installed(entry)
+        {
+            let holder = format!(
+                "You have an app with this id by {}. Remove it to get this one.",
+                a.manifest.author
+            );
+            column.text(&holder, Font::Normal, NAVY);
+        } else if let Some(a) = installed(entry)
             && a.manifest.version != entry.version
         {
             let have = format!("You have version {}.", a.manifest.version);
@@ -351,8 +360,12 @@ impl Shareware {
             );
         } else {
             column.text("It will be allowed to:", Font::Normal, BLACK);
+            let had = installed(entry);
             for &capability in &entry.capabilities {
-                column.text(explain(capability), Font::NormalBold, BLACK);
+                let added = had.as_ref().is_some_and(|a| !a.manifest.has(capability));
+                let new = if added { " (new)" } else { "" };
+                let line = format!("{}{new}", explain(capability));
+                column.text(&line, Font::NormalBold, BLACK);
             }
         }
         if confirm.change != Change::Remove {

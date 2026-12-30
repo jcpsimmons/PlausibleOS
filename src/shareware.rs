@@ -15,6 +15,7 @@ use crate::{
 };
 use fetch::Job;
 use registry::Entry;
+use std::rc::Rc;
 
 const TITLE: &str = "Shareware";
 
@@ -52,6 +53,8 @@ enum State {
     Available,
     Installed,
     Outdated,
+    /// The installed app with this id is by someone else.
+    Taken,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,7 +89,7 @@ pub struct Shareware {
     selected: usize,
     top: usize,
     refreshing: Option<Job>,
-    download: Option<(Job, Entry)>,
+    download: Option<(Job, Entry, Before)>,
     confirm: Option<Confirm>,
     pressed: Option<Button>,
     status: String,
@@ -107,9 +110,17 @@ fn installed(entry: &Entry) -> Option<apps::Installed> {
     apps::list().into_iter().find(|a| a.id.as_str() == entry.id)
 }
 
+/// What was installed when a change was agreed to.
+type Before = Option<Rc<apps::Manifest>>;
+
+fn manifest(entry: &Entry) -> Before {
+    installed(entry).map(|a| a.manifest)
+}
+
 fn state(entry: &Entry) -> State {
     match installed(entry) {
         None => State::Available,
+        Some(a) if a.manifest.author != entry.author => State::Taken,
         Some(a) if a.manifest.version_numbers() < registry::version(&entry.version) => {
             State::Outdated
         }
@@ -206,7 +217,9 @@ impl Shareware {
         };
         let state = state(entry);
         match button {
-            Button::Get => self.download.is_none() && state != State::Installed,
+            Button::Get => {
+                self.download.is_none() && matches!(state, State::Available | State::Outdated)
+            }
             Button::Open => state != State::Available,
             Button::Remove => self.download.is_none() && state != State::Available,
             Button::Yes | Button::No => self.confirm.is_some(),
@@ -268,23 +281,24 @@ impl Shareware {
     }
 
     fn begin(&mut self, entry: Entry) -> Action {
+        let before = manifest(&entry);
         if let Some(&(_, bytes)) = self.seeds.iter().find(|(hash, _)| *hash == entry.sha256) {
-            return self.finish(entry, Ok(bytes.to_vec()));
+            return self.finish(entry, before, Ok(bytes.to_vec()));
         }
         let Some(fetch) = &self.fetch else {
-            return self.finish(entry, Err("The network is off.".into()));
+            return self.finish(entry, before, Err("The network is off.".into()));
         };
         self.status = format!("Downloading {}...", entry.name);
         let job = Job::start(fetch, entry.url.clone(), entry.size as usize);
-        self.download = Some((job, entry));
+        self.download = Some((job, entry, before));
         Action::None
     }
 
-    fn finish(&mut self, entry: Entry, bytes: Result<Vec<u8>, String>) -> Action {
+    fn finish(&mut self, entry: Entry, before: Before, bytes: Result<Vec<u8>, String>) -> Action {
         let result = bytes.and_then(|bytes| {
-            // Something else may have installed it while this one traveled.
-            if state(&entry) == State::Installed {
-                return Err("This version or a newer one is already installed.".into());
+            // The answer covered what was installed then, and nothing else.
+            if manifest(&entry) != before {
+                return Err("The installed copy changed during the download.".into());
             }
             entry.check(&bytes)?;
             apps::install_and_reload(&bytes)
@@ -322,10 +336,10 @@ impl Shareware {
                 Err(e) => self.status = format!("Showing the saved catalog. {e}"),
             }
         }
-        if let Some(result) = self.download.as_ref().and_then(|(job, _)| job.poll()) {
-            let (_, entry) = self.download.take().expect("a download");
+        if let Some(result) = self.download.as_ref().and_then(|(job, ..)| job.poll()) {
+            let (_, entry, before) = self.download.take().expect("a download");
             self.repaint = true;
-            return self.finish(entry, result);
+            return self.finish(entry, before, result);
         }
         Action::None
     }

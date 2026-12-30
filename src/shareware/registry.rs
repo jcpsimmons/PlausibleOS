@@ -5,7 +5,10 @@ use crate::apps::{AppId, Capability, PACKAGE_LIMIT, Package};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 /// Where the published registry lives.
 pub const BASE_URL: &str =
@@ -140,6 +143,10 @@ pub fn file_name(id: &str, version: &str) -> String {
 struct Index {
     format: u32,
     apps: Vec<serde_json::Value>,
+    /// Who holds each id. A pin stays after its app is removed, so nobody
+    /// else can publish under it. The desktop does not read this.
+    #[serde(default)]
+    publishers: BTreeMap<String, String>,
 }
 
 fn read(bytes: &[u8]) -> Result<Index, String> {
@@ -196,6 +203,11 @@ pub fn validate(folder: &Path) -> Result<usize, Vec<String>> {
             continue;
         }
         ids.push(id.clone());
+        match index.publishers.get(id) {
+            Some(holder) if *holder == entry.author => {}
+            Some(holder) => fail(&format!("this id belongs to {holder}.")),
+            None => fail("add the id and its author to publishers."),
+        }
         if !names.insert(entry.name.to_lowercase()) {
             fail("another app has this name.");
         }
@@ -237,6 +249,11 @@ pub fn validate(folder: &Path) -> Result<usize, Vec<String>> {
                     }
                 }
             }
+        }
+    }
+    for (id, holder) in &index.publishers {
+        if !AppId::valid(id) || !line(holder, 80) {
+            problems.push(format!("publishers: {id:?} is malformed."));
         }
     }
     if !ids.windows(2).all(|w| w[0] < w[1]) {

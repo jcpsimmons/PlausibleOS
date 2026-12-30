@@ -81,7 +81,10 @@ fn package(version: &str, capabilities: &str) -> Vec<u8> {
 }
 
 fn index(entries: &[Entry]) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({"format": 1, "apps": entries})).unwrap()
+    let publishers: std::collections::BTreeMap<_, _> =
+        entries.iter().map(|e| (&e.id, &e.author)).collect();
+    serde_json::to_vec(&serde_json::json!({"format": 1, "publishers": publishers, "apps": entries}))
+        .unwrap()
 }
 
 /// Answers the index address with `listing` and everything else with `body`.
@@ -210,6 +213,30 @@ fn the_validator_refuses_tampering() {
         "url must be",
     );
     tamper(|e| e.url = "http://example.org/a.pos".into(), "malformed");
+}
+
+#[test]
+fn an_id_stays_with_its_publisher() {
+    let entry = Entry::describe(HELLO).unwrap();
+    let file = registry::file_name(&entry.id, &entry.version);
+    let check = |publishers: serde_json::Value| {
+        let s = Scratch::new();
+        std::fs::create_dir_all(s.0.join("packages")).unwrap();
+        std::fs::write(s.0.join("packages").join(&file), HELLO).unwrap();
+        let listing = serde_json::json!({"format": 1, "publishers": publishers, "apps": [&entry]});
+        std::fs::write(s.0.join("index.json"), listing.to_string()).unwrap();
+        registry::validate(&s.0).map_err(|p| p.join("\n"))
+    };
+    // A removed app keeps its pin, and that is allowed.
+    let held = serde_json::json!({
+        "org.pdl.hello": "Dr. Josh C. Simmons",
+        "org.example.gone": "A Tester",
+    });
+    assert_eq!(check(held), Ok(1));
+    let taken = check(serde_json::json!({"org.pdl.hello": "Someone Else"})).unwrap_err();
+    assert!(taken.contains("belongs to Someone Else"), "{taken}");
+    let unpinned = check(serde_json::json!({})).unwrap_err();
+    assert!(unpinned.contains("to publishers"), "{unpinned}");
 }
 
 #[test]
@@ -384,6 +411,24 @@ fn update_asks_again_only_when_permissions_change_and_remove_removes() {
     press(&mut w, Key::Enter);
     assert!(s.packages().is_empty());
     assert_eq!(w.status(), "Tally is removed.");
+}
+
+#[test]
+fn an_update_cannot_change_publisher() {
+    let s = Scratch::new();
+    s.attach();
+    apps::install(&package("1.0.0", "")).unwrap();
+    let next = package("1.1.0", "");
+    let mut entry = Entry::describe(&next).unwrap();
+    entry.author = "Somebody Else".into();
+    let mut w = remote(&entry, next);
+    send(&mut w, "update");
+    press(&mut w, Key::Enter);
+    assert!(!w.asking());
+    assert_eq!(
+        installed_version("org.example.tally").as_deref(),
+        Some("1.0.0")
+    );
 }
 
 #[test]

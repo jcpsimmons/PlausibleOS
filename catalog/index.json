@@ -1,5 +1,9 @@
 {
   "format": 1,
+  "publishers": {
+    "org.pdl.hello": "Dr. Josh C. Simmons",
+    "org.pdl.pixels": "Dr. Josh C. Simmons"
+  },
   "apps": [
     {
       "id": "org.pdl.hello",
