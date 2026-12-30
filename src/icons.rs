@@ -96,11 +96,16 @@ fn program(kind: Kind) -> &'static Icon {
         Kind::Help => icon!("winhelp"),
         Kind::Pi => icon!("pi"),
         Kind::Browser => icon!("janus"),
+        // draw() asks the app catalog for these.
+        Kind::App(_) => icon!("pmgroup"),
         Kind::Game(game) => (game.info().icon)(),
     }
 }
 
 pub fn draw(c: &mut Canvas, x: i32, y: i32, kind: Kind) {
+    if let Kind::App(id) = kind {
+        return crate::apps::draw_icon(c, x, y, id);
+    }
     c.artwork(x, y, 32, 32, program(kind));
 }
 

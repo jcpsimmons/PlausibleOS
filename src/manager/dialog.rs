@@ -64,7 +64,13 @@ impl Dialog {
                 } else {
                     ("group", &group.name)
                 };
-                d.question = format!("Are you sure you want to delete the {object} '{name}'?");
+                d.question = if manager.last_shortcut().is_some() {
+                    format!(
+                        "Are you sure you want to delete '{name}'? This removes the app from this Mac."
+                    )
+                } else {
+                    format!("Are you sure you want to delete the {object} '{name}'?")
+                };
             }
             Form::Group(false) => {
                 d.edits[0].set(&group.name);
@@ -629,19 +635,21 @@ impl Dialog {
             }
             Form::Windows => m.restore(self.selected),
             Form::Delete => {
-                if m.has_item() {
+                if let Some(app) = m.last_shortcut()
+                    && crate::apps::find(app.as_str()).is_some()
+                {
+                    // The catalog change removes the shortcut.
+                    if let Err(e) = crate::apps::uninstall(app) {
+                        return (Action::Message("Delete".into(), e), false);
+                    }
+                    m.sync_apps();
+                } else if m.has_item() {
                     m.groups[id].items.remove(0);
                     if m.auto_arrange {
                         m.groups[id].arrange(win)
                     }
                 } else if m.groups.len() > 1 {
-                    m.groups.remove(id);
-                    m.stack.retain(|&index| index != id);
-                    for index in &mut m.stack {
-                        if *index > id {
-                            *index -= 1
-                        }
-                    }
+                    m.remove_group(id);
                 }
             }
             Form::Search => {

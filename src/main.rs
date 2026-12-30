@@ -15,6 +15,7 @@ const USAGE: &str = "PlausibleOS for Apple Silicon
   PlausibleOS [FILE...]
   PlausibleOS --snapshot VIEW OUTPUT.png
   PlausibleOS --pdf INPUT OUTPUT.pdf
+  PlausibleOS --app COMMAND (package tools, see --app help)
   PlausibleOS --metal-test
   PlausibleOS --host-test
 
@@ -151,6 +152,7 @@ fn run(mut args: Vec<OsString>) -> Result<(), String> {
         Some("--snapshot") if args.len() == 3 => {
             snapshot(&args[1].to_string_lossy(), Path::new(&args[2]))
         }
+        Some("--app") => plausibleos::apps::command_line(&args[1..]),
         #[cfg(target_os = "macos")]
         Some("--metal-test") if args.len() == 1 => plausibleos::host::metal_test(),
         #[cfg(target_os = "macos")]

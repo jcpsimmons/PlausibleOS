@@ -1,5 +1,6 @@
 pub mod accessories;
 pub mod api;
+pub mod apps;
 pub mod assets;
 mod brand;
 pub mod browser;

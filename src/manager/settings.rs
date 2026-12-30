@@ -57,6 +57,7 @@ impl Manager {
                 }
             }
         }
+        manager.watch_apps();
         manager
     }
 
@@ -93,6 +94,12 @@ impl Manager {
                 });
             }
         }
+    }
+
+    /// Start following the app catalog. Zero is never a live generation.
+    fn watch_apps(&mut self) {
+        self.apps_seen = Some(0);
+        self.sync_apps();
     }
 
     fn install(&mut self, kind: Kind) {
@@ -157,6 +164,7 @@ impl Manager {
             loaded,
             initial,
         });
+        m.watch_apps();
         m
     }
 
@@ -222,7 +230,7 @@ impl Manager {
                     t.name
                 );
                 if let Some(icon) = t.icon_kind {
-                    let _ = writeln!(s, "Icon={}", program(icon).command);
+                    let _ = writeln!(s, "Icon={}", Target::Native(icon).command());
                 }
                 if let Some(key) = t.hotkey {
                     let _ = writeln!(s, "Hotkey={}", key.0);
@@ -316,7 +324,7 @@ impl Manager {
                         x: coord(fields.next()?)?,
                         y: coord(fields.next()?)?,
                         minimized: flag(fields.next()?)?,
-                        target: Target::parse(fields.next()?)?,
+                        target: Target::saved(fields.next()?)?,
                         name: title(fields.next()?)?,
                         icon_kind: None,
                         hotkey: None,

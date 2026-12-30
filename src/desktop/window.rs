@@ -2,7 +2,10 @@
 //! itself. Keeping the normal rectangle intact while maximized also preserves
 //! fWasMaximizedBeforeMinimized without a second set of position flags.
 use super::*;
-use crate::api::Kind::*;
+use crate::{
+    api::{App, Kind::*},
+    chrome::{CAPTION, MENU},
+};
 
 pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
     match kind {
@@ -41,6 +44,7 @@ pub fn create_app(kind: Kind, profile: Option<PathBuf>) -> Box<dyn App> {
         MediaPlayer => Box::new(crate::media::MediaPlayer::default()),
         SoundRecorder => Box::new(crate::media::SoundRecorder::default()),
         Help => Box::new(crate::help::Help::new(Kind::Help)),
+        Kind::App(id) => crate::apps::create(id),
         Game(game) => game.create(profile),
     }
 }
@@ -91,6 +95,15 @@ impl Window {
             Packager => (22, 22, 501, 179, 350, 155),
             MediaPlayer => (22, 22, 398, 127, 398, 127),
             SoundRecorder => (22, 22, 317, 140, 317, 140),
+            Kind::App(_) => {
+                let (size, min, border) = match app.layout() {
+                    Some(l) => (l.size, l.min, if l.resizable { 4 } else { 1 }),
+                    None => ((320, 120), (120, 60), 4),
+                };
+                let dx = 2 * border;
+                let dy = dx + CAPTION + if app.menus().is_empty() { 0 } else { MENU };
+                (22, 22, size.0 + dx, size.1 + dy, min.0 + dx, min.1 + dy)
+            }
             Game(game) => {
                 let info = game.info();
                 let r = info.window;
@@ -121,7 +134,8 @@ impl Window {
         let fixed = matches!(
             self.kind,
             Calc | Setup | Charmap | MediaPlayer | SoundRecorder
-        ) || matches!(self.kind, Game(game) if game.info().fixed);
+        ) || matches!(self.kind, Game(game) if game.info().fixed)
+            || self.app.layout().is_some_and(|l| !l.resizable);
         let mut f = Frame {
             show_max: !fixed && self.kind != Control,
             thick: !fixed,
@@ -232,6 +246,7 @@ pub(super) fn set_tiled_rect(win: &mut Window, stack: &mut i32, w: i32, h: i32) 
                 | MediaPlayer
                 | SoundRecorder
                 | Packager
+                | Kind::App(_)
         )
     {
         return;
