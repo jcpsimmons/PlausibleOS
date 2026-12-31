@@ -188,3 +188,36 @@ fn welcome_runs_once_without_writing_program_manager_settings() {
     std::fs::remove_file(dir.join("browser-welcome.seen")).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn the_desktop_is_heard_and_the_sound_switch_silences_it() {
+    use crate::sound::{Cue, heard};
+    let mods = Mods::default();
+    let alt = Mods { alt: true, ..mods };
+    let mut d = Desktop::new(1066, 800);
+    heard();
+    d.launch(Kind::Clock);
+    d.event(Input::Tick(40));
+    assert!(heard().is_empty());
+    let mut hear = |input: Input| {
+        d.event(input);
+        heard()
+    };
+    assert_eq!(hear(Input::Key(Key::Char('s'), alt)), [Cue::Menu]);
+    assert_eq!(hear(Input::Key(Key::Down, mods)), [Cue::Tick]);
+    assert_eq!(hear(Input::Key(Key::Escape, mods)), [Cue::Select]);
+    let cmd = Mods { cmd: true, ..mods };
+    assert_eq!(hear(Input::Key(Key::Char('m'), cmd)), [Cue::Minimize]);
+    assert_eq!(hear(Input::About), [Cue::Notice]);
+    assert_eq!(hear(Input::Key(Key::Enter, mods)), [Cue::Press]);
+    assert_eq!(hear(Input::Tick(80)), []);
+}
+
+#[test]
+fn a_game_opens_in_the_middle_of_a_large_desktop() {
+    let mut d = Desktop::new(1066, 800);
+    d.launch(Kind::Game(crate::games::Game::Ski));
+    let r = d.active_client().unwrap();
+    assert!((r.x + r.w / 2 - 533).abs() < 8, "{r:?}");
+    assert!((r.y + r.h / 2 - 400).abs() < 40, "{r:?}");
+}

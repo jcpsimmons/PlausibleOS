@@ -472,6 +472,7 @@ pub extern "C" fn pos_boot(width: u32, height: u32, density: f64, reference: i32
     } else {
         let mut desktop = Desktop::with_profile(w, h);
         desktop.attach_printer();
+        crate::sound::attach();
         desktop
     };
     SESSION.set(Some(Session {

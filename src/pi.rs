@@ -530,6 +530,10 @@ impl Pi {
             if let Err(e) = r {
                 self.fail(e);
             }
+            // Quiet between tool calls, heard once Pi has finished or asks.
+            if self.job.is_none() {
+                crate::sound::play(crate::sound::Cue::Reply);
+            }
         }
     }
     fn configure(&mut self) {

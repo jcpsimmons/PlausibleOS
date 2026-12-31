@@ -266,6 +266,11 @@ impl Desktop {
             win.normal = normal;
             win.maxed = maxed
         }
+        if let Kind::Game(_) = kind {
+            // Games place themselves on a VGA screen. Keep them centered.
+            win.normal.x += (w - 640) / 2;
+            win.normal.y += (h - 480) / 2;
+        }
         win.clamp(w, h);
         let iconic = win.app.iconic();
         let id = self.windows.insert(win);

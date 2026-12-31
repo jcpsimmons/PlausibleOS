@@ -2,6 +2,7 @@
 //! A mouse capture belongs to the original handle until up or cancel,
 //! even if the pointer leaves the client or changes the active window.
 use super::*;
+use crate::sound::{self, Cue};
 /// The Mac sends a key and optionally its printable counterpart. Swallow
 /// only a matching accelerator, never a subsequent IME composition.
 fn paired_char(key: Key, m: Mods) -> Option<char> {
@@ -12,6 +13,64 @@ fn paired_char(key: Key, m: Mods) -> Option<char> {
         Key::Char(ch) => Some(ch),
         Key::Space => Some(' '),
         _ => None,
+    }
+}
+/// What is on screen, to tell what an input sounded like.
+struct Sights {
+    asking: Option<Cue>,
+    ringing: bool,
+    picking: bool,
+    windows: usize,
+    icons: usize,
+    maxed: usize,
+    menu: Option<(Option<usize>, i32)>,
+    item: Option<usize>,
+    game: bool,
+    active: Option<Handle>,
+}
+impl Sights {
+    /// One sound at most, for the largest change.
+    fn since(self, old: Self, click: bool) -> Option<Cue> {
+        if self.asking != old.asking {
+            return if self.ringing {
+                None
+            } else {
+                self.asking.or(Some(Cue::Press))
+            };
+        }
+        Some(if self.windows != old.windows {
+            if self.windows > old.windows {
+                Cue::Open
+            } else {
+                Cue::Close
+            }
+        } else if self.icons != old.icons {
+            if self.icons > old.icons {
+                Cue::Minimize
+            } else {
+                Cue::Restore
+            }
+        } else if self.maxed != old.maxed {
+            if self.maxed > old.maxed {
+                Cue::Restore
+            } else {
+                Cue::Minimize
+            }
+        } else if self.picking != old.picking {
+            if self.picking { Cue::Open } else { Cue::Press }
+        } else if self.active != old.active {
+            Cue::Switch
+        } else if self.menu.is_some() && self.menu != old.menu {
+            Cue::Menu
+        } else if self.menu.is_some() && self.item != old.item {
+            Cue::Tick
+        } else if old.menu.is_some() && self.menu.is_none() {
+            Cue::Select
+        } else if click && !self.game && self.menu.is_none() {
+            Cue::Tap
+        } else {
+            return None;
+        })
     }
 }
 impl Desktop {
@@ -26,8 +85,33 @@ impl Desktop {
                 Mouse::Middle => Mouse::Middle,
             };
         }
+        let click = matches!(input, Input::Down(..));
+        let before = self.sights();
         self.route(input);
+        if let Some(cue) = self.sights().since(before, click) {
+            sound::play(cue);
+        }
         std::mem::take(&mut self.host)
+    }
+    fn sights(&self) -> Sights {
+        let active = self.active();
+        Sights {
+            asking: self.dialog.as_ref().map(Dialog::cue),
+            // An alarm already rings the Mac's own bell.
+            ringing: self.host.iter().any(|a| matches!(a, HostAction::Beep)),
+            picking: self.file_dialog.is_some() || self.task_list.is_some(),
+            windows: self.z.len(),
+            icons: self
+                .z
+                .iter()
+                .filter(|&&id| self.win(id).icon.is_some())
+                .count(),
+            maxed: self.z.iter().filter(|&&id| self.win(id).maxed).count(),
+            menu: self.popup.as_ref().map(|p| (p.menu, p.r.x)),
+            item: self.popup.as_ref().and_then(|p| p.selected),
+            game: active.is_some_and(|id| matches!(self.win(id).kind, Kind::Game(_))),
+            active,
+        }
     }
     fn route(&mut self, input: Input) {
         match input {

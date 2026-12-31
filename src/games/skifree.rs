@@ -4,10 +4,12 @@
 //! and gives chase. 3000 m is the way out.
 pub mod art;
 pub mod logic;
+mod sound;
 
-use crate::{api::*, games, games::panel::Panel, gdi::*};
+use crate::{api::*, games, games::panel::Panel, gdi::*, sound::Cue};
 use art::*;
 use logic::{BAR_H, Keys, Kind, Run, SCENE_H, SKIER_Y, State, VIEW_W};
+use sound::Before;
 use std::path::PathBuf;
 
 const CLIENT_W: i32 = VIEW_W;
@@ -36,6 +38,9 @@ pub struct Ski {
     best: Option<(u32, u32)>,
     panel: Option<Panel>,
     last_tick: Option<u64>,
+    muted: bool,
+    /// Seconds until the yeti's next footstep.
+    footstep: f32,
 }
 
 impl Ski {
@@ -59,6 +64,8 @@ impl Ski {
         };
         Self {
             run: Run::new(seed),
+            muted: get("Muted") == Some(1),
+            footstep: 0.0,
             path,
             fixed_seed,
             held: Keys::default(),
@@ -90,6 +97,36 @@ impl Ski {
         self.facing = 0;
         self.paused = false;
         self.recorded = false;
+        self.footstep = 0.0;
+        self.play(Cue::Start);
+    }
+
+    fn play(&self, cue: Cue) {
+        if !self.muted {
+            crate::sound::play(cue);
+        }
+    }
+
+    fn toggle_sound(&mut self) {
+        self.muted = !self.muted;
+        self.store();
+        self.play(Cue::Token);
+    }
+
+    // The yeti's footsteps, once he has finished roaring.
+    fn stalk(&mut self, woke: bool, dt: f32) {
+        if woke {
+            self.footstep = 1.0;
+            return;
+        }
+        let Some(stride) = sound::stride(&self.run).filter(|_| !self.run.over()) else {
+            return;
+        };
+        self.footstep -= dt;
+        if self.footstep <= 0.0 {
+            self.footstep = stride;
+            self.play(Cue::Step);
+        }
     }
 
     fn store(&self) {
@@ -99,8 +136,11 @@ impl Ski {
             values.push(("BestDistance".into(), distance.to_string()));
             values.push(("BestScore".into(), score.to_string()));
         }
+        if self.muted {
+            values.push(("Muted".into(), "1".into()));
+        }
         if let Err(error) = games::save_values(path, &values) {
-            eprintln!("Could not save Plausible Ski best run. {error}");
+            eprintln!("Could not save Plausible Ski settings. {error}");
         }
     }
 
@@ -151,6 +191,7 @@ impl Ski {
         match command {
             "new" => self.new_run(),
             "pause" => self.toggle_pause(),
+            "sound" => self.toggle_sound(),
             "best" => self.show_best(),
             "exit" => return Action::Close,
             "about" => {
@@ -178,6 +219,10 @@ impl Ski {
                 } else {
                     self.toggle_pause();
                 }
+                return Action::None;
+            }
+            Key::Char('m' | 'M') => {
+                self.toggle_sound();
                 return Action::None;
             }
             Key::Char('p' | 'P') => {
@@ -412,6 +457,7 @@ impl App for Ski {
                 vec![
                     Item::new("&New run\tF2", "new"),
                     Item::new("&Pause\tP", "pause").checked(self.paused),
+                    Item::new("&Sound\tM", "sound").checked(!self.muted),
                     Item::sep(),
                     Item::new("Best &run...", "best"),
                     Item::sep(),
@@ -487,7 +533,13 @@ impl App for Ski {
                 } else {
                     self.facing = 0;
                 }
+                let before = Before::new(&self.run);
                 self.run.step(self.held, dt);
+                let cues = before.cues(&self.run);
+                for &cue in &cues {
+                    self.play(cue);
+                }
+                self.stalk(cues.contains(&Cue::Yeti), dt);
                 self.record();
             }
             return Action::None;
@@ -619,6 +671,26 @@ mod tests {
             assert_eq!(game.run().x, x);
             assert!(game.run().y > y);
         }
+    }
+
+    #[test]
+    fn mute_is_remembered_and_keeps_the_records() {
+        let dir = std::env::temp_dir().join(format!("plausible-ski-mute-{}", std::process::id()));
+        let path = dir.join("SKI.INI");
+        let mut game = Ski::new(Some(path.clone()));
+        assert!(!game.muted);
+        game.best = Some((2300, 5000));
+        game.event(
+            Event::Key(Key::Char('m'), Mods::default()),
+            CLIENT_W,
+            CLIENT_H,
+        );
+        let mut game = Ski::new(Some(path.clone()));
+        assert!(game.muted);
+        assert_eq!(game.best, Some((2300, 5000)));
+        game.event(Event::Command("sound"), CLIENT_W, CLIENT_H);
+        assert!(!Ski::new(Some(path)).muted);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
