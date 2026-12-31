@@ -1,12 +1,20 @@
-# Runs only when a version tag is pushed. Publishes a DRAFT release.
+# Runs when a version tag is pushed or manually dispatched.
+# Signed and notarized builds publish automatically and update the Homebrew tap
+# when HOMEBREW_TAP_TOKEN is configured. Otherwise a draft release is created.
 name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish instead of creating a draft"
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
-  draft:
+  release:
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -16,10 +24,16 @@ jobs:
       CARGO_BUILD_JOBS: "4"
     steps:
       - uses: actions/checkout@v4
-      - name: Check the tag against Cargo.toml
+      - name: Resolve version tag
+        id: version
         run: |
           version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
-          test "$GITHUB_REF_NAME" = "v$version"
+          tag="v$version"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal
@@ -27,6 +41,7 @@ jobs:
       - name: Test
         run: cargo test --locked
       - name: Import signing material, when configured
+        id: signing
         env:
           CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -36,7 +51,8 @@ jobs:
         run: |
           if [[ -z $CERTIFICATE ]]; then
             echo "SIGN_IDENTITY=-" >>"$GITHUB_ENV"
-            echo "::warning::No signing certificate. This draft is ad-hoc signed."
+            echo "notarized=false" >>"$GITHUB_OUTPUT"
+            echo "::warning::No signing certificate. This release is ad-hoc signed and stays a draft."
             exit 0
           fi
           keychain="$RUNNER_TEMP/release.keychain-db"
@@ -55,17 +71,58 @@ jobs:
               --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
             echo "NOTARY_PROFILE=plausibleos" >>"$GITHUB_ENV"
             echo "NOTARY_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
+            echo "notarized=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "notarized=false" >>"$GITHUB_OUTPUT"
+            echo "::warning::Apple notarization secrets missing. This release stays a draft."
           fi
       - name: Build, sign and package
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: ./scripts/release.sh
-      - name: Attach to a draft release
+      - name: Create GitHub release
+        id: gh_release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTARIZED: ${{ steps.signing.outputs.notarized }}
+          FORCE_PUBLISH: ${{ inputs.publish || false }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/release/* --draft --verify-tag \
-            --title "PlausibleOS ${GITHUB_REF_NAME#v}" --generate-notes
+          flags=(--title "PlausibleOS $VERSION" --generate-notes)
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          if [[ $NOTARIZED == true || $FORCE_PUBLISH == true ]]; then
+            echo "published=true" >>"$GITHUB_OUTPUT"
+          else
+            flags+=(--draft)
+            echo "published=false" >>"$GITHUB_OUTPUT"
+          fi
+          gh release create "$TAG" dist/release/* "${flags[@]}"
+      - name: Update Homebrew tap
+        if: steps.gh_release.outputs.published == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ -z $HOMEBREW_TAP_TOKEN ]]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is missing. Update jcpsimmons/homebrew-tap manually."
+            exit 0
+          fi
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/jcpsimmons/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          mkdir -p "$RUNNER_TEMP/tap/Casks"
+          cp dist/release/plausibleos.rb "$RUNNER_TEMP/tap/Casks/plausibleos.rb"
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/plausibleos.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "plausibleos $VERSION"
+            git push
+          fi
       - name: Remove the temporary keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true

@@ -34,12 +34,14 @@ $('#max').onclick = e => {
   e.target.title = full ? 'Restore' : 'Maximize';
   e.target.setAttribute('aria-label',e.target.title);
 };
-$('#copy').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($('code').textContent);
-    $('#status').textContent = 'Copied';
-  } catch { $('#status').textContent = 'Select the command and copy it.'; }
-};
+for (const button of document.querySelectorAll('.copy')) {
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+      $('#status').textContent = 'Copied';
+    } catch { $('#status').textContent = 'Select the command and copy it.'; }
+  };
+}
 // docs/bounties.json, copied by build-site.sh. The buttons work without it.
 fetch('bounties.json').then(r => r.ok ? r.json() : Promise.reject()).then(board => {
   const list = $('#bounties');

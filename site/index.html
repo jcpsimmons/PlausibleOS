@@ -22,6 +22,7 @@
 <div class="workspace">
 <aside aria-label="Programs">
 <a href="#main"><img src="progman.ico" alt=""><span>Main</span></a>
+<a href="/play/"><img src="mplayer.ico" alt=""><span>Play</span></a>
 <a href="#install"><img src="setup.ico" alt=""><span>Setup</span></a>
 <a href="#pi"><img src="pi.ico" alt=""><span>Pi</span></a>
 <a href="#screens"><img src="notepad.ico" alt=""><span>Screens</span></a>
@@ -38,16 +39,19 @@
 <h2>Security thru obscurity.</h2>
 <p>Windows 3.1 has a coding agent now.</p>
 <p>Program Manager, Paintbrush, Notepad and Pi run inside one native Mac app. Rust draws the desktop. Metal puts it on your screen.</p>
-<div class="actions"><a class="button primary" href="#install"><u>G</u>et PlausibleOS</a><a class="button" href="#pi">Meet <u>P</u>i</a><a class="button" href="#involved">Get <u>i</u>nvolved</a></div>
+<div class="actions"><a class="button primary" href="/play/">Try in <u>b</u>rowser</a><a class="button" href="#install"><u>G</u>et PlausibleOS</a><a class="button" href="#pi">Meet <u>P</u>i</a><a class="button" href="#involved">Get <u>i</u>nvolved</a></div>
 </div>
 <div class="box"><img src="RetailBox.png" alt="PlausibleOS Version 3.1 with a Best Buy sticker for $89.99"></div>
 </section>
 <section id="install" hidden>
 <h2>Setup for Apple Silicon</h2>
-<p>Download the source, unzip it and open Terminal in the extracted folder. You'll need macOS 12 or newer, Rust and Apple's command line tools.</p>
-<div class="actions"><a class="button primary" href="https://github.com/jcpsimmons/PlausibleOS/archive/refs/heads/master.zip">Download source (.zip)</a><a class="button" href="https://github.com/jcpsimmons/PlausibleOS#try-it">Build instructions</a></div>
-<div class="command"><code>./scripts/build-app.sh</code><button id="copy">Copy</button></div>
-<p>Double-click <b>dist/PlausibleOS.app</b> in Finder.</p>
+<p>PlausibleOS needs an Apple Silicon Mac running macOS 12 or newer, or you can run the desktop in a browser tab right now.</p>
+<div class="actions"><a class="button primary" href="/play/">Try in browser</a><a class="button" href="https://github.com/jcpsimmons/PlausibleOS/releases/latest/download/PlausibleOS-arm64.dmg">Download DMG</a><a class="button" href="https://github.com/jcpsimmons/PlausibleOS#try-it">Build instructions</a></div>
+<p>With Homebrew, once the cask is published.</p>
+<div class="command"><code>brew install --cask jcpsimmons/tap/plausibleos</code><button class="copy">Copy</button></div>
+<p>Or build from source with Rust and Apple's command line tools.</p>
+<div class="command"><code>./scripts/build-app.sh</code><button class="copy">Copy</button></div>
+<p>Double-click <b>dist/PlausibleOS.app</b> in Finder. <a href="https://github.com/jcpsimmons/PlausibleOS/archive/refs/heads/master.zip">Download source (.zip)</a></p>
 <p><a href="#screens">See the desktop</a> &nbsp; <a href="#main">Back to Main</a></p>
 </section>
 <section id="pi" hidden>
@@ -60,8 +64,10 @@
 <section id="screens" hidden>
 <h2>The desktop</h2>
 <div class="pair"><div><img src="PlausibleOS.png" alt="PlausibleOS Dark with Pi in Main"></div><div><img src="Wallpaper.png" alt="Janus wallpaper"></div></div>
+<p>Plausible Ski, Janus Patience and Declassify ship in the Games group with sound. Control Panel adds Starfield and Mystify screen savers.</p>
+<div class="pair"><div><img src="skifree-descent.png" alt="Plausible Ski downhill run with the Thermal Yeti"></div><div><img src="declassify-marked.png" alt="Declassify mine puzzle on a censored page"></div></div>
+<p>Shareware installs sandboxed WebAssembly apps. Terminal calls PDL Net bulletin boards, including the Cold Aisle Run door game. Janus Navigator opens <a href="https://win.pdl.wtf/">win.pdl.wtf</a> on first launch.</p>
 <p>Prefer the original colors? Select <b>Control Panel → Settings → Color → Windows Default</b>.</p>
-<p>Janus Navigator opens <a href="https://win.pdl.wtf/">win.pdl.wtf</a> the first time you launch PlausibleOS.</p>
 <a class="button" href="#main">Back to Main</a>
 </section>
 <section id="involved" hidden>
