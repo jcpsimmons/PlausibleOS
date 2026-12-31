@@ -1,6 +1,7 @@
 //! PDL Net, the bulletin board for PlausibleOS. One thread serves one caller,
 //! so a slow or hostile line can only hold up itself.
 pub mod conn;
+mod door;
 pub mod limit;
 mod session;
 pub mod store;
@@ -42,6 +43,7 @@ pub struct Limits {
     pub mail: Rate,
     pub pages: Rate,
     pub wall: Rate,
+    pub doors: Rate,
     /// Bytes from one connection.
     pub flood: Rate,
     pub handshake: Duration,
@@ -63,6 +65,7 @@ impl Default for Limits {
             mail: Rate::new(10, 600),
             pages: Rate::new(6, 60),
             wall: Rate::new(3, 600),
+            doors: Rate::new(20, 600),
             flood: Rate::new(32 * 1024, 10),
             handshake: Duration::from_secs(10),
             login: Duration::from_secs(180),
@@ -125,6 +128,7 @@ struct Limiters {
     mail: Limiter,
     pages: Limiter,
     wall: Limiter,
+    doors: Limiter,
 }
 
 struct Shared {
@@ -244,6 +248,7 @@ impl Server {
                 mail: Limiter::new(l.mail),
                 pages: Limiter::new(l.pages),
                 wall: Limiter::new(l.wall),
+                doors: Limiter::new(l.doors),
             },
             limits: l,
             gate: Gate::default(),

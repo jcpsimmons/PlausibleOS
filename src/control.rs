@@ -27,6 +27,28 @@ pub(crate) const DEFAULT_COLORS: [Color; 21] = [
     0xc0c0c0, WHITE, 0x000080, WHITE, 0xc0c0c0, 0x808080, 0xc0c0c0, BLACK, BLACK, WHITE,
 ];
 
+/// Built-in desktop screen savers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Saver {
+    #[default]
+    None,
+    Starfield,
+    Mystify,
+}
+impl Saver {
+    pub const ALL: [Self; 3] = [Self::None, Self::Starfield, Self::Mystify];
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::None => "(None)",
+            Self::Starfield => "Starfield Simulation",
+            Self::Mystify => "Mystify Your Mind",
+        }
+    }
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.name() == name)
+    }
+}
+
 /// Replaces Get/WriteProfileString and SystemParametersInfo. All GUI
 /// messages and painting run on the same thread. Each GUI thread
 /// (including a parallel test) gets its own settings.
@@ -43,6 +65,7 @@ struct Settings {
     blink: Option<u64>,
     tile: bool,
     timeout: i32,
+    saver: Saver,
 }
 
 impl Settings {
@@ -59,6 +82,7 @@ impl Settings {
         blink: None,
         tile: true,
         timeout: 2,
+        saver: Saver::None,
     };
 }
 thread_local! {
@@ -113,6 +137,11 @@ pub const fn brand_color(color: Color) -> Color {
 
 pub fn sound_enabled() -> bool {
     SETTINGS.get().sound
+}
+
+pub fn screen_saver() -> (Saver, u64) {
+    let s = SETTINGS.get();
+    (s.saver, s.timeout.clamp(1, 99) as u64 * 60_000)
 }
 
 pub fn double_click_ms() -> u64 {

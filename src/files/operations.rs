@@ -44,6 +44,7 @@ pub(super) enum Operation {
     Rename,
     Copy,
     Move,
+    Delete,
 }
 impl Operation {
     pub fn title(self) -> &'static str {
@@ -52,8 +53,27 @@ impl Operation {
             Self::Rename => "Rename",
             Self::Copy => "Copy",
             Self::Move => "Move",
+            Self::Delete => "Delete",
         }
     }
+}
+
+#[cfg(test)]
+type TrashHook = fn(&Path) -> io::Result<()>;
+#[cfg(test)]
+std::thread_local! {
+    static TRASH_HOOK: std::cell::Cell<Option<TrashHook>> = const { std::cell::Cell::new(None) };
+}
+#[cfg(test)]
+pub(super) fn set_trash_for_test(hook: Option<TrashHook>) {
+    TRASH_HOOK.set(hook);
+}
+fn move_to_trash(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    if let Some(hook) = TRASH_HOOK.get() {
+        return hook(path);
+    }
+    fs::trash(path)
 }
 
 /// POSIX identity, including the inode change time so stale file names
@@ -373,6 +393,18 @@ impl Plan {
         from: &str,
         to: &str,
     ) -> io::Result<Self> {
+        if op == Operation::Delete {
+            let src = Source::new(list, from)?;
+            let folder = Folder::open(&list.location.path)?;
+            let dest = src.path.clone();
+            return Ok(Self {
+                op,
+                src: Some(src),
+                dest,
+                folder,
+                names: vec![],
+            });
+        }
         let mut dest = qualify(to, &list.location, home)?;
         let src = if op == Operation::Create {
             if Some(Folder::open(&list.location.path)?.identity()?) != list.folder_id {
@@ -439,6 +471,13 @@ impl Plan {
         self.folder.verify()?;
         if let Some(source) = &self.src {
             let file = source.open()?;
+            if self.op == Operation::Delete {
+                // Re-checked both directory identity and file Stamp above.
+                // Never fall back to a permanent delete.
+                drop(file);
+                move_to_trash(&source.path)?;
+                return Ok(source.path.clone());
+            }
             let target = &self.names[0];
             if self.op == Operation::Copy {
                 copy_file(source, &file, &self.folder.fd, target)?;
@@ -463,7 +502,11 @@ impl Plan {
     /// Start only on a confirmed Yes. No blocking copy runs on the event loop.
     pub fn start(self) -> io::Result<Receiver<io::Result<PathBuf>>> {
         let (send, recv) = mpsc::channel();
+        #[cfg(test)]
+        let hook = TRASH_HOOK.get();
         crate::platform::spawn(self.op.title(), move || {
+            #[cfg(test)]
+            TRASH_HOOK.set(hook);
             let _ = send.send(self.execute());
         })?;
         Ok(recv)

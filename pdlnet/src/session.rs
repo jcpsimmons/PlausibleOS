@@ -401,6 +401,7 @@ impl Session<'_> {
             row('W', "Who is online", format!("{online} here now"));
             row('O', "One line wall", "Leave a line for everybody".into());
             row('N', "Net send", "Message somebody who is online".into());
+            row('D', "Door games", "Play Cold Aisle Run".into());
             row('A', "Your account", "Password, text, do not disturb".into());
             if self.user.sysop {
                 row('S', "Sysop", "Bans, boards and the log".into())
@@ -421,9 +422,47 @@ impl Session<'_> {
                 'w' => self.who()?,
                 'o' => self.wall()?,
                 'n' => self.send()?,
+                'd' => self.doors()?,
                 'a' => self.account()?,
                 's' if self.user.sysop => self.sysop()?,
                 'g' => return Ok(()),
+                _ => {}
+            }
+        }
+    }
+
+    fn doors(&mut self) -> Step {
+        loop {
+            self.refresh()?;
+            self.title("Door games");
+            let mut page = String::from("\r\n");
+            page += &format!(
+                "   {DIM}[{GOLD}P{DIM}] {LIGHT}{:<20}{TEAL}Play Cold Aisle Run{OFF}\r\n",
+                "Cold Aisle Run"
+            );
+            page += &format!(
+                "   {DIM}[{GOLD}H{DIM}] {LIGHT}{:<20}{TEAL}Top ten runs{OFF}\r\n",
+                "High scores"
+            );
+            page += &format!(
+                "   {DIM}[{GOLD}Q{DIM}] {LIGHT}{:<20}{TEAL}Back to main menu{OFF}\r\n\r\n",
+                "Return"
+            );
+            self.c.put(&page);
+            let key = self.c.ask_key(&format!("{MINT} Your choice:{OFF} "))?;
+            self.c.put("\r\n");
+            let Key::Char(ch) = key else { continue };
+            match ch.to_ascii_lowercase() {
+                'p' => {
+                    if !self.shared.rate.doors.take(&self.user.id.to_string()) {
+                        self.warn("Too many runs right now. Wait a while.");
+                        self.pause()?;
+                        continue;
+                    }
+                    crate::door::play(self.shared, self.c, &self.user)?;
+                }
+                'h' => crate::door::high_scores(self.shared, self.c, &self.user)?,
+                'q' => return Ok(()),
                 _ => {}
             }
         }

@@ -41,7 +41,7 @@ impl Confirm {
     /// WFCOPY.C ConfirmDialog. Include both resolved Mac paths and require
     /// an explicit Yes, including for Create Directory and Copy. The native
     /// single-file operation has no Yes to All button.
-    fn new(plan: Plan) -> Self {
+    fn new(plan: Plan, op: Operation) -> Self {
         let mut lines = vec![];
         let mut wrap = |text: String| {
             let mut line = String::new();
@@ -60,7 +60,11 @@ impl Confirm {
         if let Some(src) = plan.source() {
             wrap(format!("From: {}", src.display()));
         }
-        wrap(format!("To: {}", plan.dest.display()));
+        if op == Operation::Delete {
+            wrap("Move to Trash. It can be put back later.".into());
+        } else {
+            wrap(format!("To: {}", plan.dest.display()));
+        }
         let mut pos = Position::default();
         pos.open(Rect::new(
             74,
@@ -87,6 +91,7 @@ impl Confirm {
             Operation::Rename => "Confirm File Rename",
             Operation::Move => "Confirm File Move",
             Operation::Copy => "Confirm File Copy",
+            Operation::Delete => "Confirm File Delete",
         };
         dialogs::frame(c, p, title, true);
         for (row, line) in self
@@ -179,21 +184,26 @@ pub(super) struct SuperDialog {
 
 impl SuperDialog {
     fn new(op: Operation, loc: &Location, name: &str) -> Self {
-        let create = op == Operation::Create;
+        let single = matches!(op, Operation::Create | Operation::Delete);
         let mut pos = Position::default();
-        pos.open(if create {
+        pos.open(if single {
             Rect::new(28, 9, 360, 131)
         } else {
             Rect::new(76, 72, 414, 133)
         });
         let mut from = Field::default();
         from.set_text(&operations::check_escapes(name));
+        let mut to = Field::default();
+        if op == Operation::Delete {
+            to.set_text(&operations::check_escapes(name));
+            to.select_all();
+        }
         let current = loc.title();
         let mut dir = current.trim_end_matches("*.*");
         if dir.len() > 3 {
             dir = dir.trim_end_matches('\\');
         }
-        let available = if create { 270 } else { 318 };
+        let available = if single { 270 } else { 318 };
         let current = format!(
             "Current Directory: {}",
             compact_path(dir, available - LABEL.width("Current Directory: %s"))
@@ -203,7 +213,7 @@ impl SuperDialog {
             pos,
             current,
             from,
-            to: Field::default(),
+            to,
             focus: Control::To,
             pressed: None,
             clipboard: false,
@@ -212,21 +222,21 @@ impl SuperDialog {
         }
     }
     fn name_rect(&self) -> Rect {
-        if self.op == Operation::Create {
+        if matches!(self.op, Operation::Create | Operation::Delete) {
             NAME
         } else {
             TO
         }
     }
     fn buttons(&self) -> [(Control, Rect, &'static str); 3] {
-        let create = self.op == Operation::Create;
-        let x = if create { 280 } else { 329 };
+        let single = matches!(self.op, Operation::Create | Operation::Delete);
+        let x = if single { 280 } else { 329 };
         [
             (Control::Accept, Rect::new(x, 34, 70, 23), "OK"),
             (Control::Cancel, Rect::new(x, 61, 70, 23), "Cancel"),
             (
                 Control::Help,
-                Rect::new(x, if create { 94 } else { 96 }, 70, 23),
+                Rect::new(x, if single { 94 } else { 96 }, 70, 23),
                 "&Help",
             ),
         ]
@@ -237,7 +247,7 @@ impl SuperDialog {
         if self.name_rect().contains(x, y) {
             return Some(Control::To);
         }
-        if self.op != Operation::Create && FROM.contains(x, y) {
+        if !matches!(self.op, Operation::Create | Operation::Delete) && FROM.contains(x, y) {
             return Some(Control::From);
         }
         if self.op == Operation::Copy {
@@ -273,6 +283,8 @@ impl SuperDialog {
         c.pop_clip();
         if self.op == Operation::Create {
             dialogs::label(c, p.x + 10, p.y + 61, "&Name:");
+        } else if self.op == Operation::Delete {
+            dialogs::label(c, p.x + 10, p.y + 61, "&Delete:");
         } else {
             dialogs::label(c, p.x + 10, p.y + 55, "&From:");
             self.from.draw(
@@ -295,6 +307,7 @@ impl SuperDialog {
                 Operation::Move => "Moving...",
                 Operation::Copy => "Copying...",
                 Operation::Rename => "Renaming...",
+                Operation::Delete => "Moving to Trash...",
             };
             c.text(p.x + 10, p.y + 103, status, LABEL, BLACK);
         } else if self.op == Operation::Copy {
@@ -348,7 +361,7 @@ impl SuperDialog {
     fn tab(&mut self, back: bool) {
         use Control::*;
         let order: &[Control] = match self.op {
-            Operation::Create => &[To, Accept, Cancel, Help],
+            Operation::Create | Operation::Delete => &[To, Accept, Cancel, Help],
             Operation::Copy => &[To, Clipboard, Accept, Cancel, Help, From],
             _ => &[To, Accept, Cancel, Help, From],
         };
@@ -364,6 +377,9 @@ impl SuperDialog {
             }
             Operation::Move => "Enter a new file name or a directory on the same volume.",
             Operation::Rename => "Enter a new name in the current directory.",
+            Operation::Delete => {
+                "Move one regular file to the Trash. Files are never permanently deleted."
+            }
         };
         Action::Message(
             self.op.title().into(),
@@ -440,11 +456,14 @@ impl Files {
             }
         };
         let title = dlg.op.title();
+        let op = dlg.op;
         self.operation = None;
         self.refresh();
         match result {
             Ok(dest) => {
-                self.reselect = Some(dest);
+                if op != Operation::Delete {
+                    self.reselect = Some(dest);
+                }
                 Action::None
             }
             Err(err) => Action::Message(title.into(), err.to_string()),
@@ -494,9 +513,10 @@ impl Files {
             Event::Key(Key::Escape, _) => Some(Cancel),
             Event::Key(Key::F(1), _) => Some(Help),
             Event::Key(Key::Char(ch), m) if m.alt => match ch {
-                't' if dlg.op != Operation::Create => Some(To),
+                't' if !matches!(dlg.op, Operation::Create | Operation::Delete) => Some(To),
                 'n' if dlg.op == Operation::Create => Some(To),
-                'f' if dlg.op != Operation::Create => Some(From),
+                'd' if dlg.op == Operation::Delete => Some(To),
+                'f' if !matches!(dlg.op, Operation::Create | Operation::Delete) => Some(From),
                 'c' if dlg.op == Operation::Copy => Some(Clipboard),
                 'h' => Some(Help),
                 _ => None,
@@ -556,14 +576,13 @@ impl Files {
                         Err(e) => result = Action::Message(dlg.op.title().into(), e.to_string()),
                     }
                 } else {
-                    match Plan::prepare(
-                        dlg.op,
-                        &self.list,
-                        &self.home,
-                        dlg.from.text(),
-                        dlg.to.text(),
-                    ) {
-                        Ok(plan) => dlg.confirm = Some(Confirm::new(plan)),
+                    let (from, to) = if dlg.op == Operation::Delete {
+                        (dlg.to.text(), "")
+                    } else {
+                        (dlg.from.text(), dlg.to.text())
+                    };
+                    match Plan::prepare(dlg.op, &self.list, &self.home, from, to) {
+                        Ok(plan) => dlg.confirm = Some(Confirm::new(plan, dlg.op)),
                         Err(e) => result = Action::Message(dlg.op.title().into(), e.to_string()),
                     }
                 }

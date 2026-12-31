@@ -35,6 +35,7 @@ const PATTERN: Rect = Rect::new(61, 50, 158, 20);
 const EDIT: Rect = Rect::new(82, 73, 105, 23);
 const FAST: Rect = Rect::new(23, 122, 205, 18);
 const SAVER: Rect = Rect::new(61, 169, 158, 20);
+const TEST_SAVER: Rect = Rect::new(261, 161, 77, 23);
 const WALL: Rect = Rect::new(61, 237, 109, 20);
 const CENTER: Rect = Rect::new(24, 263, 65, 14);
 const TILE: Rect = Rect::new(100, 263, 50, 14);
@@ -200,7 +201,13 @@ impl DesktopDialog {
                 self.profile.patterns.items.len(),
                 self.profile.patterns.current,
             ),
-            Focus::Saver => (SAVER, 1, Some(0)),
+            Focus::Saver => (
+                SAVER,
+                super::Saver::ALL.len(),
+                super::Saver::ALL
+                    .iter()
+                    .position(|&s| s == self.staged.saver),
+            ),
             Focus::Wall => (
                 WALL,
                 self.profile.wall.count(),
@@ -225,6 +232,10 @@ impl DesktopDialog {
             }
         } else if self.focus == Focus::Pattern {
             self.profile.patterns.current = Some(i);
+        } else if self.focus == Focus::Saver
+            && let Some(&saver) = super::Saver::ALL.get(i)
+        {
+            self.staged.saver = saver;
         }
     }
 
@@ -240,6 +251,7 @@ impl DesktopDialog {
                 settings.wrap_titles = self.staged.wrap_titles;
                 settings.blink = self.staged.blink;
                 settings.timeout = self.staged.timeout;
+                settings.saver = self.staged.saver;
                 settings.tile = self.staged.tile;
                 settings.pattern = self.profile.patterns.bits();
                 SETTINGS.set(settings);
@@ -283,6 +295,10 @@ impl DesktopDialog {
                     'n' => Focus::Pattern,
                     'p' => Focus::Edit,
                     'a' => Focus::Saver,
+                    'e' if self.staged.saver != super::Saver::None => {
+                        self.request = Some(Action::PreviewSaver(self.staged.saver));
+                        return false;
+                    }
                     'd' => Focus::Number(0),
                     'f' => Focus::Wall,
                     'c' | 't' => Focus::Mode,
@@ -332,7 +348,7 @@ impl DesktopDialog {
                 Focus::Mode if matches!(k, Key::Left | Key::Right) => {
                     self.staged.tile = k == Key::Right
                 }
-                Focus::Pattern | Focus::Wall
+                Focus::Pattern | Focus::Wall | Focus::Saver
                     if matches!(
                         k,
                         Key::Down | Key::Up | Key::Home | Key::End | Key::PageUp | Key::PageDown
@@ -341,6 +357,11 @@ impl DesktopDialog {
                     let next = if self.focus == Focus::Pattern {
                         let patterns = &self.profile.patterns;
                         move_index(k, patterns.current, patterns.items.len(), 6)
+                    } else if self.focus == Focus::Saver {
+                        let current = super::Saver::ALL
+                            .iter()
+                            .position(|&s| s == self.staged.saver);
+                        move_index(k, current, super::Saver::ALL.len(), 6)
                     } else {
                         let wall = &self.profile.wall;
                         let mut next = move_index(k, Some(wall.index), wall.count(), 6);
@@ -377,6 +398,10 @@ impl DesktopDialog {
             if f == Focus::Button(1) || self.change_focus(f) {
                 self.held = Some((f, true))
             }
+            return;
+        }
+        if TEST_SAVER.contains(x, y) && self.staged.saver != super::Saver::None {
+            self.request = Some(Action::PreviewSaver(self.staged.saver));
             return;
         }
         for (rect, f) in [
@@ -543,7 +568,7 @@ impl Modal for DesktopDialog {
                 "",
                 "The grid, icons and cursor settings affect this desktop.",
                 "Window borders and task switching are fixed.",
-                "No screen savers are installed.",
+                "Choose Starfield or Mystify and a delay in minutes.",
                 "",
                 "Press any key or click to return.",
             ]
@@ -592,7 +617,13 @@ impl Modal for DesktopDialog {
             main && self.focus == Focus::Pattern,
             false,
         );
-        combo(c, at(SAVER), "(None)", self.focus == Focus::Saver, false);
+        combo(
+            c,
+            at(SAVER),
+            self.staged.saver.name(),
+            self.focus == Focus::Saver,
+            false,
+        );
         check(c, r.x + 23, r.y + 124, true);
         check(c, r.x + 191, r.y + 261, self.staged.wrap_titles);
         for (rect, checked) in [(CENTER, !self.staged.tile), (TILE, self.staged.tile)] {
@@ -666,9 +697,9 @@ impl Modal for DesktopDialog {
         );
         button(
             c,
-            at(Rect::new(261, 161, 77, 23)),
+            at(TEST_SAVER),
             "T&est",
-            false,
+            self.staged.saver != super::Saver::None,
             false,
             false,
         );
@@ -684,7 +715,7 @@ impl Modal for DesktopDialog {
             match self.focus {
                 Focus::Pattern => list.draw(c, r, |i| &self.profile.patterns.items[i].0),
                 Focus::Wall => list.draw(c, r, |i| self.profile.wall.name(i)),
-                _ => list.draw(c, r, |_| "(None)"),
+                _ => list.draw(c, r, |i| super::Saver::ALL[i].name()),
             }
         }
         if let Some(editor) = &self.editor {

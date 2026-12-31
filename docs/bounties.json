@@ -2,8 +2,8 @@
  "source_map_rows": 456,
  "original_procedures_mapped": 429,
  "totals": {
-  "ported": 11,
-  "partial": 13,
+  "ported": 13,
+  "partial": 11,
   "as needed": 7,
   "not planned": 2,
   "unported": 5
@@ -220,15 +220,14 @@
    ],
    "commands": {
     "original": 27,
-    "available": 22,
+    "available": 24,
     "disabled": 0,
-    "missing": 5,
+    "missing": 3,
     "not_planned": 0
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B01",
     "B17"
    ]
   },
@@ -250,16 +249,14 @@
    ],
    "commands": {
     "original": 35,
-    "available": 20,
+    "available": 24,
     "disabled": 0,
-    "missing": 15,
+    "missing": 11,
     "not_planned": 1
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B02",
-    "B05",
     "B18",
     "B19",
     "B30"
@@ -328,15 +325,14 @@
    ],
    "commands": {
     "original": 34,
-    "available": 11,
+    "available": 14,
     "disabled": 0,
-    "missing": 23,
+    "missing": 20,
     "not_planned": 2
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B02",
     "B22",
     "B23",
     "B24",
@@ -359,15 +355,14 @@
    ],
    "commands": {
     "original": 17,
-    "available": 10,
+    "available": 13,
     "disabled": 0,
-    "missing": 7,
+    "missing": 4,
     "not_planned": 1
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B02",
     "B20",
     "B21"
    ]
@@ -387,15 +382,14 @@
    ],
    "commands": {
     "original": 19,
-    "available": 8,
+    "available": 11,
     "disabled": 0,
-    "missing": 11,
+    "missing": 8,
     "not_planned": 1
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B02",
     "B27",
     "B31"
    ]
@@ -581,15 +575,14 @@
    ],
    "commands": {
     "original": 44,
-    "available": 26,
+    "available": 29,
     "disabled": 0,
-    "missing": 18,
+    "missing": 15,
     "not_planned": 5
    },
    "original_lines": 0,
    "original_procedures": 0,
    "open": [
-    "B03",
     "B08",
     "B09",
     "B10",
@@ -597,8 +590,7 @@
     "B12",
     "B13",
     "B14",
-    "B15",
-    "B16"
+    "B15"
    ]
   },
   {
@@ -672,7 +664,7 @@
    "area": "Print",
    "name": "Print Manager",
    "group": "Shell and tools",
-   "status": "partial",
+   "status": "ported",
    "rows": 1,
    "rust_files": [
     "src/mainapps/print.rs"
@@ -682,16 +674,14 @@
    ],
    "commands": {
     "original": 10,
-    "available": 8,
+    "available": 10,
     "disabled": 0,
-    "missing": 2,
+    "missing": 0,
     "not_planned": 9
    },
    "original_lines": 0,
    "original_procedures": 0,
-   "open": [
-    "B04"
-   ]
+   "open": []
   },
   {
    "area": "Setup",
@@ -745,7 +735,7 @@
    "area": "Prompt",
    "name": "MS-DOS Prompt",
    "group": "Shell and tools",
-   "status": "partial",
+   "status": "ported",
    "rows": 4,
    "rust_files": [
     "src/mainapps/prompt.rs"
@@ -764,10 +754,7 @@
    },
    "original_lines": 0,
    "original_procedures": 0,
-   "open": [
-    "B06",
-    "B07"
-   ]
+   "open": []
   },
   {
    "area": "Taskman",
@@ -1153,9 +1140,7 @@
    },
    "original_lines": 4418,
    "original_procedures": 80,
-   "open": [
-    "B43"
-   ]
+   "open": []
   },
   {
    "area": "OLE",
@@ -1210,7 +1195,6 @@
    "name": "Janus Navigator and the webring",
    "guide": "docs/WEBRING.md",
    "open": [
-    "B46",
     "B47"
    ]
   },
@@ -1228,7 +1212,6 @@
    "name": "PDL Net",
    "guide": "docs/PDLNET.md",
    "open": [
-    "B50",
     "B51",
     "B52"
    ]
@@ -1652,166 +1635,6 @@
  ],
  "bounties": [
   {
-   "id": "B01",
-   "area": "Calendar",
-   "title": "Give Calendar its missing Help commands",
-   "why": "The original Help menu has Search and How to Use Help. Ours goes from Contents to About. The window manager already opens the Help viewer for any menu item with the right label, so this is two lines in the menu and a test.",
-   "start": [
-    "src/accessories/calendar.rs",
-    "src/desktop/messages.rs"
-   ],
-   "done": "a test picks each command from Calendar's Help menu and the Help window opens on the Calendar book, or on How to Use Help.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Calendar"
-   ],
-   "first": true,
-   "original": [],
-   "commands": [
-    "Search for Help On...",
-    "How to Use Help"
-   ]
-  },
-  {
-   "id": "B02",
-   "area": "Cardfile",
-   "title": "Finish the Help menu in Cardfile, Terminal, Recorder and Object Packager",
-   "why": "All four apps share one Help menu function and it only offers About. The Help books for all four are already bundled. Add Contents, Search and How to Use Help in that one function and four apps get fixed.",
-   "start": [
-    "src/organizer.rs",
-    "src/desktop/messages.rs"
-   ],
-   "done": "a test opens Contents from each of the four apps and lands in the right book.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Cardfile",
-    "Terminal",
-    "Recorder",
-    "Packager"
-   ],
-   "first": true,
-   "original": [],
-   "commands": [
-    "Contents",
-    "Search for Help On...",
-    "How to Use Help",
-    "Search For Help On ...",
-    "How To Use Help",
-    "Search for Help on..."
-   ]
-  },
-  {
-   "id": "B03",
-   "area": "Winfile",
-   "title": "Give File Manager its missing Help commands",
-   "why": "File Manager comes with a full Help book and no way to search it from the app.",
-   "start": [
-    "src/files.rs",
-    "src/desktop/messages.rs"
-   ],
-   "done": "a test picks Search and How to Use Help from File Manager and the right Help window opens.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Winfile"
-   ],
-   "first": true,
-   "original": [],
-   "commands": [
-    "Search for Help on...",
-    "How to Use Help"
-   ]
-  },
-  {
-   "id": "B04",
-   "area": "Print",
-   "title": "Give Print Manager its missing Help commands",
-   "why": "Same gap as Calendar. The Help menu function in mainapps.rs is shared with MS-DOS Prompt, so check what the Prompt should show before you change both.",
-   "start": [
-    "src/mainapps.rs",
-    "src/mainapps/print.rs"
-   ],
-   "done": "a test picks Search and How to Use Help from Print Manager and the MS-DOS Prompt menu is still what you meant it to be.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Print"
-   ],
-   "first": true,
-   "original": [],
-   "commands": [
-    "Search for Help On...",
-    "How to Use Help"
-   ]
-  },
-  {
-   "id": "B05",
-   "area": "Cardfile",
-   "title": "Add Restore to Cardfile",
-   "why": "Restore throws away everything you typed on the front card since it came to the front. Undo only covers the last change. Keep a copy of the card when it comes to the front, put it back on request, and forget the copy when the file is saved.",
-   "start": [
-    "src/organizer/cardfile.rs"
-   ],
-   "done": "a test types on a card, makes a second edit, picks Restore and gets the original text back. A card you have already left stays changed.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Cardfile"
-   ],
-   "first": true,
-   "original": [
-    "WIN31/APPS/CARDFILE/CARD.C"
-   ],
-   "commands": [
-    "Restore"
-   ]
-  },
-  {
-   "id": "B06",
-   "area": "Prompt",
-   "title": "Teach MS-DOS Prompt the TREE, VOL and MORE commands",
-   "why": "The Prompt is a small read-only interpreter with ten commands. TREE, VOL and MORE only read things, so they fit the rule. Keep it that way. Nothing here may write a file or start a process.",
-   "start": [
-    "src/mainapps/prompt.rs"
-   ],
-   "done": "HELP lists the three commands and a test runs each one against a temporary folder, including a folder too big to print in full.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Prompt"
-   ],
-   "first": true,
-   "original": [],
-   "commands": []
-  },
-  {
-   "id": "B07",
-   "area": "Prompt",
-   "title": "Add DIR /W and DIR /P",
-   "why": "DIR knows /B and that is it. /W prints names in columns and /P stops after a screenful. Everyone who used DOS typed DIR /W.",
-   "start": [
-    "src/mainapps/prompt.rs"
-   ],
-   "done": "a test lists a temporary folder with each switch, alone and with a wildcard, and the HELP text mentions both.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Prompt"
-   ],
-   "first": true,
-   "original": [],
-   "commands": []
-  },
-  {
    "id": "B08",
    "area": "Winfile",
    "title": "Add Run to File Manager",
@@ -2017,31 +1840,6 @@
     "Confirmation...",
     "Font...",
     "Save Settings on Exit"
-   ]
-  },
-  {
-   "id": "B16",
-   "area": "Winfile",
-   "title": "Delete files to the Mac Trash",
-   "why": "File Manager cannot delete anything, on purpose. The Trash makes it recoverable, so that is the only version we want. It needs the original confirmation dialog in front of it and it must never fall back to a permanent delete.",
-   "start": [
-    "src/files/operations.rs",
-    "src/files/superdlg.rs",
-    "src/api.rs"
-   ],
-   "done": "tests prove that Cancel does nothing, that a file which changed since the dialog opened is refused, and that a failed move to the Trash leaves the file where it was.",
-   "size": "M",
-   "level": 2,
-   "source": false,
-   "areas": [
-    "Winfile"
-   ],
-   "first": false,
-   "original": [
-    "WIN31/CORE/SHELL/WINFILE/WFCOPY.C"
-   ],
-   "commands": [
-    "Delete..."
    ]
   },
   {
@@ -2651,29 +2449,6 @@
    "commands": []
   },
   {
-   "id": "B43",
-   "area": "ScreenSaver",
-   "title": "Port a screen saver",
-   "why": "The Desktop dialog has a Screen Saver box and it says none are installed. Mystify and Starfield are each one source file. They only need to draw on our desktop, never over the rest of the Mac.",
-   "start": [
-    "src/control/desktop.rs",
-    "src/desktop.rs",
-    "src/desktop/tracking.rs"
-   ],
-   "done": "one saver starts after its delay, stops on any input without passing that input to an app, and draws the same frames from the same seed.",
-   "size": "M",
-   "level": 2,
-   "source": false,
-   "areas": [
-    "ScreenSaver"
-   ],
-   "first": false,
-   "original": [
-    "WIN31/CORE/SHELL/SCRNSAVE"
-   ],
-   "commands": []
-  },
-  {
    "id": "B44",
    "area": "GDI",
    "title": "Draw TrueType at any size",
@@ -2694,26 +2469,6 @@
    "original": [
     "WIN31/CORE/GDI/TRUETYPE"
    ],
-   "commands": []
-  },
-  {
-   "id": "B46",
-   "area": "Browser",
-   "title": "Number ordered lists in Navigator",
-   "why": "Janus Navigator puts a bullet in front of every list item, including the ones in an `ol`. Count them instead. Lists can sit inside other lists, and each one keeps its own count.",
-   "start": [
-    "src/browser/page.rs",
-    "docs/WEBRING.md"
-   ],
-   "done": "a test lays out a bulleted list inside a numbered one and reads the right markers, and the tag table says ol is numbered.",
-   "size": "S",
-   "level": 1,
-   "source": false,
-   "areas": [
-    "Browser"
-   ],
-   "first": true,
-   "original": [],
    "commands": []
   },
   {
@@ -2780,27 +2535,6 @@
    "commands": []
   },
   {
-   "id": "B50",
-   "area": "PDLNet",
-   "title": "Write a door game for PDL Net",
-   "why": "Boards had doors, the games you played after you read your mail. PDL Net has none. Write one small turn-based game inside the board, with a high score list. It runs in the board's own process, so it never starts another program, and it needs a rate limit like everything else there.",
-   "start": [
-    "pdlnet/src/session.rs",
-    "pdlnet/src/store.rs",
-    "pdlnet/tests/board.rs"
-   ],
-   "done": "the main menu has a Door games entry, a test plays a game to the end over a local call, and the score is still there after a restart.",
-   "size": "M",
-   "level": 2,
-   "source": false,
-   "areas": [
-    "PDLNet"
-   ],
-   "first": false,
-   "original": [],
-   "commands": []
-  },
-  {
    "id": "B51",
    "area": "PDLNet",
    "title": "Reload a renewed certificate without restarting the board",
@@ -2845,8 +2579,52 @@
  ],
  "closed": [
   {
+   "id": "B01",
+   "title": "Give Calendar its missing Help commands"
+  },
+  {
+   "id": "B02",
+   "title": "Finish the Help menu in Cardfile, Terminal, Recorder and Object Packager"
+  },
+  {
+   "id": "B03",
+   "title": "Give File Manager its missing Help commands"
+  },
+  {
+   "id": "B04",
+   "title": "Give Print Manager its missing Help commands"
+  },
+  {
+   "id": "B05",
+   "title": "Add Restore to Cardfile"
+  },
+  {
+   "id": "B06",
+   "title": "Teach MS-DOS Prompt the TREE, VOL and MORE commands"
+  },
+  {
+   "id": "B07",
+   "title": "Add DIR /W and DIR /P"
+  },
+  {
+   "id": "B16",
+   "title": "Delete files to the Mac Trash"
+  },
+  {
+   "id": "B43",
+   "title": "Port a screen saver"
+  },
+  {
    "id": "B45",
    "title": "Make a third original game"
+  },
+  {
+   "id": "B46",
+   "title": "Number ordered lists in Navigator"
+  },
+  {
+   "id": "B50",
+   "title": "Write a door game for PDL Net"
   }
  ],
  "not_planned": [

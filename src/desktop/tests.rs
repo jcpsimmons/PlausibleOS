@@ -284,3 +284,52 @@ fn a_game_opens_in_the_middle_of_a_large_desktop() {
     assert!((r.x + r.w / 2 - 533).abs() < 8, "{r:?}");
     assert!((r.y + r.h / 2 - 400).abs() < 40, "{r:?}");
 }
+
+#[test]
+fn screen_saver_starts_after_delay_and_swallows_waking_input() {
+    let mods = Mods::default();
+    let alt = Mods { alt: true, ..mods };
+    let mut d = Desktop::new(640, 480);
+    // Open Control Panel -> Settings -> Desktop -> choose Starfield, 1 min delay, OK.
+    d.launch(Kind::Control);
+    d.event(Input::Key(Key::Char('s'), alt));
+    d.event(Input::Key(Key::Char('d'), mods));
+    d.event(Input::Key(Key::Char('a'), alt));
+    d.event(Input::Key(Key::Down, mods));
+    d.event(Input::Key(Key::Char('d'), alt));
+    d.event(Input::Key(Key::Backspace, mods));
+    d.event(Input::Text("1".into()));
+    d.event(Input::Key(Key::Enter, mods));
+    assert_eq!(
+        crate::control::screen_saver(),
+        (crate::control::Saver::Starfield, 60_000)
+    );
+
+    // Open Notepad to confirm waking keystroke never reaches it.
+    d.launch(Kind::Notepad);
+    let np = d.active().unwrap();
+    assert!(!d.win(np).app.dirty());
+    d.event(Input::Tick(1_000));
+    assert!(d.saver.is_none());
+    d.event(Input::Tick(61_000));
+    assert!(d.saver.is_some());
+
+    // Pressing 'a' wakes the desktop and is swallowed by the saver.
+    d.event(Input::Key(Key::Char('a'), mods));
+    assert!(d.saver.is_none());
+    d.event(Input::Text("a".into()));
+    assert!(!d.win(np).app.dirty());
+
+    // Deterministic frames from the same seed.
+    d.event(Input::Tick(122_000));
+    assert!(d.saver.is_some());
+    let first = d.render().pixels.clone();
+    d.event(Input::Key(Key::Escape, mods));
+    assert!(d.saver.is_none());
+    d.event(Input::Tick(200_000));
+    assert!(d.saver.is_some());
+    let second = d.render().pixels.clone();
+    assert_eq!(first, second);
+    // Restore default on this thread.
+    d.event(Input::Key(Key::Escape, mods));
+}

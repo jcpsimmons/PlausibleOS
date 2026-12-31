@@ -281,3 +281,75 @@ fn replace_source_with_link_while_prompt_is_open() {
     assert!(source.is_symlink());
     assert!(!dest.exists());
 }
+
+struct TrashGuard;
+impl Drop for TrashGuard {
+    fn drop(&mut self) {
+        operations::set_trash_for_test(None);
+    }
+}
+
+#[test]
+fn delete_cancels_refuses_changed_file_and_keeps_file_on_trash_failure() {
+    let dir = Scratch::new();
+    let target = dir.0.join("trash-me.txt");
+    write(&target, b"keep").unwrap();
+    let mut f = dir.files();
+    choose(&mut f, "trash-me.txt");
+
+    // 1. Cancel / No leaves file intact.
+    command(&mut f, "delete");
+    key(&mut f, Key::Enter); // Opens Confirm (default focus is No).
+    assert!(f.inactive_title());
+    key(&mut f, Key::Enter); // Chooses No.
+    assert!(target.is_file());
+    key(&mut f, Key::Escape);
+    assert!(!f.inactive_title());
+    assert_eq!(fs::read(&target).unwrap(), b"keep");
+
+    // 2. Modified/replaced file between opening Confirm and Yes is refused.
+    command(&mut f, "delete");
+    key(&mut f, Key::Enter);
+    fs::rename(&target, dir.0.join("saved.txt")).unwrap();
+    write(&target, b"replaced").unwrap();
+    key(&mut f, Key::Char('y'));
+    let msg = finish(&mut f);
+    assert!(matches!(msg, Action::Message(_, s) if s.contains("changed")));
+    assert_eq!(fs::read(&target).unwrap(), b"replaced");
+    fs::remove_file(dir.0.join("saved.txt")).unwrap();
+
+    // 3. Simulated Trash failure leaves the file where it was (no permanent delete).
+    let _guard = TrashGuard;
+    operations::set_trash_for_test(Some(|_| Err(std::io::Error::other("trash unavailable"))));
+    choose(&mut f, "trash-me.txt");
+    command(&mut f, "delete");
+    key(&mut f, Key::Enter);
+    key(&mut f, Key::Char('y'));
+    let msg = finish(&mut f);
+    assert!(matches!(msg, Action::Message(_, s) if s.contains("trash unavailable")));
+    assert_eq!(fs::read(&target).unwrap(), b"replaced");
+
+    // 4. Confirmed delete succeeds via the Trash hook and removes source file.
+    operations::set_trash_for_test(Some(|path| {
+        let bin = path.parent().unwrap().join(".fake-trash");
+        fs::create_dir_all(&bin)?;
+        fs::rename(path, bin.join(path.file_name().unwrap()))
+    }));
+    choose(&mut f, "trash-me.txt");
+    command(&mut f, "delete");
+    key(&mut f, Key::Enter);
+    key(&mut f, Key::Char('y'));
+    assert!(matches!(finish(&mut f), Action::None));
+    assert!(!target.exists());
+    assert_eq!(
+        fs::read(dir.0.join(".fake-trash/trash-me.txt")).unwrap(),
+        b"replaced"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_trash_reports_missing_file_error_via_nsfilemanager() {
+    let missing = Scratch::new().0.join("does-not-exist.txt");
+    assert!(crate::platform::fs::trash(&missing).is_err());
+}

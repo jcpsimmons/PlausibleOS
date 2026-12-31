@@ -25,6 +25,7 @@ enum Focus {
 
 mod dialogs;
 mod documents;
+mod saver;
 mod updates;
 use dialogs::Dialog;
 pub use documents::export_pdf;
@@ -61,6 +62,9 @@ pub struct Desktop {
     task_list: Option<tasklist::TaskList>,
     background_click: Option<(i32, i32, u64)>,
     updates: updates::Updates,
+    last_activity: u64,
+    saver: Option<saver::ScreenSaver>,
+    saver_tick: u64,
 }
 impl Desktop {
     pub fn new(w: i32, h: i32) -> Self {
@@ -144,6 +148,9 @@ impl Desktop {
             task_list: None,
             background_click: None,
             updates: Default::default(),
+            last_activity: 0,
+            saver: None,
+            saver_tick: 0,
         };
         let window = d.win_mut(manager);
         if let Some((normal, maxed)) = window.app.placement() {
@@ -501,6 +508,9 @@ impl Desktop {
             }
             c.theming = false;
         }
+        if let Some(s) = &self.saver {
+            s.draw(c);
+        }
         c
     }
     fn dispatch(&mut self, id: Handle, event: Event) {
@@ -548,6 +558,14 @@ impl Desktop {
             }
             Action::About => self.about(self.win(id).app.title()),
             Action::CheckUpdates => self.check_updates(),
+            Action::PreviewSaver(kind) => {
+                if kind != crate::control::Saver::None {
+                    let (w, h) = self.bounds();
+                    self.saver = Some(saver::ScreenSaver::new(kind, w, h, saver::DEFAULT_SEED));
+                    self.saver_tick = self.now;
+                    self.host.push(HostAction::Redraw);
+                }
+            }
             Action::Message(title, text) => {
                 if tick
                     && self.win(id).kind == Kind::Calendar

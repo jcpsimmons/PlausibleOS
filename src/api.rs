@@ -141,6 +141,7 @@ pub enum Action {
     Message(String, String),
     About,
     CheckUpdates,
+    PreviewSaver(crate::control::Saver),
 }
 #[derive(Clone, Debug)]
 pub enum Event {

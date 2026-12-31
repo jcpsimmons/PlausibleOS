@@ -925,3 +925,47 @@ fn tls_calls_check_the_certificate() {
     assert!(wary.closed.unwrap().contains("could not be verified"));
     assert!(wary.data.is_empty());
 }
+
+#[test]
+fn door_game_plays_to_end_and_keeps_scores_across_restarts() {
+    let dir = scratch("door");
+    let data = dir.join("board.db");
+    let config = || Config {
+        data: Some(data.clone()),
+        listen: Some(([127, 0, 0, 1], 0).into()),
+        limits: relaxed(),
+        ..Config::default()
+    };
+    let server = Server::start(config()).unwrap();
+    let mut a = Wire::dial(&server.address.unwrap().to_string(), Trust::default());
+    a.sign_up("runner");
+    a.answer("Your choice:", b"d");
+    a.answer("Your choice:", b"p");
+    a.answer("Move:", b"r");
+    a.answer("Move:", b"e");
+    a.answer("Press Enter for high scores.", b"\r");
+    a.until("scores shown", |w| {
+        String::from_utf8_lossy(&w.data).contains("runner")
+            && String::from_utf8_lossy(&w.data).contains("high scores")
+    });
+    a.answer("Press Enter to go on.", b"\r");
+    a.answer("Your choice:", b"q");
+    a.answer("Your choice:", b"g");
+    drop(server);
+
+    // Restart the board against the same database and confirm the score survived.
+    let server = Server::start(config()).unwrap();
+    let mut b = Wire::dial(&server.address.unwrap().to_string(), Trust::default());
+    b.answer("Handle:", b"runner\r");
+    b.answer("Password:", b"hunter2hunter2\r");
+    b.answer("Your choice:", b"d");
+    b.answer("Your choice:", b"h");
+    b.until("persisted score", |w| {
+        String::from_utf8_lossy(&w.data).contains("runner")
+    });
+    b.answer("Press Enter to go on.", b"\r");
+    b.answer("Your choice:", b"q");
+    b.answer("Your choice:", b"g");
+    drop(server);
+    std::fs::remove_dir_all(dir).unwrap();
+}

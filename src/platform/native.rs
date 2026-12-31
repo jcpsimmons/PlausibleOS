@@ -117,3 +117,72 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Move one regular file to the OS Trash. Never falls back to permanent removal.
+#[cfg(target_os = "macos")]
+pub fn trash(path: &Path) -> io::Result<()> {
+    use objc::{
+        msg_send,
+        rc::autoreleasepool,
+        runtime::{BOOL, Class, NO, Object, Sel, YES},
+    };
+    macro_rules! sel {
+        ($name:ident) => { Sel::register(stringify!($name)) };
+        ($($name:ident:)+) => { Sel::register(concat!($(stringify!($name),":"),+)) };
+    }
+    use std::{
+        ffi::{CStr, CString},
+        os::{raw::c_char, unix::ffi::OsStrExt},
+        ptr,
+    };
+    let c_path = CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Path contains NUL byte."))?;
+    autoreleasepool(|| unsafe {
+        let Some(ns_url) = Class::get("NSURL") else {
+            return Err(io::Error::other("macOS did not provide NSURL."));
+        };
+        let Some(ns_fm) = Class::get("NSFileManager") else {
+            return Err(io::Error::other("macOS did not provide NSFileManager."));
+        };
+        let url: *mut Object = msg_send![
+            ns_url,
+            fileURLWithFileSystemRepresentation:c_path.as_ptr()
+            isDirectory:NO
+            relativeToURL:ptr::null_mut::<Object>()
+        ];
+        if url.is_null() {
+            return Err(io::Error::other("Could not build URL for Trash."));
+        }
+        let manager: *mut Object = msg_send![ns_fm, defaultManager];
+        let mut err: *mut Object = ptr::null_mut();
+        let ok: BOOL = msg_send![
+            manager,
+            trashItemAtURL:url
+            resultingItemURL:ptr::null_mut::<*mut Object>()
+            error:&mut err
+        ];
+        if ok == YES {
+            return Ok(());
+        }
+        let detail = if !err.is_null() {
+            let desc: *mut Object = msg_send![err, localizedDescription];
+            let utf8: *const c_char = msg_send![desc, UTF8String];
+            if !utf8.is_null() {
+                CStr::from_ptr(utf8).to_string_lossy().into_owned()
+            } else {
+                "Could not move the file to the Trash.".into()
+            }
+        } else {
+            "Could not move the file to the Trash.".into()
+        };
+        Err(io::Error::other(detail))
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn trash(_path: &Path) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Moving files to the Trash requires macOS.",
+    ))
+}

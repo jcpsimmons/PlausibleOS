@@ -110,12 +110,13 @@ fn encode() -> Result<String, String> {
     );
     let _ = writeln!(
         text,
-        "[Desktop]\nIconSpacing={}\nIconTitleWrap={}\nGridGranularity={}\nCursorBlinkRate={}\nScreenSaveDelay={}\nTileWallpaper={}",
+        "[Desktop]\nIconSpacing={}\nIconTitleWrap={}\nGridGranularity={}\nCursorBlinkRate={}\nScreenSaveDelay={}\nScreenSaver={}\nTileWallpaper={}",
         s.spacing,
         s.wrap_titles as u8,
         s.grid,
         s.blink.unwrap_or(0),
         s.timeout,
+        s.saver.name(),
         s.tile as u8
     );
     desktop::PROFILE.with_borrow(|profile| {
@@ -261,7 +262,13 @@ fn parse(s: &str) -> Option<(Settings, desktop::Profile, Presets)> {
         s => Some(number(s, 200, 1200)? as u64),
     };
     let timeout = number(value(&mut lines, "ScreenSaveDelay=")?, 1, 99)?;
-    let tile = flag(value(&mut lines, "TileWallpaper=")?)?;
+    let next = lines.next()?;
+    let (saver, tile_line) = if let Some(name) = next.strip_prefix("ScreenSaver=") {
+        (super::Saver::from_name(name)?, lines.next()?)
+    } else {
+        (super::Saver::None, next)
+    };
+    let tile = flag(tile_line.strip_prefix("TileWallpaper=")?)?;
     let name = value(&mut lines, "Wallpaper=")?;
     let selected = value(&mut lines, "Pattern=")?;
     let bits = pattern(value(&mut lines, "PatternBits=")?)?;
@@ -315,6 +322,7 @@ fn parse(s: &str) -> Option<(Settings, desktop::Profile, Presets)> {
         blink,
         tile,
         timeout,
+        saver,
     };
     Some((settings, desktop::Profile { patterns, wall }, presets))
 }
@@ -639,5 +647,23 @@ mod tests {
             Action::Message(_, _)
         ));
         assert_eq!(fs::read_to_string(path).unwrap(), "edited elsewhere");
+    }
+
+    #[test]
+    fn screen_saver_round_trips_and_older_profiles_still_load() {
+        let temp = Temp::new();
+        let path = temp.profile();
+        load_settings(path.clone());
+        applet("Desktop", [alt('a'), key(Key::Down), key(Key::Enter)]);
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("ScreenSaver=Starfield Simulation\n"));
+        load_settings(path.clone());
+        assert_eq!(control::screen_saver().0, control::Saver::Starfield);
+
+        // Older profile without ScreenSaver= still loads cleanly as None.
+        let older = saved.replace("ScreenSaver=Starfield Simulation\n", "");
+        fs::write(&path, older).unwrap();
+        load_settings(path);
+        assert_eq!(control::screen_saver().0, control::Saver::None);
     }
 }

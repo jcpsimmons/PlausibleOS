@@ -418,6 +418,7 @@ impl Files {
             "copy" => return self.start_operation(Operation::Copy),
             "move" => return self.start_operation(Operation::Move),
             "rename" => return self.start_operation(Operation::Rename),
+            "delete" => return self.start_operation(Operation::Delete),
             "info" => return self.properties(),
             "select" => {
                 if self.view == View::Tree {
@@ -564,6 +565,7 @@ impl App for Files {
                     i("&Open\tEnter", "open").enabled(enabled),
                     i("&Move...\tF7", "move").enabled(can_transfer),
                     i("&Copy...\tF8", "copy").enabled(can_transfer),
+                    i("&Delete...\tDel", "delete").enabled(can_transfer),
                     i("Re&name...", "rename").enabled(can_transfer),
                     i("Copy &Path\tCtrl+C", "copy_path").enabled(enabled),
                     i("Proper&ties...\tAlt+Enter", "info").enabled(enabled),

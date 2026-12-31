@@ -85,6 +85,74 @@ impl Desktop {
                 Mouse::Middle => Mouse::Middle,
             };
         }
+        if self.saver.is_some() {
+            match input {
+                Input::Tick(ms) => {
+                    let old = self.now;
+                    self.now = ms;
+                    let dt = ms.saturating_sub(self.saver_tick).min(100);
+                    self.saver_tick = ms;
+                    if let Some(s) = &mut self.saver {
+                        s.step(dt);
+                    }
+                    if old / 40 != ms / 40 {
+                        self.host.push(HostAction::Redraw);
+                    }
+                    return std::mem::take(&mut self.host);
+                }
+                Input::Resize(w, h) => {
+                    let (w, h) = (w.max(640), h.max(480));
+                    self.resize(w, h);
+                    if let Some(s) = &mut self.saver {
+                        s.resize(w, h);
+                    }
+                    return std::mem::take(&mut self.host);
+                }
+                Input::Quit => {
+                    self.saver = None;
+                }
+                Input::Move(x, y, _) => {
+                    if (x - self.mouse.0).abs() + (y - self.mouse.1).abs() >= 4 {
+                        self.saver = None;
+                        self.mouse = (x, y);
+                        self.last_activity = self.now;
+                        self.host.push(HostAction::Redraw);
+                    }
+                    return std::mem::take(&mut self.host);
+                }
+                Input::Key(k, m) => {
+                    self.saver = None;
+                    self.ignore_char = paired_char(k, m);
+                    self.last_activity = self.now;
+                    self.host.push(HostAction::Redraw);
+                    return std::mem::take(&mut self.host);
+                }
+                Input::Down(..) | Input::Text(..) | Input::Scroll(..) => {
+                    self.saver = None;
+                    self.last_activity = self.now;
+                    self.host.push(HostAction::Redraw);
+                    return std::mem::take(&mut self.host);
+                }
+                Input::KeyUp(..) | Input::Up(..) | Input::Blur => {
+                    return std::mem::take(&mut self.host);
+                }
+                _ => {
+                    self.saver = None;
+                    self.last_activity = self.now;
+                }
+            }
+        } else if matches!(
+            input,
+            Input::Key(..)
+                | Input::Text(..)
+                | Input::Down(..)
+                | Input::Up(..)
+                | Input::Scroll(..)
+                | Input::Drop(..)
+        ) || matches!(input, Input::Move(x, y, _) if (x, y) != self.mouse)
+        {
+            self.last_activity = self.now;
+        }
         let click = matches!(input, Input::Down(..));
         let before = self.sights();
         self.route(input);
@@ -187,6 +255,22 @@ impl Desktop {
                     }
                 }
                 redraw |= self.poll_updates();
+                if self.saver.is_none()
+                    && self.dialog.is_none()
+                    && self.file_dialog.is_none()
+                    && self.tracker.is_none()
+                    && self.picker.is_none()
+                {
+                    let (kind, delay) = crate::control::screen_saver();
+                    if kind != crate::control::Saver::None
+                        && ms.saturating_sub(self.last_activity) >= delay
+                    {
+                        let (w, h) = self.bounds();
+                        self.saver = Some(saver::ScreenSaver::new(kind, w, h, saver::DEFAULT_SEED));
+                        self.saver_tick = ms;
+                        redraw = true;
+                    }
+                }
                 if redraw {
                     self.host.push(HostAction::Redraw)
                 }

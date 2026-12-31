@@ -259,6 +259,12 @@ pub fn exists(path: impl AsRef<Path>) -> io::Result<bool> {
 pub fn is_dir(path: &Path) -> bool {
     symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
+pub fn trash(_path: &Path) -> io::Result<()> {
+    Err(io::Error::new(
+        ErrorKind::Unsupported,
+        "Moving files to the Trash is unavailable in the browser.",
+    ))
+}
 pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
     with(|disk| disk.node(path.as_ref()).map(|(path, _)| path))
 }

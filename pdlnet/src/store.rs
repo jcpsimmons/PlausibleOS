@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS blocked(address TEXT PRIMARY KEY, created INTEGER NOT
 CREATE TABLE IF NOT EXISTS log(
   id INTEGER PRIMARY KEY, created INTEGER NOT NULL, actor TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS door_scores(
+  id INTEGER PRIMARY KEY, game TEXT NOT NULL,
+  user INTEGER NOT NULL REFERENCES users,
+  score INTEGER NOT NULL, turns INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS door_top ON door_scores(game, score DESC, id ASC);
 ";
 
 /// A refusal is shown to the caller. A fault is logged by the server.
@@ -132,6 +137,14 @@ pub struct Entry {
     pub who: String,
     pub created: i64,
     pub text: String,
+}
+/// One finished door game run.
+#[derive(Debug)]
+pub struct DoorScore {
+    pub handle: String,
+    pub score: i64,
+    pub turns: i64,
+    pub created: i64,
 }
 
 fn line(r: &Row, i: usize) -> rusqlite::Result<String> {
@@ -709,6 +722,42 @@ impl Store {
             [if on { "open" } else { "closed" }],
         )?;
         Ok(())
+    }
+
+    pub fn record_score(&self, game: &str, user: i64, score: i64, turns: i64) -> Result<()> {
+        let game = clean(game, 32);
+        let db = self.db();
+        charge(&db, self.pages, user, ROW)?;
+        db.execute(
+            "INSERT INTO door_scores(game, user, score, turns, created) VALUES(?1, ?2, ?3, ?4, ?5)",
+            params![game, user, score, turns, now()],
+        )?;
+        db.execute(
+            "DELETE FROM door_scores WHERE game = ?1 AND id NOT IN (
+                SELECT id FROM door_scores WHERE game = ?1 ORDER BY score DESC, id ASC LIMIT 500
+            )",
+            [game],
+        )?;
+        Ok(())
+    }
+
+    pub fn top_scores(&self, game: &str, limit: usize) -> Result<Vec<DoorScore>> {
+        let game = clean(game, 32);
+        let db = self.db();
+        let mut q = db.prepare(
+            "SELECT u.handle, s.score, s.turns, s.created
+             FROM door_scores s JOIN users u ON u.id = s.user
+             WHERE s.game = ?1 ORDER BY s.score DESC, s.id ASC LIMIT ?2",
+        )?;
+        let rows = q.query_map(params![game, limit as i64], |r| {
+            Ok(DoorScore {
+                handle: line(r, 0)?,
+                score: r.get(1)?,
+                turns: r.get(2)?,
+                created: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
 

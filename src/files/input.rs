@@ -298,6 +298,7 @@ impl Files {
             Key::F(5) => return self.command("refresh"),
             Key::F(7) => return self.command("move"),
             Key::F(8) => return self.command("copy"),
+            Key::Delete if self.focus == Focus::Directory => return self.command("delete"),
             Key::F(1) => return self.command("help"),
             Key::Enter if m.alt => return self.properties(),
             Key::Enter if self.state == State::Minimized => return self.command("restore"),
