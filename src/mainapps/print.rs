@@ -221,7 +221,7 @@ impl App for Print {
                     Item::new("&Printer Setup...", "setup"),
                 ],
             ),
-            help("&About Print Manager..."),
+            full_help("&About Print Manager..."),
         ]
     }
     fn draw(&self, c: &mut Canvas, r: Rect, _active: bool, _now: u64) {

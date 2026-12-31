@@ -95,7 +95,7 @@ Double-click **dist/PlausibleOS.app** in Finder. The script also creates **dist/
 | Command+plus, minus, zero | Zoom in, zoom out, or return to automatic zoom. The app remembers your choice. |
 | Control+Command+F | Toggle full screen. |
 
-Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the original VGA layout. Changing these controls leaves the Mac's wallpaper and system preferences alone.
+Program Manager, Clock and Control Panel keep app-local settings under `~/Library/Application Support/PlausibleOS/`. A fresh profile starts at the larger resizable desktop (Command+1 switches back to the original VGA layout). Changing these controls leaves the Mac's wallpaper and system preferences alone.
 
 ## Run it in a browser
 

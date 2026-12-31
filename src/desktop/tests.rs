@@ -211,6 +211,69 @@ fn the_desktop_is_heard_and_the_sound_switch_silences_it() {
     assert_eq!(hear(Input::About), [Cue::Notice]);
     assert_eq!(hear(Input::Key(Key::Enter, mods)), [Cue::Press]);
     assert_eq!(hear(Input::Tick(80)), []);
+    // Toggle Control Panel -> Settings -> Sound off, then confirm silence.
+    d.launch(Kind::Control);
+    d.event(Input::Key(Key::Char('s'), alt));
+    d.event(Input::Key(Key::Char('s'), mods));
+    d.event(Input::Key(Key::Space, mods));
+    d.event(Input::Key(Key::Enter, mods));
+    assert!(!crate::control::sound_enabled());
+    heard();
+    d.event(Input::About);
+    assert_eq!(heard(), []);
+    d.event(Input::Key(Key::Enter, mods));
+    assert_eq!(heard(), []);
+    // Restore default on this thread.
+    d.event(Input::Key(Key::Char('s'), alt));
+    d.event(Input::Key(Key::Char('s'), mods));
+    d.event(Input::Key(Key::Space, mods));
+    d.event(Input::Key(Key::Enter, mods));
+    assert!(crate::control::sound_enabled());
+}
+
+#[test]
+fn help_menus_open_the_right_book_and_prompt_stays_separate() {
+    let mods = Mods::default();
+    let alt = Mods { alt: true, ..mods };
+    for kind in [
+        Kind::Calendar,
+        Kind::Cardfile,
+        Kind::Terminal,
+        Kind::Recorder,
+        Kind::Packager,
+        Kind::Files,
+        Kind::Print,
+    ] {
+        for (shortcut, expected) in [('c', kind), ('s', kind), ('h', Kind::Help)] {
+            let mut d = Desktop::new(640, 480);
+            d.launch(kind);
+            d.event(Input::Key(Key::Char('h'), alt));
+            d.event(Input::Key(Key::Char(shortcut), mods));
+            let help_id = d.active().unwrap();
+            assert_eq!(d.win(help_id).kind, Kind::Help, "{kind:?} {shortcut}");
+            assert_eq!(
+                d.win(help_id).help_for,
+                Some(expected),
+                "{kind:?} {shortcut}"
+            );
+        }
+    }
+    // MS-DOS Prompt keeps its own short Help menu.
+    let mut d = Desktop::new(640, 480);
+    d.launch(Kind::Prompt);
+    let id = d.active().unwrap();
+    let help_items: Vec<&str> = d
+        .win(id)
+        .app
+        .menus()
+        .into_iter()
+        .find(|(t, _)| menu::plain(t) == "Help")
+        .unwrap()
+        .1
+        .into_iter()
+        .map(|it| it.label)
+        .collect();
+    assert_eq!(help_items, ["&Contents", "", "&About MS-DOS Prompt..."]);
 }
 
 #[test]

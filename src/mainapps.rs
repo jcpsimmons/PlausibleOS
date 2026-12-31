@@ -24,6 +24,18 @@ fn help(about: &'static str) -> Menu {
         ],
     )
 }
+fn full_help(about: &'static str) -> Menu {
+    (
+        "&Help",
+        vec![
+            Item::new("&Contents", "help"),
+            Item::new("&Search for Help On...", "search"),
+            Item::new("&How to Use Help", "usage"),
+            Item::sep(),
+            Item::new(about, "about"),
+        ],
+    )
+}
 fn message(title: &str, body: &str) -> Action {
     Action::Message(title.to_owned(), body.to_owned())
 }

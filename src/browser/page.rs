@@ -39,7 +39,7 @@ pub(super) const TAGS: &[(&str, Support, &str)] = &[
     (
         "ul ol li",
         Support::Shown,
-        "Bulleted lines. `ol` is not numbered",
+        "Bulleted `ul` and numbered `ol` lists",
     ),
     (
         "dl dt dd blockquote address div",
@@ -254,6 +254,7 @@ struct Reader<'a> {
     images: &'a Images,
     page: Page,
     budget: usize,
+    lists: Vec<Option<usize>>,
 }
 impl Reader<'_> {
     fn children(&mut self, el: ElementRef<'_>, f: &mut Flow, s: Style, depth: usize) {
@@ -338,7 +339,27 @@ impl Reader<'_> {
                     f.y += 6;
                     f.add(&mut self.page, s, f.width, 2, Ink::Rule);
                 }
-                "li" => f.words(&mut self.page, s, "•"),
+                "ul" | "ol" => {
+                    let start = (tag == "ol").then(|| {
+                        e.attr("start")
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 9999)
+                    });
+                    self.lists.push(start);
+                    self.children(e, f, style, depth + 1);
+                    self.lists.pop();
+                    f.flush(&mut self.page, style.center);
+                    continue;
+                }
+                "li" => match self.lists.last_mut() {
+                    Some(Some(n)) => {
+                        let marker = format!("{n}.");
+                        *n = n.saturating_add(1);
+                        f.words(&mut self.page, s, &marker);
+                    }
+                    _ => f.words(&mut self.page, s, "•"),
+                },
                 "center" => style.center = true,
                 "a" => {
                     if let Some(u) = e
@@ -565,6 +586,7 @@ impl Page {
                 ..Default::default()
             },
             budget: 16384,
+            lists: Vec::new(),
         };
         let mut flow = Flow::new(6, 5, (width - 12).max(1));
         reader.children(
@@ -700,5 +722,31 @@ fn button_label(input: &Control) -> &str {
         "Submit"
     } else {
         &input.value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordered_lists_number_items_and_keep_nested_counters_separate() {
+        let base = Url::parse("https://example.org/").unwrap();
+        let html = "<ol><li>One<ul><li>Sub A</li><li>Sub B</li></ul></li><li>Two</li></ol>";
+        let page = Page::parse(&base, html, 400);
+        let texts: Vec<&str> = page
+            .items
+            .iter()
+            .filter_map(|item| match &item.ink {
+                Ink::Text(t, _) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            ["1.", "One", "•", "Sub", "A", "•", "Sub", "B", "2.", "Two"]
+        );
+        let row = TAGS.iter().find(|r| r.0 == "ul ol li").unwrap();
+        assert!(row.2.contains("numbered"));
     }
 }

@@ -37,7 +37,16 @@ fn caption(name: &str, path: Option<&Path>) -> String {
 }
 
 fn help(about: &'static str) -> Menu {
-    ("&Help", vec![Item::new(about, "about")])
+    (
+        "&Help",
+        vec![
+            Item::new("&Contents", "help"),
+            Item::new("&Search for Help On...", "search"),
+            Item::new("&How to Use Help", "usage"),
+            Item::sep(),
+            Item::new(about, "about"),
+        ],
+    )
 }
 fn file_menu() -> Menu {
     (

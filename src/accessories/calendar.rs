@@ -527,6 +527,8 @@ impl App for Calendar {
                 "&Help",
                 vec![
                     Item::new("&Contents\tF1", "help"),
+                    Item::new("&Search for Help On...", "search"),
+                    Item::new("&How to Use Help", "usage"),
                     Item::sep(),
                     Item::new("&About Calendar...", "about"),
                 ],

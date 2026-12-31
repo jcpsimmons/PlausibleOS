@@ -213,6 +213,7 @@ pub struct Cardfile {
     anchor: usize,
     drag: bool,
     undo: Option<(Vec<u8>, usize)>,
+    restore: Option<Card>,
     prompt: Option<Prompt>,
     query: String,
 }
@@ -225,7 +226,8 @@ impl Cardfile {
         self.caret = 0;
         self.anchor = 0;
         self.drag = false;
-        self.undo = None
+        self.undo = None;
+        self.restore = None;
     }
     fn step(&mut self, d: i32) {
         self.select((self.cur as i32 + d).rem_euclid(self.deck.cards.len() as i32) as usize)
@@ -255,6 +257,9 @@ impl Cardfile {
         body.splice(range, data.iter().copied());
         if encoded_len(&body) > 450 || rows(&body).len() > 11 {
             return Err("The card is full.".into());
+        }
+        if self.restore.is_none() {
+            self.restore = Some(self.card().clone());
         }
         self.undo = Some((
             std::mem::replace(&mut self.deck.cards[self.cur].body, body),
@@ -374,6 +379,16 @@ impl Cardfile {
                     self.undo = Some((cur, self.caret));
                     self.caret = caret;
                     self.anchor = caret;
+                    self.dirty = true;
+                }
+            }
+            "restore" => {
+                if let Some(original) = self.restore.take() {
+                    self.deck.cards[self.cur] = original;
+                    self.undo = None;
+                    let end = self.card().body.len();
+                    self.caret = self.caret.min(end);
+                    self.anchor = self.caret;
                     self.dirty = true;
                 }
             }
@@ -582,6 +597,7 @@ impl App for Cardfile {
         write_file(p, &self.deck.write()?)?;
         self.path = Some(p.into());
         self.dirty = false;
+        self.restore = None;
         Ok(())
     }
     fn new_document(&mut self) {
@@ -599,6 +615,7 @@ impl App for Cardfile {
                 "&Edit",
                 vec![
                     Item::new("&Undo\tCtrl+Z", "undo").enabled(self.undo.is_some()),
+                    Item::new("&Restore", "restore").enabled(self.restore.is_some()),
                     Item::sep(),
                     Item::new("Cu&t\tCtrl+X", "cut").enabled(selected && !self.list),
                     Item::new("&Copy\tCtrl+C", "copy").enabled(selected),
@@ -792,5 +809,47 @@ mod tests {
         assert!(a.card().body.is_empty());
         a.step(-2);
         assert_eq!(a.card().title, b"Zulu")
+    }
+    #[test]
+    fn restore_reverts_front_card_only_until_left_or_saved() {
+        let mut a = Cardfile::default();
+        for t in ["Zulu", "Alpha"] {
+            a.event(Event::Command("add"), 422, 277);
+            a.event(Event::Text(t.into()), 422, 277);
+            a.event(Event::Key(Key::Enter, Mods::default()), 422, 277);
+        }
+        assert_eq!(a.card().title, b"Alpha");
+        a.replace(b"initial").unwrap();
+        // Switch away and back: "initial" becomes the baseline.
+        a.step(1);
+        assert_eq!(a.card().title, b"Zulu");
+        a.step(-1);
+        assert_eq!(a.card().title, b"Alpha");
+        assert!(a.restore.is_none());
+        a.caret = a.card().body.len();
+        a.anchor = a.caret;
+        a.replace(b" one").unwrap();
+        a.replace(b" two").unwrap();
+        assert_eq!(a.card().body, b"initial one two");
+        a.act("restore").unwrap();
+        assert_eq!(a.card().body, b"initial");
+        assert!(a.restore.is_none());
+        // Leaving a card keeps changes made to it.
+        a.caret = a.card().body.len();
+        a.anchor = a.caret;
+        a.replace(b" kept").unwrap();
+        a.step(1);
+        a.step(-1);
+        assert!(a.restore.is_none());
+        a.act("restore").unwrap();
+        assert_eq!(a.card().body, b"initial kept");
+        // Saving forgets the restore snapshot.
+        let path =
+            std::env::temp_dir().join(format!("plausible-cardfile-{}.crd", std::process::id()));
+        a.replace(b" saved").unwrap();
+        assert!(a.restore.is_some());
+        a.save(&path).unwrap();
+        assert!(a.restore.is_none());
+        let _ = std::fs::remove_file(path);
     }
 }

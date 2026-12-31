@@ -15,7 +15,10 @@ static GLYPHS: Asset<&'static [u8]> = Asset::new(|p| p.bytes("prompt/ega12.bin")
 const LINE_LIMIT: usize = 2048;
 const BYTE_LIMIT: usize = 256 * 1024;
 const INPUT_LIMIT: usize = 255;
-const COMMANDS: &str = "CD     CLS    DATE   DIR    ECHO   EXIT   HELP   TIME   TYPE   VER";
+const COMMANDS: &str =
+    "CD     CLS    DATE   DIR    ECHO   EXIT   HELP   MORE   TIME   TREE   TYPE   VER    VOL";
+const TREE_DEPTH_LIMIT: usize = 16;
+const TREE_DIR_LIMIT: usize = 500;
 #[cfg(target_os = "macos")]
 const VERSION: &str = "PlausibleOS 3.1  Native ARM64 command interpreter";
 #[cfg(not(target_os = "macos"))]
@@ -34,6 +37,8 @@ pub struct Prompt {
     history: VecDeque<String>,
     history_index: usize,
     offset: usize,
+    visible: usize,
+    pager: Option<VecDeque<String>>,
 }
 impl Default for Prompt {
     fn default() -> Self {
@@ -50,6 +55,8 @@ impl Default for Prompt {
             history: VecDeque::new(),
             history_index: 0,
             offset: 0,
+            visible: 24,
+            pager: None,
         }
     }
 }
@@ -234,19 +241,196 @@ impl Prompt {
         Ok(())
     }
 
-    fn directory(&mut self, arg: &str) -> Result<(), &'static str> {
-        let (bare, arg) = if arg.eq_ignore_ascii_case("/b") {
-            (true, "")
-        } else if arg.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("/b ")) {
-            (true, arg[3..].trim())
-        } else if let Some(s) = arg.get(..arg.len().saturating_sub(3))
-            && arg[s.len()..].eq_ignore_ascii_case(" /b")
-        {
-            (true, s.trim())
+    fn volume_label(&self, drive: char) -> Result<&'static str, &'static str> {
+        match drive {
+            'A' => Ok("Documents"),
+            'C' => Ok(crate::platform::words::VOLUME),
+            'Z' => Ok("Downloads"),
+            _ => Err("Invalid drive specification"),
+        }
+    }
+    fn show_volume(&mut self, arg: &str) -> Result<(), &'static str> {
+        let arg = arg.trim();
+        let drive = if arg.is_empty() {
+            self.drive
+        } else if arg.len() == 2 && arg.ends_with(':') {
+            arg.as_bytes()[0].to_ascii_uppercase() as char
         } else {
-            (false, arg)
+            return Err("Invalid drive specification");
         };
-        let (drive, mut path) = self.resolve(arg)?;
+        let label = self.volume_label(drive)?;
+        self.line(format!(" Volume in drive {drive} is {label}"));
+        Ok(())
+    }
+    fn emit_paged(&mut self, lines: Vec<String>) {
+        let page = self.visible.saturating_sub(1).max(1);
+        if lines.len() <= page {
+            for line in lines {
+                self.line(line);
+            }
+            self.pager = None;
+            return;
+        }
+        let mut queue: VecDeque<String> = lines.into();
+        for _ in 0..page {
+            if let Some(line) = queue.pop_front() {
+                self.line(line);
+            }
+        }
+        self.pager = Some(queue);
+    }
+    fn advance_pager(&mut self) {
+        let Some(mut queue) = self.pager.take() else {
+            return;
+        };
+        let page = self.visible.saturating_sub(1).max(1);
+        for _ in 0..page {
+            if let Some(line) = queue.pop_front() {
+                self.line(line);
+            }
+        }
+        if !queue.is_empty() {
+            self.pager = Some(queue);
+        }
+    }
+    fn tree(&mut self, arg: &str) -> Result<(), &'static str> {
+        let (drive, root) = self.resolve(arg)?;
+        if !fs::is_dir(&root) {
+            return Err("Invalid path");
+        }
+        let base = self.root(drive)?;
+        let rel = root.strip_prefix(base).unwrap_or(&root);
+        self.line(format!(
+            "{drive}:\\{}",
+            rel.to_string_lossy().replace('/', "\\")
+        ));
+        let mut count = 0usize;
+        let mut truncated = false;
+        let mut lines = Vec::new();
+        self.tree_walk(&root, "", 0, &mut count, &mut truncated, &mut lines);
+        if truncated {
+            lines.push(format!(
+                "Tree display limited to {TREE_DIR_LIMIT} directories (depth {TREE_DEPTH_LIMIT})."
+            ));
+        }
+        for line in lines {
+            self.line(line);
+        }
+        Ok(())
+    }
+    fn tree_walk(
+        &self,
+        dir: &std::path::Path,
+        prefix: &str,
+        depth: usize,
+        count: &mut usize,
+        truncated: &mut bool,
+        out: &mut Vec<String>,
+    ) {
+        if depth >= TREE_DEPTH_LIMIT {
+            *truncated = true;
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut dirs: Vec<_> = entries
+            .filter_map(Result::ok)
+            .filter(|e| {
+                let ft = match e.file_type() {
+                    Ok(ft) => ft,
+                    Err(_) => return false,
+                };
+                if !ft.is_dir() || ft.is_symlink() {
+                    return false;
+                }
+                !e.file_name().to_string_lossy().starts_with('.')
+            })
+            .collect();
+        dirs.sort_by_key(|e| e.file_name().to_ascii_lowercase());
+        let len = dirs.len();
+        for (i, entry) in dirs.into_iter().enumerate() {
+            if *count >= TREE_DIR_LIMIT {
+                *truncated = true;
+                return;
+            }
+            *count += 1;
+            let last = i + 1 == len;
+            let name = entry
+                .file_name()
+                .to_string_lossy()
+                .replace(['\r', '\n'], " ");
+            out.push(format!(
+                "{prefix}{}---{name}",
+                if last { '\\' } else { '+' }
+            ));
+            let next_prefix = format!("{prefix}{}", if last { "    " } else { "|   " });
+            self.tree_walk(
+                &entry.path(),
+                &next_prefix,
+                depth + 1,
+                count,
+                truncated,
+                out,
+            );
+            if *truncated {
+                return;
+            }
+        }
+    }
+    fn read_text(&self, arg: &str) -> Result<Vec<String>, &'static str> {
+        let (_, path) = self.resolve(arg)?;
+        let bytes =
+            read_file(&path, 65_536).map_err(|_| "Cannot read this file (64 KB maximum).")?;
+        if bytes.contains(&0) {
+            return Err("Binary file");
+        }
+        // DOS uses ^Z as the logical end of a text file.
+        let bytes = bytes.split(|&b| b == 0x1a).next().unwrap_or_default();
+        let text = String::from_utf8(bytes.to_vec())
+            .unwrap_or_else(|e| e.into_bytes().into_iter().map(oem::from_oem).collect());
+        Ok(text.lines().map(|l| l.replace('\t', "    ")).collect())
+    }
+    fn directory(&mut self, arg: &str) -> Result<(), &'static str> {
+        let mut bare = false;
+        let mut wide = false;
+        let mut paged = false;
+        let mut target = String::new();
+        let mut in_quotes = false;
+        let mut token = String::new();
+        let mut tokens = Vec::new();
+        for ch in arg.chars() {
+            match ch {
+                '"' => {
+                    in_quotes = !in_quotes;
+                    token.push(ch);
+                }
+                c if c.is_whitespace() && !in_quotes => {
+                    if !token.is_empty() {
+                        tokens.push(std::mem::take(&mut token));
+                    }
+                }
+                _ => token.push(ch),
+            }
+        }
+        if !token.is_empty() {
+            tokens.push(token);
+        }
+        for tok in tokens {
+            if tok.eq_ignore_ascii_case("/b") {
+                bare = true;
+            } else if tok.eq_ignore_ascii_case("/w") {
+                wide = true;
+            } else if tok.eq_ignore_ascii_case("/p") {
+                paged = true;
+            } else if target.is_empty() {
+                target = tok;
+            } else {
+                target.push(' ');
+                target.push_str(&tok);
+            }
+        }
+        let (drive, mut path) = self.resolve(&target)?;
         let pattern = if fs::is_dir(&path) {
             "*".to_owned()
         } else {
@@ -269,44 +453,85 @@ impl Prompt {
             .take(1001)
             .collect::<Vec<_>>();
         sorted.sort_by_key(|e| e.file_name().to_ascii_lowercase());
+        let mut lines = Vec::new();
         if !bare {
             let root = self.root(drive)?;
             let rel = path.strip_prefix(root).unwrap_or(&path);
-            self.line(format!(
+            lines.push(format!(
                 " Directory of {drive}:\\{}",
                 rel.to_string_lossy().replace('/', "\\")
             ));
-            self.line("");
+            lines.push(String::new());
         }
         let mut n = 0;
         let mut total = 0u64;
-        for entry in sorted.iter().take(1000) {
-            let name = entry
-                .file_name()
-                .to_string_lossy()
-                .replace(['\r', '\n'], " ");
-            if bare {
-                self.line(name);
-                continue;
+        if wide && !bare {
+            let mut row = String::new();
+            for (i, entry) in sorted.iter().take(1000).enumerate() {
+                let raw = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .replace(['\r', '\n'], " ");
+                let kind = entry.file_type().ok();
+                let cell = if kind.is_some_and(|ft| ft.is_dir()) {
+                    format!("[{raw}]")
+                } else {
+                    let size = entry.metadata().map_or(0, |m| m.len());
+                    total = total.saturating_add(size);
+                    n += 1;
+                    raw
+                };
+                let shown: String = if cell.chars().count() > 15 {
+                    let mut s: String = cell.chars().take(14).collect();
+                    s.push('~');
+                    s
+                } else {
+                    cell
+                };
+                row.push_str(&format!("{shown:<16}"));
+                if (i + 1) % 5 == 0 {
+                    lines.push(std::mem::take(&mut row).trim_end().to_owned());
+                }
             }
-            let kind = entry.file_type().ok();
-            let size = if kind.is_some_and(|ft| ft.is_dir()) {
-                "<DIR>".into()
-            } else if kind.is_some_and(|ft| ft.is_symlink()) {
-                "<LINK>".into()
-            } else {
-                let size = entry.metadata().map_or(0, |m| m.len());
-                total = total.saturating_add(size);
-                n += 1;
-                size.to_string()
-            };
-            self.line(format!("{size:>13}  {name}"));
+            if !row.is_empty() {
+                lines.push(row.trim_end().to_owned());
+            }
+        } else {
+            for entry in sorted.iter().take(1000) {
+                let name = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .replace(['\r', '\n'], " ");
+                if bare {
+                    lines.push(name);
+                    continue;
+                }
+                let kind = entry.file_type().ok();
+                let size = if kind.is_some_and(|ft| ft.is_dir()) {
+                    "<DIR>".into()
+                } else if kind.is_some_and(|ft| ft.is_symlink()) {
+                    "<LINK>".into()
+                } else {
+                    let size = entry.metadata().map_or(0, |m| m.len());
+                    total = total.saturating_add(size);
+                    n += 1;
+                    size.to_string()
+                };
+                lines.push(format!("{size:>13}  {name}"));
+            }
         }
         if sorted.len() > 1000 {
-            self.line("Directory display limited to 1000 entries.")
+            lines.push("Directory display limited to 1000 entries.".into());
         }
         if !bare {
-            self.line(format!("{n:>6} file(s) {total:>14} bytes"))
+            lines.push(format!("{n:>6} file(s) {total:>14} bytes"));
+        }
+        if paged {
+            self.emit_paged(lines);
+        } else {
+            for line in lines {
+                self.line(line);
+            }
         }
         Ok(())
     }
@@ -332,27 +557,27 @@ impl Prompt {
             "echo" => self.line(arg),
             "exit" => return Ok(Action::Close),
             "dir" => self.directory(arg)?,
+            "tree" => self.tree(arg)?,
+            "vol" => self.show_volume(arg)?,
+            "more" => {
+                if arg.is_empty() {
+                    return Err("Usage: MORE <file>");
+                }
+                let lines = self.read_text(arg)?;
+                self.emit_paged(lines);
+            }
             "help" | "/?" => {
                 self.line(COMMANDS);
                 let volume = crate::platform::words::VOLUME;
                 self.line(format!("A: Documents    C: {volume}    Z: Downloads"));
-                self.line("DIR [path] [/B] lists files. Try DIR *.TXT or CD ..");
-                self.line("TYPE displays UTF-8 or DOS text. Use quotes around paths.");
+                self.line("DIR [path] [/B] [/W] [/P] lists files. Try DIR *.TXT or CD ..");
+                self.line("TREE [path] shows subfolders. VOL [drive:] shows a label.");
+                self.line("TYPE and MORE display UTF-8 or DOS text. Use quotes around paths.");
                 self.line("Up/Down: history    PgUp/PgDn: scroll    ESC: clear input");
             }
             "type" => {
-                let (_, path) = self.resolve(arg)?;
-                let bytes = read_file(&path, 65_536)
-                    .map_err(|_| "Cannot read this file (64 KB maximum).")?;
-                if bytes.contains(&0) {
-                    return Err("Binary file");
-                }
-                // DOS uses ^Z as the logical end of a text file.
-                let bytes = bytes.split(|&b| b == 0x1a).next().unwrap_or_default();
-                let text = String::from_utf8(bytes.to_vec())
-                    .unwrap_or_else(|e| e.into_bytes().into_iter().map(oem::from_oem).collect());
-                for line in text.lines() {
-                    self.line(line.replace('\t', "    "))
+                for line in self.read_text(arg)? {
+                    self.line(line);
                 }
             }
             "time" | "date" => {
@@ -408,9 +633,23 @@ impl Prompt {
     // Allocate character cells only for the visible area. Wrapping a
     // 64 KiB file at one column must not allocate 65,536 separate vectors.
     fn screen(&self, cols: usize, visible: usize) -> Screen {
-        let prompt = format!("{}>", self.display_path());
-        let at = prompt.chars().count() + self.input[..self.point].chars().count();
-        let input = format!("{prompt}{} ", self.input);
+        let prompt = if self.pager.is_some() {
+            "-- More -- (Enter/Space: next, Q: stop) ".to_owned()
+        } else {
+            format!("{}>", self.display_path())
+        };
+        let input_shown = if self.pager.is_some() {
+            ""
+        } else {
+            &self.input
+        };
+        let at = prompt.chars().count()
+            + if self.pager.is_some() {
+                0
+            } else {
+                self.input[..self.point].chars().count()
+            };
+        let input = format!("{prompt}{input_shown} ");
         let height = |s: &str| s.chars().count().max(1).div_ceil(cols);
         let output_rows = self.output.iter().map(|s| height(s)).sum::<usize>();
         let max_scroll = (output_rows + height(&input)).saturating_sub(visible);
@@ -495,6 +734,24 @@ impl App for Prompt {
     }
     fn event(&mut self, e: Event, w: i32, h: i32) -> Action {
         let visible = (h / 12).max(1) as usize;
+        self.visible = visible;
+        if self.pager.is_some() {
+            match e {
+                Event::Key(Key::Escape, _) => self.pager = None,
+                Event::Key(Key::Char('c'), m) if m.ctrl => self.pager = None,
+                Event::Key(Key::Char('q' | 'Q'), _) => self.pager = None,
+                Event::Text(ref s) if s.eq_ignore_ascii_case("q") => self.pager = None,
+                Event::Key(Key::Enter | Key::PageDown, _) | Event::Text(_) => {
+                    self.advance_pager();
+                }
+                Event::Scroll(_, _, _, dy, _) => {
+                    let max = self.screen((w / 8).max(1) as usize, visible).max_scroll;
+                    self.offset = self.offset.saturating_add_signed(dy as isize).min(max);
+                }
+                _ => {}
+            }
+            return Action::None;
+        }
         match e {
             Event::Text(s) => self.insert(&s),
             Event::Paste(s) => {
@@ -643,5 +900,79 @@ mod tests {
         assert_eq!(p.output.back().unwrap(), "Café");
         fs::remove_file(temp.join("sample file.txt")).unwrap();
         fs::remove_dir(temp).unwrap();
+    }
+    #[test]
+    fn tree_vol_more_and_dir_switches() {
+        let temp =
+            std::env::temp_dir().join(format!("plausible-prompt-b06-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        fs::create_dir_all(temp.join("alpha/sub")).unwrap();
+        fs::create_dir_all(temp.join("beta")).unwrap();
+        fs::write(temp.join("one.txt"), "1").unwrap();
+        fs::write(temp.join("two.txt"), "2").unwrap();
+        fs::write(temp.join("three.log"), "3").unwrap();
+        let big = (1..=40)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(temp.join("long.txt"), &big).unwrap();
+        // Folder exceeding TREE_DIR_LIMIT.
+        let huge = temp.join("huge");
+        fs::create_dir_all(&huge).unwrap();
+        for i in 0..=TREE_DIR_LIMIT {
+            fs::create_dir(huge.join(format!("d{i:03}"))).unwrap();
+        }
+
+        let mut p = Prompt {
+            cwd: temp.clone(),
+            visible: 10,
+            ..Default::default()
+        };
+        p.command("help").unwrap();
+        let help_text = p.output.iter().cloned().collect::<Vec<_>>().join("\n");
+        for word in ["TREE", "VOL", "MORE", "/W", "/P"] {
+            assert!(help_text.contains(word), "HELP missing {word}");
+        }
+
+        p.clear_screen();
+        p.command("vol").unwrap();
+        assert!(p.output.back().unwrap().contains("Volume in drive C is"));
+        p.command("vol A:").unwrap();
+        assert_eq!(p.output.back().unwrap(), " Volume in drive A is Documents");
+        assert!(p.command("vol Q:").is_err());
+
+        p.clear_screen();
+        p.command("tree").unwrap();
+        let tree_text = p.output.iter().cloned().collect::<Vec<_>>().join("\n");
+        assert!(tree_text.contains("+---alpha"));
+        assert!(tree_text.contains("\\---sub"));
+
+        p.clear_screen();
+        p.command("tree huge").unwrap();
+        assert!(
+            p.output
+                .iter()
+                .any(|l| l.contains("Tree display limited to"))
+        );
+
+        p.clear_screen();
+        p.command("dir /w *.TXT").unwrap();
+        let wide_text = p.output.iter().cloned().collect::<Vec<_>>().join("\n");
+        assert!(wide_text.contains("long.txt") && wide_text.contains("one.txt"));
+        assert!(!wide_text.contains("three.log"));
+
+        p.clear_screen();
+        p.command("dir /p *.TXT").unwrap();
+        assert!(p.output.iter().any(|l| l.contains("Directory of")));
+
+        p.clear_screen();
+        p.command("more long.txt").unwrap();
+        assert!(p.pager.is_some());
+        p.event(Event::Text(" ".into()), 640, 120);
+        assert!(p.pager.is_some());
+        p.event(Event::Text("q".into()), 640, 120);
+        assert!(p.pager.is_none());
+
+        fs::remove_dir_all(&temp).unwrap();
     }
 }

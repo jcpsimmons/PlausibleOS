@@ -21,7 +21,7 @@ Write plain HTML and serve it over HTTPS. Navigator displays HTML and plain text
 | `font` | Works | `size` 1 to 7. `color` and `face` are ignored |
 | `code` `pre` | Works | Fixed font. `pre` keeps spaces and lines |
 | `center` | Works | Centered content |
-| `ul` `ol` `li` | Works | Bulleted lines. `ol` is not numbered |
+| `ul` `ol` `li` | Works | Bulleted `ul` and numbered `ol` lists |
 | `dl` `dt` `dd` `blockquote` `address` `div` | Works | Block breaks, no indent |
 | `table` `caption` `tr` `td` `th` | Works | `width`, `cellpadding`, `align`, `valign`. No borders or spans |
 | `img` | Works | GIF, BMP and PNG at natural size, `alt` text otherwise |

@@ -636,6 +636,8 @@ impl App for Files {
                 "&Help",
                 vec![
                     i("&Contents", "help"),
+                    i("&Search for Help on...", "search"),
+                    i("&How to Use Help", "usage"),
                     Item::sep(),
                     i("&About File Manager...", "about"),
                 ],
